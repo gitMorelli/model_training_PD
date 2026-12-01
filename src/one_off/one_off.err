@@ -1,0 +1,20 @@
+found 144 shards under /mnt/beegfs02/scratch/a_morelli/model_training/shards/PD/final_png_whitebg_21_07_26
+[1/144] test/worker15_shard-000000.tar: 32 ids, 1665 files
+[2/144] test/worker13_shard-000000.tar: 32 ids, 1685 files
+[3/144] test/worker11_shard-000000.tar: 25 ids, 1390 files
+[4/144] test/worker10_shard-000000.tar: 32 ids, 1835 files
+[5/144] test/worker0_shard-000000.tar: 32 ids, 1770 files
+[6/144] test/worker14_shard-000000.tar: 32 ids, 1680 files
+[7/144] test/worker16_shard-000000.tar: 31 ids, 1670 files
+[8/144] test/worker12_shard-000000.tar: 32 ids, 1770 files
+[9/144] test/worker18_shard-000000.tar: 32 ids, 1650 files
+[10/144] test/worker17_shard-000000.tar: 32 ids, 1750 files
+[11/144] test/worker20_shard-000000.tar: 32 ids, 1585 files
+[12/144] test/worker19_shard-000000.tar: 32 ids, 1635 files
+[13/144] test/worker22_shard-000000.tar: 32 ids, 1625 files
+[14/144] test/worker1_shard-000000.tar: 32 ids, 1630 files
+[15/144] test/worker23_shard-000000.tar: 25 ids, 1415 files
+[16/144] test/worker21_shard-000000.tar: 32 ids, 1770 files
+[17/144] test/worker28_shard-000000.tar: 32 ids, 1755 files
+[18/144] test/worker24_shard-000000.tar: 32 ids, 1695 files
+[19/144] test/worker26_shard-000000.tar: 32 ids, 1680 files
