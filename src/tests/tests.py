@@ -3,6 +3,7 @@ import tarfile
 import glob
 import os
 import json
+from zipfile import Path
 import pandas as pd
 import psutil
 from PIL import Image
@@ -18,6 +19,18 @@ import time
 
 from src.utils.data_loading import pre_load_grid_data,prepare_pre_training
 from src.utils.evaluation import plot_probability_trajectories, roc_auc_over_time
+
+
+'''
+representation files:
+#['subject_id', 'q', 'modality', 'rep', 'label', 'split', 'rep_idx']
+#q=[1-13]
+#subject_id: G0S4S9P6_0849
+
+csv_table
+
+case_dt file
+'''
 
 def test_read_json(tar_path="/mnt/beegfs01/scratch/a_morelli/extraction/final/data/id_A0C5I2D5.tar"):
 
@@ -1009,7 +1022,7 @@ def inspect_matched_data():
 def inspect_representation_files():
     from src.utils.data_loading.rep_dataloaders import read_table, parse_rep
     from src.utils.data_loading import get_representation_file_path
-    model_name = "convnext_tiny_window_5"
+    model_name = "convnext_tiny_window_321" 
     representation_file_path = get_representation_file_path(model_name)
     df = read_table(representation_file_path)
 
@@ -1329,6 +1342,163 @@ def class_distrib_per_questionnaire(force=True):
     #plot distribution of case_dt in each slot class
     _plot_dt_dist_by_slot(df, normalize=True, filename=os.path.join(save_path, "dt_dist_by_slot" + suffix + ".png"))
 
+def check_lastq_vs_first_non_0():
+    '''
+    for each unique id gets the value of the last available questionnaire after pre_diagnosis censoring
+    and the value of the last case_dt<0 available after all_matching
+    '''
+    from src.utils.data_loading import return_file_paths, return_dt_path
+
+    load_path = "/home/a_morelli/datasets/id_lists/PD_training_set_20_07_26.parquet" 
+    train_df = pd.read_parquet(load_path)
+
+    #create the group column
+    train_df['group'] = train_df['unique_id'].str.split('_').str[1]
+    #check last_avail_q is the same for all rows in the same group
+    last_avail_q_per_group = train_df.groupby('group')['last_avail_q'].nunique()
+    if (last_avail_q_per_group > 1).any():
+        print("Warning: last_avail_q is not the same for all rows in the same group")
+        print(last_avail_q_per_group[last_avail_q_per_group > 1])
+    #get the min and max of last_avail_q 
+    min_last_avail_q = train_df['last_avail_q'].min()
+    max_last_avail_q = train_df['last_avail_q'].max()
+    print(f"Min last_avail_q: {min_last_avail_q}, Max last_last_avail_q: {max_last_avail_q}")
+
+    #drop the case_dt columns
+    qs = np.arange(1, 14)
+    case_dt_cols = [f"case_dt_dateq{i}" for i in qs]    
+    train_df = train_df.drop(columns=case_dt_cols)
+
+    def simple_questionnaires_to_keep(df, censor_time="all_matched"):
+        # (n_subjects, 13) boolean matrices
+        case_grid = np.array([list(s) for s in df['case_grid_pattern']]) == '1'
+        case_pat  = np.array([list(s) for s in df['case_pattern']]) != '0'
+        keep = case_grid & case_pat
+
+        last_valid = np.where(df['rempli_seulq12'].eq(0), 11, 13)
+
+        if censor_time == 'all_matched':
+            limit = last_valid
+        elif censor_time == 'pre_diagnosis':
+            last_q = pd.to_numeric(df['last_avail_q']).fillna(13).to_numpy()
+            limit = np.minimum(last_q, last_valid)
+        else:
+            raise ValueError(f"Unknown censor_time: {censor_time}")
+
+        qs = np.arange(1, 14)
+        keep &= qs <= limit[:, None]          # drop questionnaires past the cutoff
+
+        return pd.Series([qs[row].tolist() for row in keep], index=df['unique_id'])
+
+    train_df['q_to_keep_all'] = simple_questionnaires_to_keep(train_df, censor_time="all_matched").values
+    train_df['q_to_keep_pre'] = simple_questionnaires_to_keep(train_df, censor_time="pre_diagnosis").values
+
+    time_df = pd.read_parquet(return_dt_path(load_path))
+
+    def last_valid_q(train_df, df_t, q_col, id_col='unique_id'):
+        qs = np.arange(1, 14)
+        cols = [f"case_dt_dateq{i}" for i in qs]
+
+        # (n_subjects, 13) boolean matrices, one column per questionnaire
+        in_list = np.array([np.isin(qs, l) for l in train_df[q_col]])
+        grid    = np.array([list(s) for s in train_df['grid_pattern']]) == '1'
+        # line df_t up with train_df's row order by id
+        dates   = df_t.set_index(id_col).reindex(train_df[id_col])[cols].to_numpy(dtype=float)
+
+        mask = in_list & grid & (dates < 0)          # NaN < 0 is False, so missing dates are excluded
+
+        has_any  = mask.any(axis=1)
+        last_idx = 12 - np.argmax(mask[:, ::-1], axis=1)   # last True in each row
+        last_q    = np.where(has_any, last_idx + 1, np.nan)
+        last_date = np.where(has_any, dates[np.arange(len(dates)), last_idx], np.nan)
+        return last_q, last_date
+
+    for suffix in ['all', 'pre']:
+        q, d = last_valid_q(train_df, time_df, f'q_to_keep_{suffix}')
+        train_df[f'last_q_{suffix}']    = q   # questionnaire number (1–13), NaN if none qualifies
+        train_df[f'last_date_{suffix}'] = d   # its case_dt_dateq value
+
+    train_df = train_df[train_df['split']=='val']
+
+    a, p = train_df['last_q_all'], train_df['last_q_pre']
+
+    summary = pd.Series({
+        'all > pre':                       (a > p).sum(),
+        'all == pre':                      (a == p).sum(),
+        'all < pre  (should be 0)':        (a < p).sum(),
+        'only pre missing':                (a.notna() & p.isna()).sum(),
+        'only all missing (should be 0)':  (a.isna() & p.notna()).sum(),
+        'both missing':                    (a.isna() & p.isna()).sum(),
+    })
+    print(pd.DataFrame({'n': summary, '%': (summary / len(train_df) * 100).round(1)}))
+
+    # intuition check: fails loudly and lists the offending ids if it's ever violated
+    bad = (a < p) | (a.isna() & p.notna())
+    assert not bad.any(), train_df.loc[bad, ['unique_id', 'last_q_all', 'last_q_pre']]
+
+    # how big the gap is when they differ
+    print((a - p)[a > p].value_counts().sort_index())
+    ids_all_gt_pre = train_df.loc[a > p, 'unique_id'].tolist()
+    
+    # what changes wr to the ones being executed
+    #load b and f from the csv files and compare them
+    def load_run(path):
+        return pd.read_csv(path, index_col='unique_id', dtype={'unique_id': str})
+    path_run="/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_27/reproducibility"
+    run_b = load_run(os.path.join(path_run, f"run_b.csv"))
+    run_c = load_run(os.path.join(path_run, f"run_c.csv"))
+
+    def differing_ids(a, b, tol=1e-3):
+        cols = [c for c in a.columns if c.startswith('probability_')]
+        j = a[cols].join(b[cols], lsuffix='_a', rsuffix='_b', how='outer')
+        only = j.index[j.isna().any(axis=1)]                       # in one run only
+        j = j.dropna()
+        d = pd.Series(np.abs(j[[c + '_a' for c in cols]].values
+                            - j[[c + '_b' for c in cols]].values).max(1), index=j.index)
+        diff = d[d > tol].sort_values(ascending=False)
+        return diff, list(only)
+
+    diff, only = differing_ids(run_b, run_c, tol=1e-3)
+    print(len(diff), 'ids differ by >1e-3;', len(only), 'ids in only one run')
+    diff_ids = diff.index.tolist()          # the unique_ids, largest difference first
+
+    #check how many of the diff_ids and the  ids_all_gt_pre are in common
+    common_ids = set(diff_ids) & set(ids_all_gt_pre)
+    print(f"{len(common_ids)} of the differing ids are also in the ids_all_gt_pre list")
+    #get the unique_ids that are in diff_ids but not in ids_all_gt_pre
+    diff_not_in_all_gt_pre = set(diff_ids) - set(ids_all_gt_pre)
+    print(f"{len(diff_not_in_all_gt_pre)} of the differing ids are NOT in the ids_all_gt_pre list")
+    #show one at random from the diff_not_in_all_gt_pre list with the following columns: 'unique_id', 'last_q_all', 'last_q_pre',
+    #'case_grid_pattern', 'case_pattern', 'grid_pattern', q_to_keep_all', 'q_to_keep_pre'
+    columns = ['unique_id','last_avail_q','diag_park_final1_quest', 'last_date_all', 'last_q_all', 'last_q_pre', 'case_grid_pattern', 'case_pattern', 'grid_pattern',
+               'q_to_keep_all', 'q_to_keep_pre']
+    with pd.option_context('display.max_rows', None, 'display.max_columns', None):
+        if len(diff_not_in_all_gt_pre) > 0:
+            random_id = 'A9R7J8A1_0525' #np.random.choice(list(diff_not_in_all_gt_pre))
+            print(f"Random id from differing ids NOT in ids_all_gt_pre: {random_id}")
+            print(train_df.loc[train_df['unique_id'] == random_id, columns])
+        else:
+            print("No differing ids found that are not in the ids_all_gt_pre list.")
+
+
+    path_model = "/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_27/all/per_step_predictions.csv"
+    per_step_df = pd.read_csv(path_model)
+    per_step_df['group'] = per_step_df['unique_id'].str.split('_').str[1]
+    per_step_df_filtered = per_step_df[per_step_df['unique_id']==random_id]
+    with pd.option_context('display.max_rows', None, 'display.max_columns', None):
+        print(f"Per-step predictions for random id {random_id}:\n{per_step_df_filtered}")
+
+    selected_group = random_id.split('_')[1]
+    #find the id of the element with case_control==1 in the same group as the random_id
+    case_control_id = train_df[(train_df['group']==selected_group) & (train_df['case_control']==1)]['unique_id'].values[0]
+    print(f"ID of the element with case_control==1 in the same group as {random_id}: {case_control_id}")
+    per_step_df_filtered_case_control = per_step_df[per_step_df['unique_id']==case_control_id]
+    with pd.option_context('display.max_rows', None, 'display.max_columns', None):
+        print(f"Per-step predictions for case_control id {case_control_id}:\n{per_step_df_filtered_case_control}")
+    # problem with this, A9R7J8A1_0525
+    #last avail q is always <=12
+
+
 # MARK: test dataloaders
 def test_csv_loader():
     from src.utils.data_loading import prepare_exclusion_sets_PD, prepare_rep_dataloaders, get_representation_file_path, return_file_paths
@@ -1379,6 +1549,579 @@ def inspect_xai_cache():
     print('corr', r[['rprob_1', 'csv_prob_1']].corr().iloc[0, 1],
         'AUC now', roc_auc_score(r['label'], r['rprob_1']),
         'AUC csv', roc_auc_score(r['label'], r['csv_prob_1']))
+
+# MARK: test questionnaire patterns
+def compare_case_control_patterns(split='train', return_df=False):
+
+    from src.utils.data_loading import return_file_paths, return_dt_path
+    from src.utils.data_loading.rep_dataloaders import read_table, parse_rep
+    from src.utils.data_loading import get_representation_file_path
+
+    #load repr file
+    model_name = "convnext_tiny_window_321" 
+    representation_file_path = get_representation_file_path(model_name)
+    repr_df = read_table(representation_file_path)
+    repr_df=repr_df[repr_df['split']==split]
+    repr_df['group'] = repr_df['subject_id'].str.split('_').str[1]
+    #convert q column to int
+    repr_df['q'] = repr_df['q'].astype(int)
+    
+    load_path = "/home/a_morelli/datasets/id_lists/PD_training_set_20_07_26.parquet" 
+    load_repr_path = ""
+    train_df = pd.read_parquet(load_path)
+    train_df = train_df[train_df['split']==split]
+
+    #create the group column
+    train_df['group'] = train_df['unique_id'].str.split('_').str[1]
+    #check last_avail_q is the same for all rows in the same group
+    last_avail_q_per_group = train_df.groupby('group')['last_avail_q'].nunique()
+    if (last_avail_q_per_group > 1).any():
+        print("Warning: last_avail_q is not the same for all rows in the same group")
+        print(last_avail_q_per_group[last_avail_q_per_group > 1])
+    #get the min and max of last_avail_q 
+    min_last_avail_q = train_df['last_avail_q'].min()
+    max_last_avail_q = train_df['last_avail_q'].max()
+    print(f"Min last_avail_q: {min_last_avail_q}, Max last_last_avail_q: {max_last_avail_q}")
+
+    #drop the case_dt columns
+    qs = np.arange(1, 14)
+    case_dt_cols = [f"case_dt_dateq{i}" for i in qs]    
+    train_df = train_df.drop(columns=case_dt_cols)
+
+    def simple_questionnaires_to_keep(df, censor_time="all_matched"):
+        # (n_subjects, 13) boolean matrices
+        case_grid = np.array([list(s) for s in df['case_grid_pattern']]) == '1'
+        case_pat  = np.array([list(s) for s in df['case_pattern']]) != '0'
+        keep = case_grid & case_pat
+
+        last_valid = np.where(df['rempli_seulq12'].eq(0), 11, 13)
+
+        if censor_time == 'all_matched':
+            limit = last_valid
+        elif censor_time == 'pre_diagnosis':
+            last_q = pd.to_numeric(df['last_avail_q']).fillna(13).to_numpy()
+            limit = np.minimum(last_q, last_valid)
+        else:
+            raise ValueError(f"Unknown censor_time: {censor_time}")
+
+        qs = np.arange(1, 14)
+        keep &= qs <= limit[:, None]          # drop questionnaires past the cutoff
+
+        return pd.Series([qs[row].tolist() for row in keep], index=df['unique_id'])
+
+    train_df['q_to_keep_all'] = simple_questionnaires_to_keep(train_df, censor_time="all_matched").values
+    train_df['q_to_keep_pre'] = simple_questionnaires_to_keep(train_df, censor_time="pre_diagnosis").values
+
+    time_df = pd.read_parquet(return_dt_path(load_path))
+
+    def last_valid_q(train_df, df_t, q_col, id_col='unique_id'):
+        qs = np.arange(1, 14)
+        cols = [f"case_dt_dateq{i}" for i in qs]
+
+        # (n_subjects, 13) boolean matrices, one column per questionnaire
+        in_list = np.array([np.isin(qs, l) for l in train_df[q_col]])
+        grid    = np.array([list(s) for s in train_df['grid_pattern']]) == '1'
+        # line df_t up with train_df's row order by id
+        dates   = df_t.set_index(id_col).reindex(train_df[id_col])[cols].to_numpy(dtype=float)
+
+        mask = in_list & grid & (dates < 0)          # NaN < 0 is False, so missing dates are excluded
+
+        has_any  = mask.any(axis=1)
+        last_idx = 12 - np.argmax(mask[:, ::-1], axis=1)   # last True in each row
+        last_q    = np.where(has_any, last_idx + 1, np.nan)
+        last_date = np.where(has_any, dates[np.arange(len(dates)), last_idx], np.nan)
+        return last_q, last_date
+
+    for suffix in ['all', 'pre']:
+        q, d = last_valid_q(train_df, time_df, f'q_to_keep_{suffix}')
+        train_df[f'last_q_{suffix}']    = q   # questionnaire number (1–13), NaN if none qualifies
+        train_df[f'last_date_{suffix}'] = d   # its case_dt_dateq value
+
+    def filter(repr_df, train_df,suffix="pre"):
+        #get the data type of the elements in the lists in the q_to_keep_{suffix} column and of the q column in repr_df
+        print(f"Data type of q_to_keep_{suffix} in train_df: {train_df[f'q_to_keep_{suffix}'].apply(lambda x: type(x[0]) if isinstance(x, list) and len(x) > 0 else None).unique()}")
+        print(f"Data type of q in repr_df: {repr_df['q'].apply(lambda x: type(x)).unique()}")
+        
+        keep = dict(zip(train_df['unique_id'], train_df[f'q_to_keep_{suffix}'].map(set)))
+
+        mask = [q in keep.get(sid, ()) for sid, q in zip(repr_df['subject_id'], repr_df['q'])]
+        repr_df_filtered = repr_df[mask]
+        return repr_df_filtered
+
+    #keep only one row per modality for rows that share the same subject_id and q in repr_df
+    print("Before filtering, repr_df has", len(repr_df), "rows")
+    repr_df = repr_df.sort_values('modality').drop_duplicates(subset=['subject_id', 'q'], keep='first')
+    print("After dropping duplicates, repr_df has", len(repr_df), "rows")
+
+    pre_repr_df = filter(repr_df, train_df, suffix="pre")
+    all_repr_df = filter(repr_df, train_df, suffix="all")
+    print(len(repr_df), "rows in repr_df")
+    print(len(train_df), "rows in train_df")
+    print(len(pre_repr_df), "rows in pre_repr_df")
+    print(len(all_repr_df), "rows in all_repr_df")
+
+    if return_df:
+        return pre_repr_df, all_repr_df
+
+    def plot_label_counts_by_q(
+        pre_repr_df: pd.DataFrame,
+        out_dir,
+        id_col: str = 'subject_id',
+        group_col: str = 'group',
+        q_col: str = 'q',
+        label_col: str = 'label',
+        group_size: int = 10,
+        q_values=range(1, 14),
+        prefix: str = '',
+        fmt: str = 'png',
+        dpi: int = 200,
+        show: bool = False,
+    ):
+        """
+        Compute per-group and per-(group, q) label counts and save two figures:
+        1) distribution of n_neg_at_q for groups with n_pos_at_q == 0, per q
+        2) distribution of group_size - n_neg_at_q for groups with n_pos_at_q > 0, per q
+
+        Returns
+        -------
+        group_stats : DataFrame  [group, n_ids, n_pos_ids, n_neg_ids]
+        gq          : DataFrame  [group, q, n_neg_at_q, n_pos_at_q, + group_stats cols]
+        paths       : dict with the saved figure paths
+
+        from pathlib import Path
+        """
+        from pathlib import Path
+        import seaborn as sns
+
+        out_dir = Path(out_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        df = pre_repr_df
+
+        # ---- Group-level counts ----
+        group_stats = (
+            df.groupby([group_col, label_col])[id_col].nunique()
+            .unstack(label_col, fill_value=0)
+            .reindex(columns=[0, 1], fill_value=0)
+            .rename(columns={0: 'n_neg_ids', 1: 'n_pos_ids'})
+        )
+        group_stats['n_ids'] = df.groupby(group_col)[id_col].nunique()
+        group_stats = group_stats[['n_ids', 'n_pos_ids', 'n_neg_ids']].reset_index()
+        print(f"Group-level counts:\n{group_stats.head()}")
+        group_stats.columns.name = None
+
+        # ---- (group, q)-level counts ----
+        gq = (
+            df.groupby([group_col, q_col, label_col])[id_col].nunique()
+            .unstack(label_col, fill_value=0)
+            .reindex(columns=[0, 1], fill_value=0)
+            .rename(columns={0: 'n_neg_at_q', 1: 'n_pos_at_q'})
+            .reset_index()
+        )
+        gq.columns.name = None
+        gq = gq.merge(group_stats, on=group_col, how='left')
+
+        # ---- Plot data ----
+        no_pos = gq[gq['n_pos_at_q'] == 0]
+        has_pos = gq[gq['n_pos_at_q'] > 0].assign(
+            complement_neg=lambda d: group_size - d['n_neg_at_q']
+        )
+
+        q_order = list(q_values)
+        panels = {
+            'neg_count_no_pos_groups': (
+                no_pos, 'n_neg_at_q',
+                f'Groups with NO label-1 ids at {q_col}: # label-0 ids',
+                '# label-0 ids',
+            ),
+            'complement_neg_pos_groups': (
+                has_pos, 'complement_neg',
+                f'Groups with ≥1 label-1 id at {q_col}: {group_size} − # label-0 ids',
+                f'{group_size} − # label-0 ids',
+            ),
+        }
+
+        paths = {}
+        for name, (data, y, title, ylabel) in panels.items():
+            fig, ax = plt.subplots(figsize=(12, 5))
+            if not data.empty:
+                sns.boxplot(data=data, x=q_col, y=y, order=q_order,
+                            color='lightgray', showfliers=False, ax=ax)
+                sns.stripplot(data=data, x=q_col, y=y, order=q_order,
+                            size=3, alpha=0.5, jitter=0.25, ax=ax)
+            n_groups = data.groupby(q_col).size().reindex(q_order, fill_value=0)
+            ax.set_xticks(range(len(q_order)))
+            ax.set_xticklabels([f'{q}\n(n={n_groups[q]})' for q in q_order])
+            ax.set_title(title)
+            ax.set_ylabel(ylabel)
+            ax.set_xlabel(f'{q_col}  (n = number of groups)')
+            fig.tight_layout()
+
+            path = out_dir / f'{prefix}{name}.{fmt}'
+            fig.savefig(path, dpi=dpi, bbox_inches='tight')
+            paths[name] = path
+            if show:
+                plt.show()
+            plt.close(fig)
+
+        return group_stats, gq, paths
+
+    group_stats, gq, paths = plot_label_counts_by_q(
+        pre_repr_df,
+        out_dir='/home/a_morelli/vscode_projects/model_training/src/tests',
+        prefix=f'pre_{split}_',
+    )
+    group_stats, gq, paths = plot_label_counts_by_q(
+            all_repr_df,
+            out_dir='/home/a_morelli/vscode_projects/model_training/src/tests',
+            prefix=f'all_{split}_',
+        )
+
+def predict_from_pattern():
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.metrics import accuracy_score, roc_auc_score, classification_report, confusion_matrix
+    pre_df_train, _ = compare_case_control_patterns(split='train', return_df=True)
+    pre_df_val, _ = compare_case_control_patterns(split='val', return_df=True)
+
+    Q_VALUES = list(range(1, 14))  # q can be 1..13
+
+    def build_q_matrix(df, subject_col="subject_id", q_col="q", label_col="label", q_values=Q_VALUES):
+        """
+        Returns a wide df: one row per subject, columns q_1..q_13 (1 if present, 0 otherwise) + label.
+        Always produces the same columns in the same order, so train and val line up
+        even if some q never appears in one of them.
+        """
+        df = df[[subject_col, q_col, label_col]].dropna(subset=[subject_col, q_col])
+        df = df.assign(**{q_col: df[q_col].astype(int)})
+
+        unexpected = set(df[q_col].unique()) - set(q_values)
+        if unexpected:
+            print(f"Warning: ignoring unexpected q values: {sorted(unexpected)}")
+            df = df[df[q_col].isin(q_values)]
+
+        # Presence matrix (duplicates of the same q count once)
+        X = (
+            pd.crosstab(df[subject_col], df[q_col])
+            .reindex(columns=q_values, fill_value=0)
+            .clip(upper=1)
+            .astype(int)
+        )
+        X.columns = [f"q_{q}" for q in q_values]
+
+        # One label per subject; warn if a subject has conflicting labels
+        n_labels = df.groupby(subject_col)[label_col].nunique()
+        conflicting = n_labels[n_labels > 1]
+        if len(conflicting):
+            print(f"Warning: {len(conflicting)} subjects have more than one label; using the most frequent.")
+        y = df.groupby(subject_col)[label_col].agg(lambda s: s.mode().iloc[0])
+
+        wide = X.join(y.rename("label"))
+        return wide.reset_index()
+
+    def train_and_evaluate(train_df, val_df, model="rf", subject_col="subject_id",
+                        q_col="q", label_col="label", random_state=42):
+        """
+        Builds the q-pattern matrices for train and val, fits a model on train,
+        and reports metrics on val. Returns (fitted_model, train_wide, val_wide, val_predictions).
+        model: "logreg", "rf", or any sklearn classifier instance.
+        """
+        train_wide = build_q_matrix(train_df, subject_col, q_col, label_col)
+        val_wide = build_q_matrix(val_df, subject_col, q_col, label_col)
+
+        feature_cols = [f"q_{q}" for q in Q_VALUES]
+        X_train, y_train = train_wide[feature_cols], train_wide["label"]
+        X_val, y_val = val_wide[feature_cols], val_wide["label"]
+
+        overlap = set(train_wide[subject_col]) & set(val_wide[subject_col])
+        if overlap:
+            print(f"Warning: {len(overlap)} subjects appear in both train and val (possible leakage).")
+
+        if model == "logreg":
+            clf = LogisticRegression(max_iter=1000, class_weight="balanced")
+        elif model == "rf":
+            clf = RandomForestClassifier(n_estimators=500, min_samples_leaf=2,
+                                        class_weight="balanced", random_state=random_state, n_jobs=-1)
+        else:
+            clf = model  # custom sklearn estimator
+
+        clf.fit(X_train, y_train)
+        y_pred = clf.predict(X_val)
+
+        print(f"Train subjects: {len(train_wide)} | Val subjects: {len(val_wide)}")
+        print(f"Val accuracy: {accuracy_score(y_val, y_pred):.3f}")
+        if hasattr(clf, "predict_proba"):
+            proba = clf.predict_proba(X_val)
+            try:
+                if len(clf.classes_) == 2:
+                    print(f"Val ROC AUC: {roc_auc_score(y_val, proba[:, 1]):.3f}")
+                else:
+                    print(f"Val ROC AUC (OvR macro): "
+                        f"{roc_auc_score(y_val, proba, multi_class='ovr', labels=clf.classes_):.3f}")
+            except ValueError as e:
+                print(f"ROC AUC not computed: {e}")
+        print(classification_report(y_val, y_pred, zero_division=0))
+        print("Confusion matrix (rows = true, cols = predicted):")
+        print(pd.DataFrame(confusion_matrix(y_val, y_pred, labels=clf.classes_),
+                        index=clf.classes_, columns=clf.classes_))
+
+        # Which q's matter most
+        if hasattr(clf, "coef_") and clf.coef_.shape[0] == 1:
+            imp = pd.Series(clf.coef_[0], index=feature_cols, name="logreg_coef")
+        elif hasattr(clf, "feature_importances_"):
+            imp = pd.Series(clf.feature_importances_, index=feature_cols, name="importance")
+        else:
+            imp = None
+        if imp is not None:
+            print("\nFeature effects:")
+            print(imp.sort_values(key=np.abs, ascending=False).round(3).to_string())
+
+        val_out = val_wide[[subject_col, "label"]].assign(pred=y_pred)
+        return clf, train_wide, val_wide, val_out
+
+    train_and_evaluate(pre_df_train, pre_df_val, model="rf")
+
+def predict_from_pattern_w_modalities(filter=None,how='rep',w_counts=False, check=False):
+    '''
+    with how==rep i set the missings from the representation file
+    with how!=rep i set the missings from the counts in the original dataframe 
+    with w_counts==True i add the counts of each modality to the features not only the missingness
+    '''
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.metrics import accuracy_score, roc_auc_score, classification_report, confusion_matrix
+    from src.utils.data_loading.rep_dataloaders import read_table, parse_rep
+    from src.utils.data_loading import get_representation_file_path
+
+    mappa = {
+        'X': 'X_window',
+        'digit': 'digit_window',
+        'text': 'text_window',
+    }
+    
+    pre_df_train, _ = compare_case_control_patterns(split='train', return_df=True)
+    pre_df_val, _ = compare_case_control_patterns(split='val', return_df=True)
+
+    model_name = "convnext_tiny_window_321" 
+    representation_file_path = get_representation_file_path(model_name)
+    repr_df = read_table(representation_file_path)
+    df_dict = {}
+    for split in ['train', 'val']:
+        df=repr_df[repr_df['split']==split].copy()
+        df['group'] = df['subject_id'].str.split('_').str[1]
+        #convert q column to int
+        df['q'] = df['q'].astype(int)
+        df_dict[split] = df.copy()
+
+    load_path = "/home/a_morelli/datasets/id_lists/PD_training_set_20_07_26.parquet" 
+    load_repr_path = ""
+    all_df = pd.read_parquet(load_path)
+    all_df = all_df.rename(columns={'unique_id': 'subject_id'})
+    #rename each q_{X}_num_{mod} column to q_{X}_num_{mappa[mod]} 
+    for mod in mappa:
+        for q in range(1, 14):
+            old_col = f'q_{q}_num_{mod}'
+            new_col = f'q_{q}_num_{mappa[mod]}'
+            if old_col in all_df.columns:
+                all_df = all_df.rename(columns={old_col: new_col})
+            else:
+                print(f"Warning: {old_col} not found in all_df columns")
+
+    def get_modality_availability(df):
+        """
+        Returns a dict of dicts: {subject_id: {q: {modality: True/False}}}
+        indicating whether each modality is available for each subject and q.
+        """
+        ct = pd.crosstab([df['subject_id'], df['q']], df['modality']) > 0
+        return ct.to_dict(orient='index')
+
+    availability_dict = {}
+    availability_dict['train'] = get_modality_availability(df_dict['train'])
+    availability_dict['val'] = get_modality_availability(df_dict['val'])
+    #show an example of the availability_dict for the first 5 subjects in train
+    print("Example of modality availability for the first 5 subjects in train:")
+    for i, (key, value) in enumerate(availability_dict['train'].items()):
+        if i >= 20:
+            break
+        print(f"Subject {key}: {value}")
+
+
+    Q_VALUES = list(range(1, 14))  # q can be 1..13
+    
+    def build_q_matrix(df, availability=None, subject_col="subject_id", q_col="q", 
+                       label_col="label", q_values=Q_VALUES):
+        """
+        Returns a wide df: one row per subject, columns q_1..q_13 (1 if present, 0 otherwise) + label.
+        Always produces the same columns in the same order, so train and val line up
+        even if some q never appears in one of them.
+        """
+        df = df[[subject_col, q_col, label_col]].dropna(subset=[subject_col, q_col])
+        df = df.assign(**{q_col: df[q_col].astype(int)})
+
+        unexpected = set(df[q_col].unique()) - set(q_values)
+        if unexpected:
+            print(f"Warning: ignoring unexpected q values: {sorted(unexpected)}")
+            df = df[df[q_col].isin(q_values)]
+
+        # Presence matrix (duplicates of the same q count once)
+        X = (
+            pd.crosstab(df[subject_col], df[q_col])
+            .reindex(columns=q_values, fill_value=0)
+            .clip(upper=1)
+            .astype(int)
+        )
+        X.columns = [f"q_{q}" for q in q_values]
+
+        # One label per subject; warn if a subject has conflicting labels
+        n_labels = df.groupby(subject_col)[label_col].nunique()
+        conflicting = n_labels[n_labels > 1]
+        if len(conflicting):
+            print(f"Warning: {len(conflicting)} subjects have more than one label; using the most frequent.")
+        y = df.groupby(subject_col)[label_col].agg(lambda s: s.mode().iloc[0])
+
+        wide = X.join(y.rename("label"))
+        df2 = wide.reset_index().copy()  # make a copy to avoid SettingWithCopyWarning
+        del wide
+
+        #merge with modality availability
+
+        # 1. Build a (subject_id, q) x modality table from the dict
+        avail = pd.DataFrame.from_dict(availability, orient='index')
+        avail.index = pd.MultiIndex.from_tuples(avail.index, names=['subject_id', 'q'])
+
+        # 2. Move q into the columns -> one row per subject
+        wide = avail.unstack('q', fill_value=False)
+        wide.columns = [f'q_{q}_{mod}' for mod, q in wide.columns]
+
+        # 3. Make sure every q_X x modality column exists, even combos that never occur
+        qs = [c[2:] for c in df2.columns if c.startswith('q_')]
+        mods = avail.columns
+        new_cols = [f'q_{q}_{m}' for q in qs for m in mods]
+        wide = wide.reindex(columns=new_cols, fill_value=False)
+
+        # 4. Merge and convert to 0/1 (subjects missing from df get 0s)
+        df2 = df2.merge(wide, left_on='subject_id', right_index=True, how='left')
+        df2[new_cols] = df2[new_cols].fillna(False).astype(int)
+
+        # 5. (Optional) Set q_X_mod to 0 wherever q_X is 0
+        feature_cols = []
+        for q in qs:
+            for m in mods:
+                df2[f'q_{q}_{m}'] *= df2[f'q_{q}']
+                feature_cols.append(f'q_{q}_{m}')
+            #drop the original q_X columns if desired
+            df2 = df2.drop(columns=[f'q_{q}'])
+
+        if w_counts or how!='rep':
+            num_cols = [f'q_{q}_num_{m}' for q in qs for m in mods]
+            num_cols = [c for c in num_cols if c in all_df.columns]   # skip combos all_df doesn't have
+
+            # Align all_df to df2's rows by subject_id
+            nums = df2[['subject_id']].merge(
+                all_df[['subject_id'] + num_cols], on='subject_id', how='left'
+            )
+            nums.index = df2.index
+
+            for q in qs:
+                for m in mods:
+                    flag_col = f'q_{q}_{m}'
+                    num_col = f'q_{q}_num_{m}'
+                    if num_col not in nums:
+                        print(f"Warning: {num_col} not found in all_df; skipping count update for {flag_col}")
+                        continue
+                    num = nums[num_col].fillna(0)
+                    if how!='rep' and not w_counts:
+                        df2[flag_col] = np.where((df2[flag_col] == 1) & (num > 0), 1, 0)
+                    else:
+                        df2[flag_col] = np.where((df2[flag_col] == 1) & (num > 0), num, 0)
+                    #drop the num column from df2 to avoid confusion
+                    if num_col in df2.columns:
+                        df2 = df2.drop(columns=[num_col])
+        if filter is not None:
+            #keep only the columns that contain one of the strings in filter
+            feature_cols = [c for c in feature_cols if any(f in c for f in filter)]
+            #df2 = df2[feature_cols]
+
+        #show first 5 rows of df2
+        #print("First 5 rows of the q-pattern matrix:")
+        #with pd.option_context('display.max_rows', None, 'display.max_columns', None):
+         #   print(df2.head())   
+
+        return df2, feature_cols
+
+    def train_and_evaluate(train_df, val_df, availability_dict, model="rf", subject_col="subject_id",
+                            q_col="q", label_col="label", random_state=42):
+        """
+        Builds the q-pattern matrices for train and val, fits a model on train,
+        and reports metrics on val. Returns (fitted_model, train_wide, val_wide, val_predictions).
+        model: "logreg", "rf", or any sklearn classifier instance.
+        availability_dict: A dictionary mapping subject IDs to their available modalities.
+        w_counts: If True, include the count of available modalities for each subject.
+        check: If True, train on random data
+        """
+
+        train_wide, feature_cols = build_q_matrix(train_df, availability_dict['train'], subject_col, q_col, label_col)
+        val_wide, _= build_q_matrix(val_df, availability_dict['val'], subject_col, q_col, label_col)
+            
+
+        X_train, y_train = train_wide[feature_cols], train_wide["label"]
+        X_val, y_val = val_wide[feature_cols], val_wide["label"]
+
+        if check:
+            rng = np.random.default_rng(random_state)
+
+            X_train = pd.DataFrame(rng.integers(0, 2, size=X_train.shape),
+                                index=X_train.index, columns=feature_cols)
+            X_val   = pd.DataFrame(rng.integers(0, 2, size=X_val.shape),
+                                index=X_val.index, columns=feature_cols)
+
+        overlap = set(train_wide[subject_col]) & set(val_wide[subject_col])
+        if overlap:
+            print(f"Warning: {len(overlap)} subjects appear in both train and val (possible leakage).")
+
+        if model == "logreg":
+            clf = LogisticRegression(max_iter=1000, class_weight="balanced")
+        elif model == "rf":
+            clf = RandomForestClassifier(n_estimators=500, min_samples_leaf=2,
+                                        class_weight="balanced", random_state=random_state, n_jobs=-1)
+        else:
+            clf = model  # custom sklearn estimator
+
+        clf.fit(X_train, y_train)
+        y_pred = clf.predict(X_val)
+
+        print(f"Train subjects: {len(train_wide)} | Val subjects: {len(val_wide)}")
+        print(f"Val accuracy: {accuracy_score(y_val, y_pred):.3f}")
+        if hasattr(clf, "predict_proba"):
+            proba = clf.predict_proba(X_val)
+            try:
+                if len(clf.classes_) == 2:
+                    print(f"Val ROC AUC: {roc_auc_score(y_val, proba[:, 1]):.3f}")
+                else:
+                    print(f"Val ROC AUC (OvR macro): "
+                        f"{roc_auc_score(y_val, proba, multi_class='ovr', labels=clf.classes_):.3f}")
+            except ValueError as e:
+                print(f"ROC AUC not computed: {e}")
+        print(classification_report(y_val, y_pred, zero_division=0))
+        print("Confusion matrix (rows = true, cols = predicted):")
+        print(pd.DataFrame(confusion_matrix(y_val, y_pred, labels=clf.classes_),
+                        index=clf.classes_, columns=clf.classes_))
+
+        # Which q's matter most
+        if hasattr(clf, "coef_") and clf.coef_.shape[0] == 1:
+            imp = pd.Series(clf.coef_[0], index=feature_cols, name="logreg_coef")
+        elif hasattr(clf, "feature_importances_"):
+            imp = pd.Series(clf.feature_importances_, index=feature_cols, name="importance")
+        else:
+            imp = None
+        if imp is not None:
+            print("\nFeature effects:")
+            print(imp.sort_values(key=np.abs, ascending=False).round(3).to_string())
+
+        val_out = val_wide[[subject_col, "label"]].assign(pred=y_pred)
+        return clf, train_wide, val_wide, val_out
+
+    train_and_evaluate(pre_df_train, pre_df_val, availability_dict, model="rf")
+    
 
 #ROC and PR-auc curve
 def plot_roc_pr_curves():
@@ -1521,10 +2264,11 @@ def prepare_case_dt_datasets():
     for i in range(1, 14):
         df_w_times[f'age_q{i}'] = (df_w_times[f'dateq{i}'] - df_w_times['birth_date']).dt.days / 365.25
     df_w_times['age_at_d'] = (df_w_times['date_suivi_diag1_quest'] - df_w_times['birth_date']).dt.days / 365.25
+    df_w_times['age_at_date_suivi_diagnosis'] = (df_w_times['date_suivi_diag1_quest'] - df_w_times['birth_date']).dt.days / 365.25 
     
 
     #keep only these columns in df: unique_id,case_control
-    df = df[['unique_id', 'case_control']]
+    df = df[['unique_id', 'case_control','diag_park_final1_quest']]
     #add the group column to df
     df['group'] = df['unique_id'].str.split('_').str[1]
     df['ident_projet'] = df['unique_id'].str.split('_').str[0]
@@ -1542,8 +2286,18 @@ def prepare_case_dt_datasets():
         df = df.merge(df_w_times[['ident_projet', f'age_q{i}']], 
                       on='ident_projet', how='left')
         df[f'case_dt_dateq{i}'] = df[f'age_q{i}'] - df['age_at_d'] 
+
+    #now i have to fix the case_dt_dateq{i} columns for the rows where diag_park_final1_quest==1 (case_control==0) 
+    #merge the age_at_date_suivi_diagnosis column from df_w_times to df based on the ident_projet column
+    df = df.merge(df_w_times[['ident_projet', 'age_at_date_suivi_diagnosis']], on='ident_projet', how='left')
+    mask = (df['diag_park_final1_quest'] == 1) & (df['case_control'] == 0)
+    for i in range(1, 14):
+        df.loc[mask, f'case_dt_dateq{i}'] = (
+            df.loc[mask, f'age_q{i}'] - df.loc[mask, 'age_at_date_suivi_diagnosis']
+        )
         #drop the age_q{i} column
         df = df.drop(columns=[f'age_q{i}'])
+        
 
     
     columns = df.columns
@@ -1681,4 +2435,8 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    inspect_xai_cache()
+    #compare_case_control_patterns(split='val')
+    #inspect_matched_data()
+    #predict_from_pattern_w_modalities(filter='X',how='mod',w_counts=True, check=False) 
+    #predict_from_pattern()
+    inspect_id_shard_files()

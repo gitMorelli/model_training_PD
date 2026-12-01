@@ -61,9 +61,7 @@ def main():
     args['index_csv']= '/home/a_morelli/datasets/id_lists/ids_to_shards/final_png_whitebg_21_07_26_id_to_shard_offsets.csv'
     VAL_PREFIX = 'val/'     # the folder of your validation shards, relative to data_folder path
 
-    print(f"[INFO] Model was trained with censor time: {exp_params['censor_time']}",
-          f"[INFO] XAI evaluation is made on {args['test_on']}",
-          f"Expect mismateches if they differ.", flush=True)
+    print(f"[INFO] Expect mismateches in the check on the prediction file, as there is a slight difference due to how pre_diagnosis dates are handled when computing predictions_pre", flush=True)
     #load grid_files for selecting chunks from the images during the dataloading
     grid_dict = load_grid_dict(exp_params)
     csv_data = pd.read_parquet(exp_params['list_of_ids_paths']) #if dataset is synthetic the list_of_ids_paths
@@ -138,7 +136,8 @@ def build_config(args):
         threshold=args['threshold'],
         target_layer=None,            # e.g. 'layer4'; None = last Conv2d of vision_model
         pixel_baseline='blur',        # or the normalized value of a blank page
-        selection=SelectionRule(n_per_cell=8, n_random=20, n_clusters=8),
+        selection=SelectionRule(n_per_cell=8, n_random=20, n_clusters=8, margin_hi = None, margin_lo = None, 
+                                n_outliers=8, pick='extreme', seed=42),
         num_workers=args['workers'],
         # metadata_csv='subjects_meta.csv',
         # concepts_csv='concepts.csv',

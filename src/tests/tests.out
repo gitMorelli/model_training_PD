@@ -1,43 +1,37 @@
-count    1.030000e+03
-mean     2.462074e-02
-std      6.213695e-02
-min      2.899246e-08
-50%      3.150197e-05
-75%      1.459129e-02
-90%      7.315973e-02
-95%      1.550698e-01
-99%      3.246291e-01
-max      4.950996e-01
-Name: csv_vs_cache_maxdiff, dtype: float64
-                median  <lambda_0>
-T                                 
-(0.999, 4.0]  0.000018    0.295455
-(4.0, 6.0]    0.000413    0.489270
-(6.0, 7.0]    0.000048    0.455128
-(7.0, 9.0]    0.000033    0.370192
-(9.0, 12.0]   0.001412    0.514793
-csv_prob_1
-0.0    0.000036
-0.1    0.000041
-0.2    0.000029
-0.3    0.000022
-0.4    0.000007
-Name: csv_vs_cache_maxdiff, dtype: float64
-corr 0.9150235965627223 AUC now 0.7124085745409275 AUC csv 0.7120778867102397
+Column: unique_id
+Column: ext
+Column: shard
+Column: offset
+Column: size
+Dataframe head:
+       unique_id                          ext                           shard  \
+0  B4I6P7D3_0676                         json  test/worker14_shard-000000.tar   
+1  B4I6P7D3_0676                    q10.X.png  test/worker14_shard-000000.tar   
+2  B4I6P7D3_0676                 q10.hand.png  test/worker14_shard-000000.tar   
+3  B4I6P7D3_0676  q10.hand_sentences_full.png  test/worker14_shard-000000.tar   
+4  B4I6P7D3_0676               q10.number.png  test/worker14_shard-000000.tar   
+
+   offset    size  
+0    1536    1011  
+1    4096   55451  
+2   61440  111078  
+3  174080   85563  
+4  261632   26136  
+Inspecting row for unique_id=A4W2V8A1_0150
 
 ----------------------------------------------
 |                SLURM EPILOG                |
 ----------------------------------------------
-Job ID: 6383747
+Job ID: 6477344
 Cluster: flamingo
 User/Group: a_morelli/gs_hpc_u1018
-Nodelist: n14
+Nodelist: n01
 Nodes: 1
 Cores per node: 10
-Job started at: 2026-11-17 17:38:37
-Job ended at:   2026-11-17 17:38:50
-Job Wall-clock time: 00:00:13
-CPU Utilized: 00:00:06
-CPU Efficiency: 4.62% of 00:02:10 core-walltime
-Memory Utilized: 513.51 MB
-Memory Efficiency: 3.13% of 16.00 GB
+Job started at: 2026-12-01 20:49:08
+Job ended at:   2026-12-01 20:49:23
+Job Wall-clock time: 00:00:15
+CPU Utilized: 00:00:09
+CPU Efficiency: 6.00% of 00:02:30 core-walltime
+Memory Utilized: 112.19 MB
+Memory Efficiency: 0.68% of 16.00 GB

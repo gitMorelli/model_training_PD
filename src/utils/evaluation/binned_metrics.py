@@ -157,7 +157,11 @@ def binned_metrics(df, n_steps=20, step_is_years=False,
     -------
     Long DataFrame, one row per (metric, bin): estimate, se, ci_low/ci_high
     (pointwise), sim_low/sim_high (simultaneous), crit (sup-t multiplier),
-    plus bin geometry and counts. `df.attrs` holds alpha, n_boot, threshold.
+    plus bin geometry and counts (n_0, n_1 rows per class; n_groups = groups
+    with any row in the bin; n_groups_no_case = groups with control rows but
+    no case row in the bin; n_matched_sets = groups with >= 1 case-control
+    pair in the bin). `df.attrs` holds alpha, n_boot, threshold and
+    `bin_counts` (the same counts for every bin, including empty ones).
     """
     metrics = tuple(metrics)
     unknown = set(metrics) - set(ALL_METRICS)
@@ -216,6 +220,8 @@ def binned_metrics(df, n_steps=20, step_is_years=False,
     n0, n1 = A["n0"].sum(0), A["n1"].sum(0)
     n_pairs = A["pairs"].sum(0)
     n_sets = (A["pairs"] > 0).sum(0)
+    n_groups_bin = ((A["n0"] + A["n1"]) > 0).sum(0)     # groups with any row in the bin
+    n_no_case = ((A["n0"] > 0) & (A["n1"] == 0)).sum(0)  # controls only, case elsewhere
     need = {"mean_0": n0 >= min_count, "mean_1": n1 >= min_count}
     both = (n0 >= min_count) & (n1 >= min_count)
     for m in metrics:
@@ -244,6 +250,8 @@ def binned_metrics(df, n_steps=20, step_is_years=False,
             "metric": m, "_bin": np.arange(K), "center": centers,
             "bin_low": edges[:-1], "bin_high": edges[1:],
             "n_0": n0.astype(int), "n_1": n1.astype(int),
+            "n_groups": n_groups_bin.astype(int),
+            "n_groups_no_case": n_no_case.astype(int),
             "n_matched_sets": n_sets.astype(int), "n_matched_pairs": n_pairs.astype(int),
             "estimate": e, "se": se, "ci_low": pl, "ci_high": ph,
             "sim_low": sl, "sim_high": sh, "crit": crit,
@@ -252,7 +260,18 @@ def binned_metrics(df, n_steps=20, step_is_years=False,
     res = res[res["estimate"].notna()].reset_index(drop=True)
     res.attrs.update(alpha=alpha, n_boot=n_boot, threshold=threshold, n_groups=G,
                      n_steps=n_steps, bin_width=float((hi - lo) / n_steps),
-                     signal_column=signal_column, time_column=time_column)
+                     signal_column=signal_column, time_column=time_column,
+                     has_groups=group_column is not None,
+                     # counts for EVERY bin (incl. bins whose metrics were all NaN
+                     # and dropped above); plain lists so attrs stay comparable
+                     bin_counts={"center": centers.tolist(),
+                                 "bin_low": edges[:-1].tolist(),
+                                 "bin_high": edges[1:].tolist(),
+                                 "n_0": n0.astype(int).tolist(),
+                                 "n_1": n1.astype(int).tolist(),
+                                 "n_groups": n_groups_bin.astype(int).tolist(),
+                                 "n_groups_no_case": n_no_case.astype(int).tolist(),
+                                 "n_matched_sets": n_sets.astype(int).tolist()})
     return res
 
 
@@ -270,78 +289,144 @@ _PANELS = {  # panel -> (metrics drawn, y label, reference line, log y)
 _COLORS = {"mean_0": "#3B8BD4", "mean_1": "#D85A30", "difference": "#5B4B8A",
            "roc_auc": "#2A8C6E", "matched_cindex": "#B8860B",
            "lr_plus": "#C0408A", "lr_minus": "#4A6FA5"}
+_COUNT_PANELS = {  # panel -> y label (drawn from res.attrs["bin_counts"])
+    "counts": "rows per bin",
+    "groups": "groups per bin",
+}
+_GROUP_COLORS = {"n_groups": "#8C8C8C", "n_matched_sets": "#B8860B",
+                 "n_groups_no_case": "#3B8BD4"}
+
+
+def _bin_counts(res):
+    """Per-bin counts for every bin; falls back to res rows if attrs are missing."""
+    bc = res.attrs.get("bin_counts")
+    if bc is not None:
+        return pd.DataFrame(bc)
+    cols = ["center", "bin_low", "bin_high", "n_0", "n_1", "n_groups", "n_groups_no_case",
+            "n_matched_sets"]
+    return (res.drop_duplicates("_bin")[[c for c in cols if c in res]]
+            .sort_values("center").reset_index(drop=True))
+
+
+def _draw_counts(ax, bc, class_names):
+    """Side-by-side bars: rows of class 0 and class 1 in each bin."""
+    w = (bc["bin_high"] - bc["bin_low"]).to_numpy()
+    x = bc["center"].to_numpy()
+    for j, (col, mkey) in enumerate((("n_0", "mean_0"), ("n_1", "mean_1"))):
+        off = (j - 0.5) * 0.4 * w
+        ax.bar(x + off, bc[col], width=0.4 * w, color=_COLORS[mkey], alpha=0.85,
+               label=class_names[j], edgecolor="none")
+    ax.set_ylim(0, 1.25 * max(1, bc[["n_0", "n_1"]].to_numpy().max()))
+    ax.legend(frameon=False, fontsize=8, ncol=2, loc="upper center")
+
+
+def _draw_groups(ax, bc, has_groups):
+    """Bars: groups with any row in the bin. Lines: groups with >= 1 matched
+    pair, and groups with controls but no case row in the bin."""
+    w = (bc["bin_high"] - bc["bin_low"]).to_numpy()
+    x = bc["center"].to_numpy()
+    ax.bar(x, bc["n_groups"], width=0.8 * w, color=_GROUP_COLORS["n_groups"],
+           alpha=0.6, edgecolor="none", label="groups with any row")
+    if has_groups and "n_matched_sets" in bc:
+        ax.plot(x, bc["n_matched_sets"], "o-", color=_GROUP_COLORS["n_matched_sets"],
+                ms=3.5, lw=1.4, label="groups with a case–control pair")
+    if has_groups and "n_groups_no_case" in bc:
+        ax.plot(x, bc["n_groups_no_case"], "s--", color=_GROUP_COLORS["n_groups_no_case"],
+                ms=3.5, lw=1.4, label="groups without the case (controls only)")
+    ax.set_ylim(0, 1.4 * max(1, bc["n_groups"].max()))
+    ax.legend(frameon=False, fontsize=7.5, ncol=2, loc="upper center")
 
 
 def plot_binned_metrics(res, class_names=("negative", "positive"), ncols=2,
-                        axes=None, save_path=None, save_name="binned_metrics",
-                        y_pad_frac=0.04):
-    """One panel per metric: mean line, pointwise CI (dark band + error bars)
-    and simultaneous band (light band, dashed edge). Returns the axes array."""
-    a = res.attrs
-    level = 100 * (1 - a.get("alpha", 0.05))
-    have = set(res["metric"])
-    panels = [p for p, spec in _PANELS.items() if have & set(spec[0])]
-    if axes is None:
-        nrows = int(np.ceil(len(panels) / ncols))
-        _, axes = plt.subplots(nrows, ncols, figsize=(7 * ncols, 3.8 * nrows),
-                               sharex=True, squeeze=False)
-    axes = np.atleast_1d(axes).ravel()
+                        panels=None, show_pointwise=True, show_simultaneous=True,
+                        show_counts=True, show_groups=True, xlabel=None,
+                        panel_size=(5.0, 3.0), title=None, save_path=None, save_name=None):
+    """Plot the output of `binned_metrics`, one panel per metric family.
 
-    for ax, panel in zip(axes, panels):
-        mets, ylab, ref, logy = _PANELS[panel]
-        lows, highs = [], []
-        for m in mets:
-            r = res[res["metric"] == m].sort_values("_bin")
-            if r.empty:
-                continue
-            x, e, color = r["center"].to_numpy(), r["estimate"].to_numpy(), _COLORS[m]
-            label = {"mean_0": f"true_label = 0 ({class_names[0]})",
-                     "mean_1": f"true_label = 1 ({class_names[1]})"}.get(m)
-            ax.fill_between(x, r["sim_low"], r["sim_high"], color=color, alpha=0.12,
-                            edgecolor=color, linewidth=1, linestyle="--", zorder=1)
-            ax.fill_between(x, r["ci_low"], r["ci_high"], color=color, alpha=0.28,
-                            linewidth=0, zorder=2)
-            ax.errorbar(x, e, yerr=[e - r["ci_low"], r["ci_high"] - e], fmt="o",
-                        color=color, elinewidth=1.2, capsize=2.5, markersize=5,
-                        markeredgecolor="white", markeredgewidth=0.8, zorder=3,
-                        label=label)
-            ax.plot(x, e, color=color, lw=1.8, zorder=3)
-            lows.append(r["sim_low"].to_numpy())
-            highs.append(r["sim_high"].to_numpy())
-        if ref is not None:
-            ax.axhline(ref, color="gray", lw=0.7, ls="--", alpha=0.7)
-        if logy:
-            ax.set_yscale("log")
-        if lows:
-            y_lo, y_hi = np.nanmin(np.concatenate(lows)), np.nanmax(np.concatenate(highs))
+    Pointwise bands are drawn as a filled area, simultaneous bands as dashed
+    lines. Two extra panels (bottom row) show the support of each bin:
+        counts  rows of each class per bin (side-by-side bars)
+        groups  groups present in the bin (bars) and groups that contribute
+                at least one case-control pair (solid line) and groups
+                with controls but no case in the bin (dashed line)
+    Set show_counts / show_groups to False to hide them, or pass `panels`
+    explicitly (names from _PANELS plus "counts" / "groups").
+    """
+    a = res.attrs
+    signal = a.get("signal_column", "signal")
+    thr = a.get("threshold", 0.5)
+    alpha = a.get("alpha", 0.05)
+    has_groups = a.get("has_groups", True)
+    present = set(res["metric"])
+
+    if panels is None:
+        panels = [p for p, (ms, *_) in _PANELS.items() if any(m in present for m in ms)]
+        if show_counts:
+            panels.append("counts")
+        if show_groups and has_groups:   # without groups every row is its own group
+            panels.append("groups")
+    panels = list(panels)
+    unknown = set(panels) - set(_PANELS) - set(_COUNT_PANELS)
+    if unknown:
+        raise ValueError(f"unknown panels: {sorted(unknown)}")
+    if not panels:
+        raise ValueError("nothing to plot")
+
+    ncols = max(1, min(ncols, len(panels)))
+    nrows = int(np.ceil(len(panels) / ncols))
+    fig, axes = plt.subplots(nrows, ncols, sharex=True, squeeze=False,
+                             figsize=(panel_size[0] * ncols, panel_size[1] * nrows))
+    axes = axes.ravel()
+    bc = _bin_counts(res)
+    lvl = f"{100 * (1 - alpha):g}%"
+
+    for ax, p in zip(axes, panels):
+        if p == "counts":
+            _draw_counts(ax, bc, class_names)
+            ax.set_ylabel(_COUNT_PANELS[p])
+        elif p == "groups":
+            _draw_groups(ax, bc, has_groups)
+            ax.set_ylabel(_COUNT_PANELS[p])
+        else:
+            ms, ylab, ref, logy = _PANELS[p]
+            for m in ms:
+                d = res[res["metric"] == m].sort_values("center")
+                if d.empty:
+                    continue
+                col = _COLORS[m]
+                lab = {"mean_0": class_names[0], "mean_1": class_names[1]}.get(m, None)
+                ax.plot(d["center"], d["estimate"], "o-", color=col, ms=3.5, lw=1.6, label=lab)
+                if show_pointwise:
+                    ax.fill_between(d["center"], d["ci_low"], d["ci_high"],
+                                    color=col, alpha=0.2, lw=0)
+                if show_simultaneous:
+                    ax.plot(d["center"], d["sim_low"], "--", color=col, lw=0.9)
+                    ax.plot(d["center"], d["sim_high"], "--", color=col, lw=0.9)
+            if ref is not None:
+                ax.axhline(ref, color="0.5", lw=0.8, ls=":")
             if logy:
-                f = (y_hi / y_lo) ** y_pad_frac
-                ax.set_ylim(y_lo / f, y_hi * f)
-            else:
-                pad = y_pad_frac * ((y_hi - y_lo) or 1)
-                ax.set_ylim(y_lo - pad, y_hi + pad)
-        ax.set_ylabel(ylab.format(signal=a.get("signal_column", "signal"),
-                                  pos=class_names[1], neg=class_names[0],
-                                  thr=a.get("threshold", 0.5)))
-        ax.grid(True, axis="y", alpha=0.25, linewidth=0.5)
-        if panel == "means":
-            ax.legend(loc="best", frameon=False)
+                ax.set_yscale("log")
+            if p == "means":
+                ax.legend(frameon=False, fontsize=8)
+            ax.set_ylabel(ylab.format(signal=signal, pos=class_names[1],
+                                      neg=class_names[0], thr=thr))
+        ax.grid(alpha=0.25, lw=0.5)
+        ax.spines[["top", "right"]].set_visible(False)
 
     for ax in axes[len(panels):]:
         ax.set_visible(False)
-    xlabel = (f"{a.get('time_column', 'time')} (binned), {a.get('n_steps', '')} steps, "
-              f"{a.get('bin_width', float('nan')):.2f} wide")
-    for ax in axes[:len(panels)]:
-        ax.set_xlabel(xlabel)
-        ax.tick_params(labelbottom=True)
-    fig = axes[0].figure
-    fig.suptitle(f"Dark band / bars: pointwise {level:g}% CI   ·   "
-                 f"light dashed band: simultaneous {level:g}% band "
-                 f"(group bootstrap, B={a.get('n_boot', '?')})", fontsize=10)
-    fig.tight_layout()
+    # x labels on the lowest visible panel of each column
+    for c in range(ncols):
+        col_axes = [axes[r * ncols + c] for r in range(nrows) if r * ncols + c < len(panels)]
+        if col_axes:
+            col_axes[-1].set_xlabel(xlabel or a.get("time_column", "time"))
+            col_axes[-1].xaxis.set_tick_params(labelbottom=True)
 
+    note = f"shaded: pointwise {lvl} CI · dashed: simultaneous {lvl} band"
+    fig.suptitle(title or "", fontsize=11)
+    fig.text(0.99, 0.005, note, ha="right", va="bottom", fontsize=7.5, color="0.4")
+    fig.tight_layout(rect=(0, 0.02, 1, 0.97 if title else 1))
     if save_path:
-        path = os.path.join(save_path, f"{save_name}.png")
-        fig.savefig(path, dpi=300, bbox_inches="tight")
-        print(f"Saved binned metrics plot to {path}")
-    return axes
+        os.makedirs(os.path.dirname(save_path) or ".", exist_ok=True)
+        fig.savefig(os.path.join(save_path, save_name) if save_name else save_path, dpi=150, bbox_inches="tight")
+    return fig, axes

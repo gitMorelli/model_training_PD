@@ -4,6 +4,7 @@ import h5py
 import pickle
 import numpy as np
 
+
 #Loading the grid_file data
 def pre_load_grid_data(h5_filepath,csv_data):
     '''
@@ -82,6 +83,19 @@ def load_grid_dict(exp_params):
     else:
         print("Grid usage is disabled. No grid dictionary will be loaded.")
         return None
+
+def load_grid_dict_from_path(grid_dict_path):
+    base = grid_dict_path  # wherever you saved step 1 
+    packed = {
+        "data":          np.load(os.path.join(base, "grid_data.npy"), mmap_mode='r'),
+        "offsets":       np.load(os.path.join(base, "grid_offsets.npy")),
+        "scalars":       np.load(os.path.join(base, "grid_scalars.npy")),
+        "entry_of_code": np.load(os.path.join(base, "grid_entry_of_code.npy"), mmap_mode='r'),
+    }
+    with open(os.path.join(base, "grid_vocabs.pkl"), "rb") as f:
+        packed["vocabs"] = pickle.load(f)
+    return packed
+
 def grid_lookup(packed, id_, q_name, class_key):
     v = packed["vocabs"]
     code = (v["id"][id_] * v["NQ"] + v["q"][q_name]) * v["NC"] + v["c"][class_key]

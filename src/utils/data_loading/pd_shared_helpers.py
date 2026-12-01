@@ -98,6 +98,7 @@ def _index_images(sample, grouped):
             pool.setdefault(q_num, {})[mod_name] = value
     return pool
 
+
 def _decode_image(raw_image_data, num):
     imputed = False
     if num <= 0 or raw_image_data is None:
@@ -360,12 +361,14 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
         feature_extraction = (exp_params or {}).get('feature_extraction', False)
 
         modalities_to_process = _get_all_modalities_in_order(modality_string_list)
+        #modality_string_list has X, hand, number_random, number, hand_sentences_full 
+        #original_modality_names has the names defined for the training views
         for current_mode in modalities_to_process:
             num, grid = grid_lookup(grid_dict, original_id, 'q' + str(X), current_mode)
 
             # indexes of modality_string_list matching the current mode
             mask = [j for j, m in enumerate(modality_string_list) if m == current_mode]
-            if len(mask) == 0:
+            if len(mask) == 0: #never happens in practice
                 continue
             selected_transforms = [augmentation_transform_list[j] for j in mask]
             selected_modality_names = [original_modality_names[j] for j in mask]

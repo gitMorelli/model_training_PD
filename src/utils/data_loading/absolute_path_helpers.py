@@ -31,7 +31,8 @@ def return_dt_path(input_path):
     #get the filename without extension of input_path
     name = os.path.splitext(os.path.basename(input_path))[0]
     map_names = {
-        'PD_training_set_20_07_26': "/home/a_morelli/datasets/id_lists/dt_19_10_26.parquet",
+        'PD_training_set_20_07_26': "/home/a_morelli/datasets/id_lists/dt_19_11_26.parquet",
+        #old one with mistake "/home/a_morelli/datasets/id_lists/dt_19_10_26.parquet",
     }
     dt_path = map_names.get(name, None)
     if dt_path is None:

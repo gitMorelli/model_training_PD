@@ -86,7 +86,8 @@ def main(exp_params):
 
     censor_time_during_training = exp_params['censor_time']
     print(f"[INFO] Censor time during training was: {censor_time_during_training}", flush=True)
-    exp_params['censor_time'] = 'all_matched' #for evaluation i want to use all the data, not only the data up to the censor_time
+    exp_params['censor_time'] = 'pre_diagnosis' #'all_matched' #for evaluation i want to use all the data, not only the data up to the censor_time
+    # TODO: reinstate al_matched
     print(f"[INFO] Censor time for evaluation is set to for evaluation: {exp_params['censor_time']}", flush=True)
 
     #exclude controls from the training if i want to reduce the asimmetry of the dataset (for example if i want to have a 1:1 ratio between cases and controls)
@@ -149,9 +150,9 @@ def main(exp_params):
     #run model forward
     outputs = trainer.predict(lit_model, dataloaders=val_loader)
 
-    compare_w_seqxai(outputs, val_loader, lit_model, trainer, exp_params, save_path, VERBOSE, CLASS_COL, 
+    compare_censor_pre_diag(outputs, val_loader, lit_model, trainer, exp_params, save_path, VERBOSE, CLASS_COL, 
                           SHARD_PATTERN_train, SHARD_PATTERN_val, grid_dict, transform, exclusion_set, 
-                          val_exclusion_set, train_df, worker, prefetch_factor, need_causal_pass)
+                          val_exclusion_set, train_df, worker, prefetch_factor, need_causal_pass,  time_df)
     return
 
     lit_model.predict_causal = False #for the predict on train
@@ -444,8 +445,40 @@ def get_args():
     parser.add_argument("--batches_to_test", type=int, default=50, help="Number of batches to process for benchmark")
     return parser.parse_args()
 
+def store_results(csv_data, results_df, results_df_pre, ckpt_path,params, group_name=None):
+    merged_df = pd.merge(csv_data, results_df, on='unique_id', how='left')
+    merged_df_pre = pd.merge(csv_data, results_df_pre, on='unique_id', how='left')
+    #check for duplicate rows
+    if merged_df.duplicated(subset=['unique_id']).any():
+        print("Warning: There are duplicate rows in the merged dataframe based on 'unique_id'.")
+    else:
+        print("No duplicate rows found in the merged dataframe based on 'unique_id'.")
+    #save the merged dataframe in a csv file
+    merged_df.to_csv(os.path.join(ckpt_path, f"predictions.csv"), index=False)
+    merged_df_pre.to_csv(os.path.join(ckpt_path, f"predictions_pre.csv"), index=False)
+    #save params dict as predictions_metadata.pkl
+    #save the exp_params dictionary to a pickle file in the checkpoint folder
+    with open(os.path.join(ckpt_path, f"predictions_metadata.pkl"), 'wb') as f:
+        pickle.dump(params, f)
+
+def litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params):
+    if exp_params['grouped']:
+        raise ValueError("Grouped models are not supported in this function. Please use the appropriate function for grouped models.")
+    else:
+        model_class=PDClassificationModule
+    try:
+        lit_model = model_class.load_from_checkpoint(ckpt_path, write_log=False, model=model, strict=False)
+    except Exception as e:
+        from src.utils.training_utils import DataShape
+        print(f"Strict loading failed with error: {e}. Attempting to load with legacy")
+        ckpt = torch.load(ckpt_path, map_location="cpu")
+        class_counts = (1,1) # Placeholder; replace with actual class counts if available
+        lit_model = PDClassificationModule(model, class_counts, DataShape(total_units=1), num_classes=1)
+        load_legacy_state_dict(lit_model, ckpt["state_dict"])
+    return lit_model
 
 
+# MARK: Tests
 def check_for_determinism(outputs, val_loader, lit_model, trainer, exp_params, save_path, VERBOSE, CLASS_COL, 
                           SHARD_PATTERN_train, SHARD_PATTERN_val, grid_dict, transform, exclusion_set, 
                           val_exclusion_set, train_df, worker, prefetch_factor, need_causal_pass):
@@ -496,9 +529,16 @@ def check_for_determinism(outputs, val_loader, lit_model, trainer, exp_params, s
 
 def compare_w_seqxai(outputs, val_loader, lit_model, trainer, exp_params, save_path, VERBOSE, CLASS_COL, 
                           SHARD_PATTERN_train, SHARD_PATTERN_val, grid_dict, transform, exclusion_set, 
-                          val_exclusion_set, train_df, worker, prefetch_factor, need_causal_pass):
+                          val_exclusion_set, train_df, worker, prefetch_factor, need_causal_pass, time_df):
     def _probs(outputs, group='all'):
         df = get_result_dfs_per_group(outputs, class_names=None)[group][0]
+        dup = df['unique_id'].duplicated().sum()
+        if dup:
+            print(f'[check] {dup} duplicated subject ids in one run', flush=True)
+        return df.drop_duplicates('unique_id').set_index('unique_id')
+
+    def _probs_from_pre(outputs, group='all'):
+        df = get_pre_diagnosis_only_results(get_per_step_results_per_group(outputs, time_df, class_names=None)[group],exp_params)[0]
         dup = df['unique_id'].duplicated().sum()
         if dup:
             print(f'[check] {dup} duplicated subject ids in one run', flush=True)
@@ -525,6 +565,10 @@ def compare_w_seqxai(outputs, val_loader, lit_model, trainer, exp_params, save_p
 
     # A and B: same loader, same model, two passes (RNG state advances in between)
     run_a = _probs(outputs)                                        # the pass you already ran
+    run_b = _probs_from_pre(outputs)                                        # the pass you already ran (pre-diagnosis)
+    
+
+    #pass from seqxai df using all_matched data 
     ds = build_pd_dataset(INDEX_CSV, exp_params['data_folder'], exp_params, transform, grid_dict,
                       exclusion_set=val_exclusion_set, train_df=train_df, shard_prefix=VAL_PREFIX,
                       ids=run_a.index.tolist())
@@ -532,42 +576,94 @@ def compare_w_seqxai(outputs, val_loader, lit_model, trainer, exp_params, save_p
                         num_workers=worker)
     lit_model.predict_causal = False
     run_e = _probs(trainer.predict(lit_model, dataloaders=loader_e))
+
+    #pass from seqxai df using pre_diagnosis data
+    temp_exp_params = exp_params.copy()
+    temp_exp_params['censor_time'] = 'pre_diagnosis'
+    ds_2 = build_pd_dataset(INDEX_CSV, temp_exp_params['data_folder'], temp_exp_params, transform, grid_dict,
+                          exclusion_set=val_exclusion_set, train_df=train_df, shard_prefix=VAL_PREFIX,
+                          ids=run_a.index.tolist())
+    loader_f = DataLoader(ds_2, batch_size=exp_params['batch_size'], collate_fn=make_pd_collate(temp_exp_params),
+                        num_workers=worker)
+    run_f = _probs(trainer.predict(lit_model, dataloaders=loader_f))
+
     _compare(run_a, run_e, 'run_a', 'indexed', out_dir)
+    _compare(run_b, run_f, 'run_b', 'indexed', out_dir)
+
+    #save the run_a and run_e dataframes in a csv file
+    run_a.to_csv(os.path.join(out_dir, f"run_a.csv"))
+    run_b.to_csv(os.path.join(out_dir, f"run_b.csv"))
+    run_e.to_csv(os.path.join(out_dir, f"run_e.csv"))
+    run_f.to_csv(os.path.join(out_dir, f"run_f.csv"))
 
     return
 
+def compare_censor_pre_diag(outputs, val_loader, lit_model, trainer, exp_params, save_path, VERBOSE, CLASS_COL, 
+                          SHARD_PATTERN_train, SHARD_PATTERN_val, grid_dict, transform, exclusion_set, 
+                          val_exclusion_set, train_df, worker, prefetch_factor, need_causal_pass, time_df):
+    def _probs(outputs, group='all'):
+        df = get_result_dfs_per_group(outputs, class_names=None)[group][0]
+        dup = df['unique_id'].duplicated().sum()
+        if dup:
+            print(f'[check] {dup} duplicated subject ids in one run', flush=True)
+        return df.drop_duplicates('unique_id').set_index('unique_id')
 
-def store_results(csv_data, results_df, results_df_pre, ckpt_path,params, group_name=None):
-    merged_df = pd.merge(csv_data, results_df, on='unique_id', how='left')
-    merged_df_pre = pd.merge(csv_data, results_df_pre, on='unique_id', how='left')
-    #check for duplicate rows
-    if merged_df.duplicated(subset=['unique_id']).any():
-        print("Warning: There are duplicate rows in the merged dataframe based on 'unique_id'.")
-    else:
-        print("No duplicate rows found in the merged dataframe based on 'unique_id'.")
-    #save the merged dataframe in a csv file
-    merged_df.to_csv(os.path.join(ckpt_path, f"predictions.csv"), index=False)
-    merged_df_pre.to_csv(os.path.join(ckpt_path, f"predictions_pre.csv"), index=False)
-    #save params dict as predictions_metadata.pkl
-    #save the exp_params dictionary to a pickle file in the checkpoint folder
-    with open(os.path.join(ckpt_path, f"predictions_metadata.pkl"), 'wb') as f:
-        pickle.dump(params, f)
+    def _probs_from_pre(outputs, group='all'):
+        df = get_pre_diagnosis_only_results(get_per_step_results_per_group(outputs, time_df, class_names=None)[group],exp_params)[0]
+        dup = df['unique_id'].duplicated().sum()
+        if dup:
+            print(f'[check] {dup} duplicated subject ids in one run', flush=True)
+        return df.drop_duplicates('unique_id').set_index('unique_id')
 
-def litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params):
-    if exp_params['grouped']:
-        raise ValueError("Grouped models are not supported in this function. Please use the appropriate function for grouped models.")
-    else:
-        model_class=PDClassificationModule
-    try:
-        lit_model = model_class.load_from_checkpoint(ckpt_path, write_log=False, model=model, strict=False)
-    except Exception as e:
-        from src.utils.training_utils import DataShape
-        print(f"Strict loading failed with error: {e}. Attempting to load with legacy")
-        ckpt = torch.load(ckpt_path, map_location="cpu")
-        class_counts = (1,1) # Placeholder; replace with actual class counts if available
-        lit_model = PDClassificationModule(model, class_counts, DataShape(total_units=1), num_classes=1)
-        load_legacy_state_dict(lit_model, ckpt["state_dict"])
-    return lit_model
+
+    def _compare(a, b, name_a, name_b, out_dir):
+        pcols = [c for c in a.columns if c.startswith('probability_')]
+        j = a[pcols].join(b[pcols], lsuffix='_a', rsuffix='_b', how='outer')
+        only = j.isna().any(axis=1)
+        d = np.abs(j.loc[~only, [c + '_a' for c in pcols]].values
+                - j.loc[~only, [c + '_b' for c in pcols]].values).max(1)
+        print(f'[check] {name_a} vs {name_b}: {len(d)} common subjects, {int(only.sum())} in only one run; '
+            f'max |dp| {d.max():.3g}, median {np.median(d):.3g}, >1e-3: {(d > 1e-3).sum()}', flush=True)
+        j.assign(maxdiff=pd.Series(d, index=j.index[~only])).to_csv(
+            os.path.join(out_dir, f'check_{name_a}_vs_{name_b}.csv'))
+
+    VAL_PREFIX = "val/"
+    INDEX_CSV = '/home/a_morelli/datasets/id_lists/ids_to_shards/final_png_whitebg_21_07_26_id_to_shard_offsets.csv'
+    from src.utils.image_processing import get_augmentation_transform
+    out_dir = os.path.join(save_path, 'reproducibility')
+    os.makedirs(out_dir, exist_ok=True)
+    lit_model.predict_causal = need_causal_pass
+
+    # A and B: same loader, same model, two passes (RNG state advances in between)
+    run_c = _probs(outputs)                                        # the pass you already ran                                      # the pass you already ran (pre-diagnosis)
+    
+
+    #pass from seqxai df using all_matched data 
+    ds = build_pd_dataset(INDEX_CSV, exp_params['data_folder'], exp_params, transform, grid_dict,
+                      exclusion_set=val_exclusion_set, train_df=train_df, shard_prefix=VAL_PREFIX,
+                      ids=run_c.index.tolist())
+    loader_g = DataLoader(ds, batch_size=exp_params['batch_size'], collate_fn=make_pd_collate(exp_params),
+                        num_workers=worker)
+    lit_model.predict_causal = False
+    run_g = _probs(trainer.predict(lit_model, dataloaders=loader_g))
+
+    _compare(run_c, run_g, 'run_c', 'indexed', out_dir)
+
+    #save the run_a and run_e dataframes in a csv file
+    run_c.to_csv(os.path.join(out_dir, f"run_c.csv"))
+    run_g.to_csv(os.path.join(out_dir, f"run_g.csv"))
+
+    #load b and f from the csv files and compare them
+    def load_run(path):
+        return pd.read_csv(path, index_col='unique_id', dtype={'unique_id': str})
+    run_b = load_run(os.path.join(out_dir, f"run_b.csv"))
+    run_f = load_run(os.path.join(out_dir, f"run_f.csv"))
+
+    _compare(run_c, run_b, 'run_c', 'run_b', out_dir)
+    _compare(run_c, run_f, 'run_c', 'run_f', out_dir)
+    _compare(run_g, run_f, 'run_g', 'run_f', out_dir)
+
+    return
 
 
 if __name__ == "__main__":
