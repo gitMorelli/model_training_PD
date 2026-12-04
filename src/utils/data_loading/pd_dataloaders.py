@@ -110,7 +110,8 @@ def create_sequence_flattener_PD_multiview(transform_func, augmentation_transfor
                                            modality_string_list, original_modality_names,
                                            exclusion_set, exp_params=None,huggingface_transform=False,
                                            invert_color=False, grid_dict=None, censor_time='pre_diagnosis',
-                                           filter_modality='number_random', debug=False, train_df=None, is_val=False):
+                                           filter_modality='number_random', debug=False, train_df=None, is_val=False,
+                                           pattern_sampler=None):
     #get values from exp_params if not provided
     unsupervised_pretrain=exp_params.get('unsupervised_pretrain', False) if exp_params else False
     unsup_kwarks=exp_params.get('unsupervised_kwargs', {'n_im_per_subj': 10, 'replace':True}) if exp_params else {}
@@ -127,7 +128,7 @@ def create_sequence_flattener_PD_multiview(transform_func, augmentation_transfor
         transform_func, augmentation_transform_list, modality_string_list,
         original_modality_names, grid_dict, censor_time, filter_modality,
         huggingface_transform, invert_color, debug, train_df, exp_params=exp_params, is_synthetic=is_synthetic,
-        is_val=is_val)
+        is_val=is_val, pattern_sampler=pattern_sampler)
 
     def flatten_samples(src):
         for sample in src:
@@ -303,7 +304,7 @@ def _get_collate(grouped=False, unsupervised_pretrain=False):
 def prepare_PD_dataset(shard_pattern, split_workers=True, batch_size=4, transform=None, exclusion_set=set(), modality='X',
                        huggingface_transform=False,augmentation_transform=None, invert_color=False,n_views=1, grid_dict = None,
                        censor_time='pre_diagnosis', filter_modality='digit', debug=False, grouped=False, train_df=None, exp_params=None, 
-                       partial_batch=False, is_val=False):
+                       partial_batch=False, is_val=False, pattern_sampler=None):
     '''
     if n_views is fractional i sample a fraction n_view of the patches for each image; else i use the same n_view for all iamges
     '''
@@ -361,7 +362,7 @@ def prepare_PD_dataset(shard_pattern, split_workers=True, batch_size=4, transfor
                                 exclusion_set=exclusion_set, huggingface_transform=huggingface_transform, invert_color=invert_color,
                                 grid_dict=grid_dict, censor_time=censor_time,
                                 original_modality_names=modality, filter_modality=filter_modality, debug=debug, train_df=train_df,
-                                exp_params=exp_params, is_val=is_val)) # This replaces .map() and .select()
+                                exp_params=exp_params, is_val=is_val, pattern_sampler=pattern_sampler)) # This replaces .map() and .select()
             .batched(batch_size,
                     collation_fn=partial(collate_fn, debug=debug, **collate_kwargs),
                     partial=partial_batch)
@@ -374,7 +375,7 @@ def prepare_PD_dataset(shard_pattern, split_workers=True, batch_size=4, transfor
 # MARK: - Prepare loaders
 def prepare_loaders_PD(worker,prefetch_factor,exp_params,exclusion_set,val_exclusion_set, grid_dict,transform, 
                        SHARD_PATTERN_train, SHARD_PATTERN_val, train_df=None, cross_val=False, one_only=False, persistent_workers=True,
-                       running_eval=False, partial_batch=False, merge_shards=False, force_val=False):
+                       running_eval=False, partial_batch=False, merge_shards=False, force_val=False, pattern_sampler=None):
     def worker_init_fn(worker_id):
         # Force OpenCV to use a single thread per DataLoader worker process
         cv2.setNumThreads(0)
@@ -400,6 +401,7 @@ def prepare_loaders_PD(worker,prefetch_factor,exp_params,exclusion_set,val_exclu
         filter_modality=exp_params['filter_modality'],
         debug=exp_params.get('debug', False),
         grouped=exp_params.get('grouped', False),
+        pattern_sampler=pattern_sampler,
         #persistent_workers=worker > 0,
 
     )

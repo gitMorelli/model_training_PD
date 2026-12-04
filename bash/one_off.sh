@@ -30,4 +30,4 @@ export KMP_DUPLICATE_LIB_OK=TRUE
 cd $PROJECT_ROOT
 
 # 2. Run using the -m flag (No .py extension, use dots for path)
-$ENV_PYTHON -u -m src.one_off.get_pattern_shards
+$ENV_PYTHON -u -m src.one_off.build_pattern_df

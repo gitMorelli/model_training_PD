@@ -16,21 +16,10 @@ import pickle
 import matplotlib.pyplot as plt
 import time
 
-
+from src.tests.test_utils import *
 from src.utils.data_loading import pre_load_grid_data,prepare_pre_training
 from src.utils.evaluation import plot_probability_trajectories, roc_auc_over_time
 
-
-'''
-representation files:
-#['subject_id', 'q', 'modality', 'rep', 'label', 'split', 'rep_idx']
-#q=[1-13]
-#subject_id: G0S4S9P6_0849
-
-csv_table
-
-case_dt file
-'''
 
 def test_read_json(tar_path="/mnt/beegfs01/scratch/a_morelli/extraction/final/data/id_A0C5I2D5.tar"):
 
@@ -1120,6 +1109,17 @@ def inspect_predictions():
         if not specific_row.empty:
             print(f"Row for unique_id={specific_id}:\n{specific_row}")
     
+def inspect_questionnaire_pattern_file():
+    load_path = "/home/a_morelli/datasets/id_lists/ids_to_shards/final_png_whitebg_21_07_26_pattern_info.csv"
+    df = pd.read_csv(load_path)
+    _show_columns(df)
+
+def inspect_case_dt_file():
+    from src.utils.data_loading.absolute_path_helpers import return_dt_path
+    load_PD_data_path = "/home/a_morelli/datasets/id_lists/PD_training_set_20_07_26.parquet"
+    path_dt = return_dt_path(load_PD_data_path)
+    case_dt_df = pd.read_parquet(path_dt)
+    _show_columns(case_dt_df)
 
 # MARK: per_stepanalysis
 def _prepare_dt_df(force=True,preds_path="/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_21/per_step_predictions.csv"):
@@ -2435,8 +2435,5 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    #compare_case_control_patterns(split='val')
-    #inspect_matched_data()
-    #predict_from_pattern_w_modalities(filter='X',how='mod',w_counts=True, check=False) 
-    #predict_from_pattern()
-    inspect_id_shard_files()
+    #inspect_questionnaire_pattern_file()
+    inspect_case_dt_file()

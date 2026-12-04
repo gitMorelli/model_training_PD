@@ -1,0 +1,39 @@
+       unique_id  q mod  ...  case_dt_case  num_to_use_case  num_intersection
+0  A0A0P0P8_0118  1   X  ...    -24.041068              114               110
+1  A0A0P0P8_0118  2   X  ...    -22.455852               54                54
+2  A0A0P0P8_0118  3   X  ...    -20.873374               22                22
+3  A0A0P0P8_0118  4   X  ...    -19.455168                0                 0
+4  A0A0P0P8_0118  5   X  ...    -17.160849                0                 0
+
+[5 rows x 22 columns]
+[DEBUG] after filtering by time_axis and modality: 458760 rows, 12019 subjects
+1103 1097 6
+[DEBUG] Missing case_ids after filtering: {'A0P2U6K7_0978', 'A5Q0K3L0_0267', 'D4Q9X3X7_1012', 'F1A0F2H5_0998', 'A0L2W0V0_1038', 'A9L4G7T0_0954'}; removing those and controls
+[DEBUG] Group sizes: 1        1
+3        3
+4        1
+6        2
+7        5
+8        4
+9       13
+10      28
+11    1040
+Name: count, dtype: int64
+warning: case A5R2Q7R7_1070 (group 1070) has no controls; using its own pattern
+
+----------------------------------------------
+|                SLURM EPILOG                |
+----------------------------------------------
+Job ID: 6500491
+Cluster: flamingo
+User/Group: a_morelli/gs_hpc_u1018
+Nodelist: n02
+Nodes: 1
+Cores per node: 4
+Job started at: 2026-12-04 13:06:38
+Job ended at:   2026-12-04 13:06:56
+Job Wall-clock time: 00:00:18
+CPU Utilized: 00:00:13
+CPU Efficiency: 18.06% of 00:01:12 core-walltime
+Memory Utilized: 97.54 MB
+Memory Efficiency: 1.19% of 8.00 GB

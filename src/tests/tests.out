@@ -1,37 +1,73 @@
 Column: unique_id
-Column: ext
-Column: shard
-Column: offset
-Column: size
+Column: case_control
+Column: diag_park_final1_quest
+Column: group
+Column: ident_projet
+Column: case_id
+Column: age_at_d
+Column: case_dt_dateq1
+Column: case_dt_dateq2
+Column: case_dt_dateq3
+Column: case_dt_dateq4
+Column: case_dt_dateq5
+Column: case_dt_dateq6
+Column: case_dt_dateq7
+Column: case_dt_dateq8
+Column: case_dt_dateq9
+Column: case_dt_dateq10
+Column: case_dt_dateq11
+Column: case_dt_dateq12
+Column: case_dt_dateq13
+Column: age_at_date_suivi_diagnosis
 Dataframe head:
-       unique_id                          ext                           shard  \
-0  B4I6P7D3_0676                         json  test/worker14_shard-000000.tar   
-1  B4I6P7D3_0676                    q10.X.png  test/worker14_shard-000000.tar   
-2  B4I6P7D3_0676                 q10.hand.png  test/worker14_shard-000000.tar   
-3  B4I6P7D3_0676  q10.hand_sentences_full.png  test/worker14_shard-000000.tar   
-4  B4I6P7D3_0676               q10.number.png  test/worker14_shard-000000.tar   
+       unique_id  case_control  diag_park_final1_quest group ident_projet  \
+0  A6K2W8Y9_0001             1                       1  0001     A6K2W8Y9   
+1  A8I0J0Q5_0001             0                       0  0001     A8I0J0Q5   
+2  M3B7N4R2_0001             0                       0  0001     M3B7N4R2   
+3  C6B7M5Z8_0001             0                       0  0001     C6B7M5Z8   
+4  A2U0T8E9_0001             0                       0  0001     A2U0T8E9   
 
-   offset    size  
-0    1536    1011  
-1    4096   55451  
-2   61440  111078  
-3  174080   85563  
-4  261632   26136  
-Inspecting row for unique_id=A4W2V8A1_0150
+    case_id   age_at_d  case_dt_dateq1  case_dt_dateq2  case_dt_dateq3  \
+0  A6K2W8Y9  81.245722      -19.958932      -17.456537      -15.958932   
+1  A6K2W8Y9  81.245722      -19.627652      -17.957563      -16.544832   
+2  A6K2W8Y9  81.245722      -20.375086      -18.789870      -17.292266   
+3  A6K2W8Y9  81.245722      -20.208077      -18.704997      -17.207392   
+4  A6K2W8Y9  81.245722      -19.126626      -17.538672      -15.622177   
+
+   case_dt_dateq4  case_dt_dateq5  case_dt_dateq6  case_dt_dateq7  \
+0      -14.455852      -12.210815       -8.941821       -6.554415   
+1      -15.041752      -12.785763       -9.544148       -7.540041   
+2      -15.789185      -13.459274      -10.286105       -8.298426   
+3      -15.704312      -13.453799      -10.198494       -8.205339   
+4      -14.622861      -11.685147       -8.837782       -6.945927   
+
+   case_dt_dateq8  case_dt_dateq9  case_dt_dateq10  case_dt_dateq11  \
+0       -3.950719       -0.908966         2.505133              NaN   
+1       -4.517454       -1.574264         1.935661         4.867899   
+2       -5.240246       -2.346338         1.130732         4.145106   
+3       -5.207392       -2.247775         1.210130              NaN   
+4       -3.972621       -1.054073         2.368241         5.327858   
+
+   case_dt_dateq12  case_dt_dateq13  age_at_date_suivi_diagnosis  
+0              NaN              NaN                    81.245722  
+1         8.391513              NaN                    90.160164  
+2              NaN              NaN                    88.914442  
+3              NaN              NaN                    82.455852  
+4              NaN              NaN                    90.579055  
 
 ----------------------------------------------
 |                SLURM EPILOG                |
 ----------------------------------------------
-Job ID: 6477344
+Job ID: 6490992
 Cluster: flamingo
 User/Group: a_morelli/gs_hpc_u1018
-Nodelist: n01
+Nodelist: n18
 Nodes: 1
 Cores per node: 10
-Job started at: 2026-12-01 20:49:08
-Job ended at:   2026-12-01 20:49:23
-Job Wall-clock time: 00:00:15
-CPU Utilized: 00:00:09
-CPU Efficiency: 6.00% of 00:02:30 core-walltime
-Memory Utilized: 112.19 MB
-Memory Efficiency: 0.68% of 16.00 GB
+Job started at: 2026-12-02 19:04:54
+Job ended at:   2026-12-02 19:05:06
+Job Wall-clock time: 00:00:12
+CPU Utilized: 00:00:06
+CPU Efficiency: 5.00% of 00:02:00 core-walltime
+Memory Utilized: 585.43 MB
+Memory Efficiency: 3.57% of 16.00 GB

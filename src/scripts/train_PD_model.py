@@ -34,7 +34,7 @@ import math
 from peft import LoraConfig, get_peft_model
 
 from src.utils.training_utils import load_config
-from src.utils.data_loading import prepare_loaders_PD, load_grid_dict, synthetic_data_override, prepare_rep_dataloaders
+from src.utils.data_loading import prepare_loaders_PD, load_grid_dict, synthetic_data_override, prepare_rep_dataloaders, build_pattern_sampler
 from src.utils.data_loading import prepare_PD_dataset, prepare_exclusion_sets_PD, return_file_paths, get_representation_file_path, pre_trained_weights
 from src.utils.models import SequenceQuestionnaireModel, SetQuestionnaireModel, load_ln_checkpoint, FlexibleSequenceQuestionnaireModel, ModularModel
 from src.utils.models import get_model, test_output, unfreeze_layers
@@ -106,6 +106,7 @@ def main():
     
     #load grid_files for selecting chunks from the images during the dataloading
     grid_dict = load_grid_dict(exp_params)
+    pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, pattern_df)
     
 
     print(f"after grid_dict : {rss_gb():.2f}", flush=True) #8.10
@@ -139,7 +140,7 @@ def main():
     train_loader,val_loader = get_loaders_helper(worker,prefetch_factor,exp_params,
                        exclusion_set,val_exclusion_set, grid_dict, 
                        transform,SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val,
-                       train_df=train_df, merge_shards=exp_params['merge_shards'])
+                       train_df=train_df, merge_shards=exp_params['merge_shards'], pattern_sampler=pattern_sampler)
     
     '''p = psutil.Process(os.getpid())
     for i, batch in enumerate(train_loader):
@@ -209,19 +210,20 @@ def get_source_path(exp_params=None):
 def get_loaders_helper(worker,prefetch_factor,exp_params,
                        exclusion_set,val_exclusion_set, grid_dict, 
                        transform,SHARD_PATTERN_train, SHARD_PATTERN_val,
-                       train_df, merge_shards):
+                       train_df, merge_shards, pattern_sampler=None):
     repr_file_path = exp_params.get('representation_file_path',None)
     view_groups = _build_view_groups(exp_params['data_modality']) if exp_params['model_parameters'].get('use_view_groups', False) else None
     if repr_file_path is not None:
         loaders = prepare_rep_dataloaders(repr_file_path, train_df, exp_params, 
-                                          view_groups, batch_size=exp_params.get('batch_size', 16), num_workers=worker)
+                                          view_groups, batch_size=exp_params.get('batch_size', 16), num_workers=worker) #TODO: add pattern_sampler
         train_loader = loaders['train']
         val_loader = loaders['val']
     else:
         train_loader,val_loader,_,_= prepare_loaders_PD(worker,prefetch_factor,exp_params,exclusion_set,val_exclusion_set, 
                                                                         grid_dict, transform, 
                                                                         SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val,
-                                                                        train_df=train_df, merge_shards=exp_params['merge_shards'])
+                                                                        train_df=train_df, merge_shards=exp_params['merge_shards'],
+                                                                        pattern_sampler=pattern_sampler)
     return train_loader,val_loader
 
 def _resolve_precision(requested: str = "bf16-mixed") -> str:

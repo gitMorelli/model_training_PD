@@ -39,6 +39,17 @@ def return_dt_path(input_path):
         raise ValueError(f"dt_path not found for input_path: {input_path}")
     return dt_path
 
+def return_pattern_df_path(input_path):
+    #get the filename without extension of input_path
+    name = os.path.splitext(os.path.basename(input_path))[0]
+    map_names = {
+        'PD_training_set_20_07_26': "/home/a_morelli/datasets/id_lists/pattern_dfs/pattern_df_20261204_115429.csv",
+    }
+    pattern_df_path = map_names.get(name, None)
+    if pattern_df_path is None:
+        raise ValueError(f"pattern_df_path not found for input_path: {input_path}")
+    return pattern_df_path
+
 def get_representation_file_path(model_name):
     source_path = "/home/a_morelli/models/model_training_logs/PD/representation_extraction"
     map_names = {   

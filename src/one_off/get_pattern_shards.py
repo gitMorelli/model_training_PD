@@ -30,6 +30,7 @@ class Row(NamedTuple):          # module level, so it can be pickled
     avail: bool
     rempli_avail: bool
     grid_avail: bool
+    num_chunks: int
     decode_error: bool
     decode_msg: str        # "" if OK, else e.g. "OSError: image file is truncated"
 
@@ -111,6 +112,7 @@ def files_in_shard(tar_path):
                 avail=avail,
                 rempli_avail=rempli_avail,
                 grid_avail=grid_avail,
+                num_chunks=num,
                 decode_error=decode_error, decode_msg=decode_msg,
             ))
     return tar_path, rows

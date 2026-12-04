@@ -280,6 +280,34 @@ def _append_new_views(img_view, img_tensor, debug, feature_extraction, augmentat
         list_of_views.append(img_tensor)
     return list_of_views
 
+# MARK: Modality matching helpers
+def update_num_chunks(lookup_id, chunk_lookup, mod, q, num, exp_params):
+    '''for the ocntrol the lookup id is the unique_id of the control, 
+    for the case it is the id of the control i have randomly sampled for the case'''
+    num_chunks, num_intersection = chunk_lookup.get((lookup_id, q, mod), (0, 0))
+    #num_cunks is num only for the controls, for the cases num is the number of chunks of the case and num_chunks the number of chunks of the control
+
+    match_modality_pattern = exp_params.get('match_modality_pattern', True) #if True, the matching is also exact at modality level
+    match_num_chunks = exp_params.get('match_num_chunks', True) #if True, the matching is also exact at num_chunks level
+
+    num_to_use = num
+    if match_modality_pattern:
+        if num_intersection > 0:
+            if match_num_chunks:
+                num_to_use = num_intersection #i use teh same number of chunks for th case and control
+            else:
+                num_to_use = num #i use the own number of chunks
+        else:
+            num_to_use = 0 #if the case or the control miss the modality i set num to 0 -> imputed
+    else: #as before but i don't check if the modality is present in the other subject
+        if match_num_chunks:
+            num_to_use = num_intersection #i use teh same number of chunks for th case and control
+        else:
+            num_to_use = num #i use the own number of chunks
+
+    return num_to_use
+
+
 # MARK: Sampling functions
 def _grid_sampling(x_coords, y_coords, img, augmentation_transform, n_x, num):
     if num > 0:
@@ -333,12 +361,14 @@ def _get_all_modalities_in_order(modality_string_list):
 
     return all_modalities
 
+# MARK: - Main functions for building the datasets
+
 def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
                                    modality_string_list, original_modality_names,
                                    grid_dict, censor_time, filter_modality,
                                    huggingface_transform, invert_color, debug, train_df, 
                                    exp_params=None, is_synthetic = False,
-                                   is_val=False):
+                                   is_val=False, pattern_sampler=None):
     """Return a function that builds the full sequence for one subject.
 
     All the static configuration is captured in the closure, so the returned
@@ -346,8 +376,11 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
     """
 
     rng = np.random.default_rng() #for the random sampling of pixel_level augmentations
+    chunk_lookup = None
+    lookup_id = None
 
-    def build_questionnaire_views(X, images_for_q, original_id, questionnaire_info, synth_transform=None):
+    def build_questionnaire_views(X, images_for_q, original_id, questionnaire_info, 
+                                  synth_transform=None, chunk_lookup=None, lookup_id=None):
         """Build the list of augmented views for one questionnaire."""
         list_of_views = []
         list_of_modality_names = []
@@ -365,6 +398,7 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
         #original_modality_names has the names defined for the training views
         for current_mode in modalities_to_process:
             num, grid = grid_lookup(grid_dict, original_id, 'q' + str(X), current_mode)
+            num = update_num_chunks(lookup_id, chunk_lookup, current_mode, X, num, exp_params)
 
             # indexes of modality_string_list matching the current mode
             mask = [j for j, m in enumerate(modality_string_list) if m == current_mode]
@@ -464,8 +498,13 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
         global_properties = []
         local_properties = []
 
-        q_to_keep=questionnaires_to_keep(last_q, censor_time, questionnaire_info, train_df,subject_id, 
-                                         subject_images, case_grid_pattern, rempli_seulq12)
+        if pattern_sampler is not None:
+            sampler,chunk_lookup = pattern_sampler
+            mask, lookup_id = sampler.sample(subject_id, "val" if is_val else "train", return_source=True)
+            q_to_keep = [i for i in range(1, 14) if mask[i-1]]
+        else:
+            q_to_keep=questionnaires_to_keep(last_q, censor_time, questionnaire_info, train_df,subject_id, 
+                                            subject_images, case_grid_pattern, rempli_seulq12)
 
         for X in range(1, 14):
             if X not in q_to_keep:  # questionnaire not to keep based on censoring
@@ -477,15 +516,17 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
                 #randomly drop this questionnaire with probability random_drop
                 if random.random() < random_drop:
                     continue
-            
-            num_filter_modality, _ = grid_lookup(grid_dict, original_id, 'q' + str(X), filter_modality)
-            if num_filter_modality <= 0:
-                # filter modality missing -> skip questionnaire
-                # (other missing modalities are imputed instead)
-                continue
+
+            if chunk_lookup is None: #else the filtering was already addressed in the pattern_sampler
+                num_filter_modality, _ = grid_lookup(grid_dict, original_id, 'q' + str(X), filter_modality)
+                if num_filter_modality <= 0:
+                    # filter modality missing -> skip questionnaire
+                    # (other missing modalities are imputed instead)
+                    continue
 
             views, names, rescale_factor, masked_views = build_questionnaire_views(
-                X, subject_images[X], original_id, questionnaire_info, synth_transform=synth_transform)
+                X, subject_images[X], original_id, questionnaire_info, 
+                synth_transform=synth_transform, chunk_lookup=chunk_lookup, lookup_id=lookup_id)
 
             if len(views) == 0:
                 continue
@@ -509,6 +550,8 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
         '''
 
     return build_subject_sequence
+
+# MARK: - Questionnaire filtering helpers
 
 def keep_questionnaire(last_q,censor_time, questionnaire_info, questionnaire_number):
     '''return true if the quesitonnaire can be keeped, return false if i have to discard it'''

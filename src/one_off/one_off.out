@@ -1,0 +1,76 @@
+Modalities: ['X' 'hand' 'hand_sentences_full' 'number' 'number_random']
+Number of case rows: 1098
+NaN statistics for the dataframe:
+unique_id                0
+q                        0
+mod                      0
+rempli                   0
+grid                     0
+avail                    0
+decode_error        143985
+num_chunks               0
+rempli_seul              0
+last_avail_q             0
+case_control             0
+case_id                  0
+case_dt             122830
+num_to_use               0
+rempli_seul_case         0
+rempli_case              0
+grid_case                0
+num_chunks_case          0
+avail_case               0
+case_dt_case        227825
+num_to_use_case          0
+num_intersection         0
+dtype: int64
+Overview of the dataframe:
+<class 'pandas.core.frame.DataFrame'>
+RangeIndex: 782795 entries, 0 to 782794
+Data columns (total 22 columns):
+ #   Column            Non-Null Count   Dtype  
+---  ------            --------------   -----  
+ 0   unique_id         782795 non-null  object 
+ 1   q                 782795 non-null  int64  
+ 2   mod               782795 non-null  object 
+ 3   rempli            782795 non-null  bool   
+ 4   grid              782795 non-null  bool   
+ 5   avail             782795 non-null  bool   
+ 6   decode_error      638810 non-null  object 
+ 7   num_chunks        782795 non-null  int64  
+ 8   rempli_seul       782795 non-null  int64  
+ 9   last_avail_q      782795 non-null  int64  
+ 10  case_control      782795 non-null  int64  
+ 11  case_id           782795 non-null  object 
+ 12  case_dt           659965 non-null  float64
+ 13  num_to_use        782795 non-null  int64  
+ 14  rempli_seul_case  782795 non-null  int64  
+ 15  rempli_case       782795 non-null  bool   
+ 16  grid_case         782795 non-null  bool   
+ 17  num_chunks_case   782795 non-null  int64  
+ 18  avail_case        782795 non-null  bool   
+ 19  case_dt_case      554970 non-null  float64
+ 20  num_to_use_case   782795 non-null  int64  
+ 21  num_intersection  782795 non-null  int64  
+dtypes: bool(6), float64(2), int64(10), object(4)
+memory usage: 100.0+ MB
+None
+Saved dataframe to /home/a_morelli/datasets/id_lists/pattern_dfs/pattern_df_20261204_115429.csv
+Saved source files to /home/a_morelli/datasets/id_lists/pattern_dfs/pattern_df_20261204_115429_source_files.json
+
+----------------------------------------------
+|                SLURM EPILOG                |
+----------------------------------------------
+Job ID: 6500400
+Cluster: flamingo
+User/Group: a_morelli/gs_hpc_u1018
+Nodelist: n32
+Nodes: 1
+Cores per node: 10
+Job started at: 2026-12-04 12:53:08
+Job ended at:   2026-12-04 12:55:16
+Job Wall-clock time: 00:02:08
+CPU Utilized: 00:00:11
+CPU Efficiency: 0.86% of 00:21:20 core-walltime
+Memory Utilized: 986.57 MB
+Memory Efficiency: 6.02% of 16.00 GB
