@@ -1,3 +1,7 @@
+'''
+this is the old version of the file for training a model on representations before restructuring on 6/12/2026
+'''
+
 import time
 import io
 from tkinter.font import names
