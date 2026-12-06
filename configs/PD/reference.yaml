@@ -47,6 +47,7 @@ experiment:
   case_pattern_matching: random_controls
   match_modality_pattern: true
   match_num_chunks: true
+  cross_sectional_train: false  # if true the model is trained on single images, not sequences
   
 
   # model definition

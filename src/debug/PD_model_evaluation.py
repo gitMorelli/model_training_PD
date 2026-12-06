@@ -14,6 +14,7 @@ import sys, os, contextlib
 
 
 from src.utils.data_loading import prepare_exclusion_sets_PD, load_grid_dict, prepare_loaders_PD, return_file_paths, return_dt_path
+from src.utils.data_loading import build_pattern_sampler
 from src.utils.image_processing import  get_mu_std
 from src.utils.training_utils import PDClassificationModule, load_legacy_state_dict
 from src.scripts.train_PD_model import model_initialization
@@ -78,6 +79,7 @@ def main(exp_params):
 
     #load grid_files for selecting chunks from the images during the dataloading
     grid_dict = load_grid_dict(exp_params)
+    pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, chunk_lookup)
 
     csv_data = pd.read_parquet(exp_params['list_of_ids_paths']) #if dataset is synthetic the list_of_ids_paths
     #is 
@@ -103,7 +105,7 @@ def main(exp_params):
 
     train_loader,val_loader,_,_= prepare_loaders_PD(worker,prefetch_factor,exp_params,exclusion_set,val_exclusion_set, grid_dict, transform, 
                                                     SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val, train_df=train_df,
-                                                    running_eval=True)
+                                                    running_eval=True, pattern_sampler=pattern_sampler)
     
     # 1. Gather predictions using the best checkpoint saved during training
     # Setting ckpt_path="best" tells Lightning to automatically find your top model
@@ -150,11 +152,6 @@ def main(exp_params):
     #run model forward
     outputs = trainer.predict(lit_model, dataloaders=val_loader)
 
-    compare_censor_pre_diag(outputs, val_loader, lit_model, trainer, exp_params, save_path, VERBOSE, CLASS_COL, 
-                          SHARD_PATTERN_train, SHARD_PATTERN_val, grid_dict, transform, exclusion_set, 
-                          val_exclusion_set, train_df, worker, prefetch_factor, need_causal_pass,  time_df)
-    return
-
     lit_model.predict_causal = False #for the predict on train
     results = get_result_dfs_per_group(outputs, class_names=None)
 
@@ -178,7 +175,7 @@ def main(exp_params):
         exclusion_set_temp, val_exclusion_set_temp, counts = prepare_exclusion_sets_PD(exp_params_temp,verbose=VERBOSE,class_col=CLASS_COL)
         _,val_loader_temp,_,_= prepare_loaders_PD(worker,prefetch_factor,exp_params_temp,exclusion_set_temp,val_exclusion_set_temp, grid_dict, transform, 
                                                         SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val, train_df=train_df,
-                                                        running_eval=True)
+                                                        running_eval=True, pattern_sampler=pattern_sampler)
         outputs_temp = trainer.predict(lit_model, dataloaders=val_loader_temp)
         results_df_pre_diagnosis = get_result_dfs_per_group(outputs_temp, class_names=None)
 
@@ -424,7 +421,7 @@ def return_model_info(params):
     print(f"  warmup_fraction: {params['warmup_fraction']}")
     print(f"Head parameters: {params['model_parameters']}")
 
-def prepare_balanced_validation(worker,prefetch_factor,exp_params, grid_dict, transform):
+def prepare_balanced_validation(worker,prefetch_factor,exp_params, grid_dict, transform, pattern_sampler=None):
     exp_params_temp=exp_params.copy()
     exp_params_temp['balance_validation'] = True
     exp_params_temp['balancing_factor'] = 1.0
@@ -434,7 +431,8 @@ def prepare_balanced_validation(worker,prefetch_factor,exp_params, grid_dict, tr
     train_df, *_ = preprocess_PD_csv(train_df,exp_params.get('selected_properties', None), split_col='split')
 
     _,val_loader,_,_= prepare_loaders_PD(worker,prefetch_factor,exp_params_temp,exclusion_set,val_exclusion_set, grid_dict, transform, 
-                                                    SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val, train_df=train_df)
+                                                    SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val, train_df=train_df,
+                                                    pattern_sampler=pattern_sampler)
     return val_loader
 
 def get_args():
@@ -481,7 +479,7 @@ def litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params):
 # MARK: Tests
 def check_for_determinism(outputs, val_loader, lit_model, trainer, exp_params, save_path, VERBOSE, CLASS_COL, 
                           SHARD_PATTERN_train, SHARD_PATTERN_val, grid_dict, transform, exclusion_set, 
-                          val_exclusion_set, train_df, worker, prefetch_factor, need_causal_pass):
+                          val_exclusion_set, train_df, worker, prefetch_factor, need_causal_pass, pattern_sampler=None):
     def _probs(outputs, group='all'):
         df = get_result_dfs_per_group(outputs, class_names=None)[group][0]
         dup = df['unique_id'].duplicated().sum()
@@ -516,7 +514,7 @@ def check_for_determinism(outputs, val_loader, lit_model, trainer, exp_params, s
     _, val_loader_bs1, _, _ = prepare_loaders_PD(worker, prefetch_factor, exp_bs1, exclusion_set, val_exclusion_set,
                                                 grid_dict, transform, SHARD_PATTERN_train=SHARD_PATTERN_train,
                                                 SHARD_PATTERN_val=SHARD_PATTERN_val, train_df=train_df,
-                                                running_eval=True)
+                                                running_eval=True, pattern_sampler=pattern_sampler)
     run_c = _probs(trainer.predict(lit_model, dataloaders=val_loader_bs1))
     _compare(run_a, run_c, 'run_a', 'batch1', out_dir)
 

@@ -14,7 +14,7 @@ import pandas as pd
 import numpy as np
 import torch
 
-from src.utils.data_loading import prepare_exclusion_sets_PD, load_grid_dict
+from src.utils.data_loading import prepare_exclusion_sets_PD, load_grid_dict, build_pattern_sampler
 from src.utils.image_processing import  get_mu_std
 from src.utils.seqxai.seqxai import STAGES, Config, Pipeline, SelectionRule, SequenceSample, TorchDatasetAdapter
 from src.utils.file_utils import get_last_best_checkpoint
@@ -64,13 +64,15 @@ def main():
     print(f"[INFO] Expect mismateches in the check on the prediction file, as there is a slight difference due to how pre_diagnosis dates are handled when computing predictions_pre", flush=True)
     #load grid_files for selecting chunks from the images during the dataloading
     grid_dict = load_grid_dict(exp_params)
+    #load pattern sampler
+    pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, chunk_lookup)
     csv_data = pd.read_parquet(exp_params['list_of_ids_paths']) #if dataset is synthetic the list_of_ids_paths
     exp_params['norm_mu'],exp_params['norm_std'] = get_mu_std(exp_params, verbose=VERBOSE)
 
     model, transform = model_initialization(None,exp_params,verbose=VERBOSE,val=True, **exp_params['model_parameters'])
 
     adapter = build_adapter(args,exp_params, transform, grid_dict, set(), csv_data,
-                            args['prediction_file'], id_col='unique_id', val_prefix=VAL_PREFIX)
+                            args['prediction_file'], id_col='unique_id', val_prefix=VAL_PREFIX, pattern_sampler=pattern_sampler)
     #i can leave set empty because i will call only the data i have in the predictions csv 
     
     args['threshold'] = get_threshold_from_results_df(args['prediction_file'], split=VAL_PREFIX[:-1], 
@@ -101,7 +103,7 @@ def build_model(model,exp_params, args):
 
 # ---------------------------------------------------------------- data
 def build_adapter(args,exp_params, transform, grid_dict, val_exclusion_set, train_df,
-                  predictions_csv, id_col, val_prefix):
+                  predictions_csv, id_col, val_prefix, pattern_sampler=None):
     # serve exactly the subjects that have a prediction
     predictions_df = pd.read_csv(predictions_csv, dtype={id_col: str})
     split_data = predictions_df[predictions_df['split'] == val_prefix[:-1]]  # remove trailing slash
@@ -114,7 +116,7 @@ def build_adapter(args,exp_params, transform, grid_dict, val_exclusion_set, trai
 
     ds = build_pd_dataset(args['index_csv'], exp_params['data_folder'], exp_params, transform, grid_dict,
                           exclusion_set=val_exclusion_set, train_df=train_df,
-                          shard_prefix=val_prefix, ids=ids)
+                          shard_prefix=val_prefix, ids=ids, pattern_sampler=pattern_sampler)
     collate = make_pd_collate(exp_params)
 
     def to_display(img):

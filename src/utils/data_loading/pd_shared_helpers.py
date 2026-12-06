@@ -284,8 +284,13 @@ def _append_new_views(img_view, img_tensor, debug, feature_extraction, augmentat
 def update_num_chunks(lookup_id, chunk_lookup, mod, q, num, exp_params):
     '''for the ocntrol the lookup id is the unique_id of the control, 
     for the case it is the id of the control i have randomly sampled for the case'''
+
+    if lookup_id is None or chunk_lookup is None:
+        return num
+
     num_chunks, num_intersection = chunk_lookup.get((lookup_id, q, mod), (0, 0))
     #num_cunks is num only for the controls, for the cases num is the number of chunks of the case and num_chunks the number of chunks of the control
+
 
     match_modality_pattern = exp_params.get('match_modality_pattern', True) #if True, the matching is also exact at modality level
     match_num_chunks = exp_params.get('match_num_chunks', True) #if True, the matching is also exact at num_chunks level

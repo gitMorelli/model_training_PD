@@ -35,7 +35,7 @@ def pd_subject_of(item):
 
 # --------------------------------------------------------------------------- processing
 def make_pd_compose(exp_params, transform, grid_dict, exclusion_set=frozenset(), train_df=None,
-                    augmentation_transform=None, is_val=True, debug=False): 
+                    augmentation_transform=None, is_val=True, debug=False, pattern_sampler=None): 
     """The flatten_samples function prepare_PD_dataset builds, with the validation
     settings. Pass `augmentation_transform` exactly as your validation loader does if
     you want to reproduce its predictions bit for bit; explanations need it to have no
@@ -56,7 +56,7 @@ def make_pd_compose(exp_params, transform, grid_dict, exclusion_set=frozenset(),
                       invert_color=exp_params['invert_color'], grid_dict=grid_dict,
                       censor_time=exp_params['censor_time'], original_modality_names=modality,
                       filter_modality=filter_modality, debug=debug, train_df=train_df,
-                      exp_params=exp_params, is_val=is_val)
+                      exp_params=exp_params, is_val=is_val, pattern_sampler=pattern_sampler)
 
 
 def make_pd_collate(exp_params, debug=False):
@@ -83,12 +83,13 @@ class _ConvertedCollate:
 # --------------------------------------------------------------------------- dataset
 def build_pd_dataset(index_csv, shard_root, exp_params, transform, grid_dict,
                      exclusion_set=frozenset(), train_df=None, shard_prefix='val/',
-                     ids: Optional[Sequence[str]] = None, on_split='error', verify_headers=True) -> IndexedShardDataset:
+                     ids: Optional[Sequence[str]] = None, on_split='error', 
+                     verify_headers=True, pattern_sampler=None) -> IndexedShardDataset:
     """ids: the subjects to serve (e.g. the ids in your predictions CSV). Default: every
     id in the selected shards; some of them may be dropped by compose (see ds.scan())."""
     index = load_offset_index(index_csv, shard_root, ids=ids, shard_prefix=shard_prefix)
     print('[pd_indexed]', index.summary())
-    process = make_pd_compose(exp_params, transform, grid_dict, exclusion_set, train_df)
+    process = make_pd_compose(exp_params, transform, grid_dict, exclusion_set, train_df, pattern_sampler=pattern_sampler)
     return IndexedShardDataset(index, process, ids=ids, id_of=pd_subject_of,
                                on_split=on_split, verify_headers=verify_headers)
 

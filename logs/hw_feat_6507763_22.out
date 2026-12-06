@@ -1,0 +1,17 @@
+
+----------------------------------------------
+|                SLURM EPILOG                |
+----------------------------------------------
+Job ID: 6507787
+Cluster: flamingo
+User/Group: a_morelli/root
+Nodelist: n10
+Nodes: 1
+Cores per node: 16
+Job started at: 2026-12-06 17:13:27
+Job ended at:   2026-12-06 17:13:28
+Job Wall-clock time: 00:00:01
+CPU Utilized: 00:00:00
+CPU Efficiency: 0.00% of 00:00:16 core-walltime
+Memory Utilized: 256.00 KB
+Memory Efficiency: 0.00% of 32.00 GB

@@ -6,19 +6,22 @@ import torch
 from src.utils.data_loading.absolute_path_helpers import return_pattern_df_path
 
 def build_pattern_sampler(params):
-    time_axis = params.get('time_axis', 'case') #can be case (time before diagnosis for the case), control (time before diagnosis for the control), or age
-    years_before_diagnosis = params.get('censor_time', 'pre_diagnosis') #pre_diagnosis, all_matched, 5y, ..
-    case_pattern_matching = params.get('case_pattern_matching', 'random_controls') 
+    time_axis = params.get('time_axis', None) #can be case (time before diagnosis for the case), control (time before diagnosis for the control), or age
+    years_before_diagnosis = params.get('censor_time', None) #pre_diagnosis, all_matched, 5y, ..
+    case_pattern_matching = params.get('case_pattern_matching', None) 
     #random_controls selects at random from any available control pattern, own selects the case pattern 
-    filter_modality = params.get('filter_modality', 'digit') #if not None, it will filter the pattern_df to only keep the specified modality (hand_sentences_full, hand, X, number, number_random)
+    filter_modality = params.get('filter_modality', None) #if not None, it will filter the pattern_df to only keep the specified modality (hand_sentences_full, hand, X, number, number_random)
     modality_map = {
         'text': 'hand',
         'X': 'X',
         'digit': 'number',
     }
+    #if any of the above parameters is None the pattern sampler cannot be built, return None
+    if any(x is None for x in [time_axis, years_before_diagnosis, case_pattern_matching, filter_modality]):
+        print("[DEBUG] Not building pattern sampler, some parameters are None")
+        return None
 
-    train_df = "/home/a_morelli/datasets/id_lists/PD_training_set_20_07_26.parquet"
-    pattern_df_path = return_pattern_df_path(train_df)
+    pattern_df_path = return_pattern_df_path(params['list_of_ids_paths'])
     pattern_df = pd.read_csv(pattern_df_path)
     print(pattern_df.head())
 

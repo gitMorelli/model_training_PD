@@ -106,7 +106,7 @@ def main():
     
     #load grid_files for selecting chunks from the images during the dataloading
     grid_dict = load_grid_dict(exp_params)
-    pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, pattern_df)
+    pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, chunk_lookup)
     
 
     print(f"after grid_dict : {rss_gb():.2f}", flush=True) #8.10

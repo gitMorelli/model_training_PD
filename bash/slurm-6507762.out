@@ -1,0 +1,17 @@
+array job 6507763  ->  merge job 6507764 (runs when every task succeeds)
+
+----------------------------------------------
+|                SLURM EPILOG                |
+----------------------------------------------
+Job ID: 6507762
+Cluster: flamingo
+User/Group: a_morelli/root
+Nodelist: n05
+Cores: 1
+Job started at: 2026-12-06 17:13:26
+Job ended at:   2026-12-06 17:13:27
+Job Wall-clock time: 00:00:01
+CPU Utilized: 00:00:00
+CPU Efficiency: 0.00% of 00:00:01 core-walltime
+Memory Utilized: 124.00 KB
+Memory Efficiency: 0.01% of 1.00 GB
