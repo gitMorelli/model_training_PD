@@ -1,0 +1,475 @@
+"""Grouped k-fold search over row level, feature combination, preprocessing,
+model hyperparameters and subject-level aggregation.
+
+The model family is fixed; everything else can take several values. All
+configurations are scored with subject-level PR-AUC on the same person-grouped
+folds of the training split. The best one is then refitted on the whole training
+split and tested once on the validation split (``fit_and_evaluate``).
+
+Search space
+------------
+A dict with one entry per section. Inside a section every key maps to a list of
+values (a scalar is treated as a one-element list); a section can also be a list
+of such dicts, like sklearn's ParameterGrid, to express conditional grids.
+
+    search_space = {
+        "model_params": {"max_depth": [3, 5], "learning_rate": [0.05, 0.1]},
+        "data": {"row_level": ["subject", "questionnaire", "modality"],
+                 "combine": ["concat", "mod", "mean"],
+                 "add_context": [False, True]},
+        "preprocessing": [
+            {"impute": [None], "use_pca": [False]},
+            {"impute": ["mean", "median"], "use_pca": [False, True], "n_components": [20, 50]},
+        ],
+        "training": {"row_weighting": ["none", "subject"]},
+        "aggregation": {"method": ["mean", "majority"], "threshold": [0.5]},
+    }
+
+Combinations that do not apply are collapsed rather than run twice (for
+example aggregation and row weighting at the subject level, n_components
+without PCA, "mod" at the questionnaire level). Invalid ones (PCA without an
+imputer) are skipped and listed.
+
+Different aggregation methods reuse the same fitted fold models, so adding
+aggregation options costs almost nothing.
+
+Training options
+----------------
+row_weighting  "none"    every row counts once, so subjects with more
+                         questionnaires weigh more
+               "subject" each row gets weight 1 / (rows of its subject), so
+                         every subject counts the same
+"""
+import copy
+import itertools
+import json
+import time
+from dataclasses import dataclass, field
+from typing import Callable, Optional
+
+import numpy as np
+import pandas as pd
+from joblib import Parallel, delayed
+from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.model_selection import ParameterGrid
+
+from .aggregation import AGG_METHODS, aggregate_to_subject
+from .pipeline import MODEL_STEP, build_pipeline, predict_positive_proba, preprocessing_is_valid
+from .rows import RowLayout, RowSet, build_rows, canonical_combine, subject_table
+from .splits import check_person_overlap, make_subject_folds
+
+SECTIONS = ("data", "preprocessing", "model_params", "training", "aggregation")
+DEFAULTS = {
+    "data": {"row_level": "subject", "combine": "concat", "add_context": False},
+    "preprocessing": {"max_nan_frac": None, "impute": None, "scale": True,
+                      "use_pca": False, "n_components": 50, "knn_neighbors": 5},
+    "model_params": {},
+    "training": {"row_weighting": "none"},
+    "aggregation": {"method": "mean", "threshold": 0.5},
+}
+
+
+# ----------------------------------------------------------------------------
+# Search-space expansion
+def _as_lists(d: dict) -> dict:
+    return {k: (list(v) if isinstance(v, (list, tuple)) else [v]) for k, v in d.items()}
+
+
+def _section_grid(spec, defaults: dict) -> list:
+    if spec is None:
+        spec = {}
+    specs = spec if isinstance(spec, list) else [spec]
+    out = []
+    for s in specs:
+        merged = {**_as_lists(defaults), **_as_lists(s)}
+        out.extend(ParameterGrid(merged) if merged else [{}])
+    return out
+
+
+def canonicalize(config: dict) -> dict:
+    """Collapse settings that have no effect, so equivalent configs compare equal."""
+    c = copy.deepcopy(config)
+    d, p, t, a = c["data"], c["preprocessing"], c["training"], c["aggregation"]
+
+    d["combine"] = canonical_combine(d["row_level"], d.get("combine"))
+    d["add_context"] = bool(d.get("add_context")) and d["row_level"] != "subject"
+
+    if not p.get("use_pca"):
+        p["use_pca"] = False
+        p["n_components"] = None
+    if p.get("impute") != "knn":
+        p["knn_neighbors"] = None
+
+    if d["row_level"] == "subject":
+        t["row_weighting"] = "none"
+        a["method"], a["threshold"] = "none", None
+    else:
+        if a["method"] == "none":
+            a["method"] = "mean"
+        if a["method"] not in AGG_METHODS:
+            raise ValueError(f"unknown aggregation {a['method']!r}")
+        if a["method"] != "majority":
+            a["threshold"] = None
+    if t.get("row_weighting") not in ("none", "subject"):
+        raise ValueError(f"row_weighting must be 'none' or 'subject', got {t.get('row_weighting')!r}")
+    return c
+
+
+def config_key(config: dict, sections=SECTIONS) -> str:
+    return json.dumps({s: config[s] for s in sections}, sort_keys=True, default=str)
+
+
+def expand_search_space(space: dict, verbose: bool = True):
+    """Return (configs, skipped) where skipped is a list of (config, reason)."""
+    unknown = set(space) - set(SECTIONS) - {"model"}
+    if unknown:
+        raise KeyError(f"unknown search-space sections {sorted(unknown)}; use {SECTIONS}")
+
+    grids = [_section_grid(space.get(s), DEFAULTS[s]) for s in SECTIONS]
+    configs, skipped, seen = [], [], set()
+    n_raw = 0
+    for combo in itertools.product(*grids):
+        n_raw += 1
+        cfg = canonicalize({s: dict(v) for s, v in zip(SECTIONS, combo)})
+        reason = preprocessing_is_valid(cfg["preprocessing"])
+        if reason:
+            skipped.append((cfg, reason))
+            continue
+        key = config_key(cfg)
+        if key in seen:
+            continue
+        seen.add(key)
+        configs.append(cfg)
+
+    if verbose:
+        n_fits = len({config_key(c, SECTIONS[:-1]) for c in configs})
+        print(f"[search] {n_raw} raw combinations -> {len(configs)} distinct configs "
+              f"({n_fits} distinct model fits per fold, {len(skipped)} skipped as invalid)")
+        for reason in sorted({r for _, r in skipped}):
+            print(f"         skipped: {reason}")
+    return configs, skipped
+
+
+def flatten_config(config: dict) -> dict:
+    return {f"{s}.{k}": v for s in SECTIONS for k, v in config[s].items()}
+
+
+def describe(config: dict) -> str:
+    d, p, a = config["data"], config["preprocessing"], config["aggregation"]
+    parts = [f"{d['row_level']}/{d['combine']}" + ("+ctx" if d["add_context"] else ""),
+             f"nan<={p['max_nan_frac']}", f"imp={p['impute']}",
+             f"pca={p['n_components']}" if p["use_pca"] else "no-pca",
+             f"w={config['training']['row_weighting']}",
+             f"agg={a['method']}" + (f"@{a['threshold']}" if a["threshold"] is not None else ""),
+             json.dumps(config["model_params"], sort_keys=True)]
+    return " | ".join(parts)
+
+
+# ----------------------------------------------------------------------------
+# Fitting helpers
+def _subject_weights(uid: np.ndarray) -> np.ndarray:
+    _, inv, counts = np.unique(uid, return_inverse=True, return_counts=True)
+    w = 1.0 / counts[inv]
+    return w * (len(w) / w.sum())
+
+
+def fit_pipeline(rows_X, rows_y, rows_uid, model: str, config: dict, seed: int,
+                 model_factory: Optional[Callable] = None, model_n_jobs: Optional[int] = None):
+    pipe = build_pipeline(model, config["model_params"], config["preprocessing"], seed=seed,
+                          model_factory=model_factory, model_n_jobs=model_n_jobs)
+    fit_params = {}
+    if config["training"]["row_weighting"] == "subject":
+        fit_params[f"{MODEL_STEP}__sample_weight"] = _subject_weights(rows_uid)
+    pipe.fit(rows_X, rows_y, **fit_params)
+    return pipe
+
+
+def _fit_predict_fold(X, y, uid, tr_idx, te_idx, model, config, seed, model_factory, model_n_jobs):
+    t0 = time.time()
+    try:
+        if len(np.unique(y[tr_idx])) < 2:
+            raise ValueError("training fold has a single class")
+        pipe = fit_pipeline(X[tr_idx], y[tr_idx], uid[tr_idx], model, config, seed,
+                            model_factory, model_n_jobs)
+        p = predict_positive_proba(pipe, X[te_idx])
+        return p, time.time() - t0, None
+    except Exception as e:  # recorded, the search goes on
+        return None, time.time() - t0, f"{type(e).__name__}: {e}"
+
+
+def _safe_metric(fn, y, s):
+    return fn(y, s) if len(np.unique(y)) == 2 else np.nan
+
+
+# ----------------------------------------------------------------------------
+# Results containers
+@dataclass
+class CVSearchResult:
+    results: pd.DataFrame           # one row per config, sorted by rank
+    configs: list                   # canonical configs, indexed by results.config_id
+    best_config: dict
+    best_oof: pd.DataFrame          # subject-level OOF predictions of the best config
+    folds: pd.DataFrame
+    layout: RowLayout
+    skipped: list = field(default_factory=list)
+    select_by: str = "mean_pr_auc"
+
+
+@dataclass
+class FinalResult:
+    results_df: pd.DataFrame        # subject-level predictions on the eval split
+    row_results_df: pd.DataFrame    # row-level predictions on the eval split
+    pipeline: object
+    rows_train: RowSet
+    rows_eval: RowSet
+    config: dict
+    metrics: dict
+
+
+# ----------------------------------------------------------------------------
+# Cross-validated search
+def cross_validate_search(
+    df: pd.DataFrame,
+    *,
+    model: str,
+    search_space: dict,
+    class_col: str,
+    prop_names=None,
+    n_splits: int = 5,
+    n_repeats: int = 1,
+    seed: int = 42,
+    person_id_fn=None,
+    select_by: str = "mean_pr_auc",
+    n_jobs: int = 1,
+    model_n_jobs: Optional[int] = None,
+    model_factory: Optional[Callable] = None,
+    id_col: str = "subject_id",
+    train_split: str = "train",
+    eval_split: Optional[str] = "val",
+    dtype=np.float64,
+    verbose: bool = True,
+) -> CVSearchResult:
+    """K-fold search on the training split, grouped by person and scored by
+    subject-level PR-AUC.
+
+    df          : long dataframe (subject_id, q, modality, rep, split, class_col)
+    select_by   : "mean_pr_auc" (mean of per-fold PR-AUC) or "pooled_pr_auc"
+                  (PR-AUC of the pooled out-of-fold predictions, averaged over repeats)
+    n_jobs      : parallel (config, fold) fits. With n_jobs != 1 and model_n_jobs
+                  None, models that have an n_jobs parameter are set to 1 thread
+                  to avoid oversubscription.
+    """
+    if select_by not in ("mean_pr_auc", "pooled_pr_auc"):
+        raise ValueError("select_by must be 'mean_pr_auc' or 'pooled_pr_auc'")
+    if model_n_jobs is None and n_jobs != 1:
+        model_n_jobs = 1
+
+    train_df = df[df["split"] == train_split]
+    if eval_split is not None and (df["split"] == eval_split).any():
+        check_person_overlap(train_df[id_col].unique(),
+                             df.loc[df["split"] == eval_split, id_col].unique(), person_id_fn)
+
+    layout = RowLayout.from_df(train_df, prop_names)
+    subj_train = subject_table(train_df, class_col, id_col)
+    folds = make_subject_folds(subj_train, n_splits, n_repeats, seed, person_id_fn, verbose)
+    fold_of = {r: dict(zip(folds["uid"], folds[f"fold_r{r}"])) for r in range(n_repeats)}
+    prevalence = float(subj_train["y"].mean())
+    # Per (repeat, fold): the test subjects and the training prevalence (fallback score).
+    fold_subjects = {}
+    for r in range(n_repeats):
+        col = folds[f"fold_r{r}"].to_numpy()
+        for k in range(n_splits):
+            fold_subjects[(r, k)] = (subj_train[col == k].reset_index(drop=True),
+                                     float(subj_train["y"].to_numpy()[col != k].mean()))
+    if verbose:
+        print(f"[search] subject prevalence on train = {prevalence:.3f} "
+              f"(PR-AUC of a random scorer)")
+
+    configs, skipped = expand_search_space(search_space, verbose)
+    if not configs:
+        raise ValueError("the search space expands to no valid configuration")
+
+    records, oof_store = [], {}
+    by_data = {}
+    for i, c in enumerate(configs):
+        by_data.setdefault(config_key(c, ("data",)), []).append(i)
+
+    t_start = time.time()
+    for g, (dkey, idxs) in enumerate(by_data.items(), 1):
+        data_cfg = configs[idxs[0]]["data"]
+        t0 = time.time()
+        rows = build_rows(train_df, layout, data_cfg["row_level"], data_cfg["combine"],
+                          data_cfg["add_context"], class_col=class_col, id_col=id_col,
+                          dtype=dtype, verbose=verbose)
+
+        # Row indices of every (repeat, fold); rows follow their subject's fold.
+        splits = []
+        for r in range(n_repeats):
+            f_row = np.array([fold_of[r][u] for u in rows.uid])
+            for k in range(n_splits):
+                splits.append((r, k, np.flatnonzero(f_row != k), np.flatnonzero(f_row == k)))
+
+        # One fit per distinct non-aggregation config and fold.
+        fit_keys = {}
+        for i in idxs:
+            fit_keys.setdefault(config_key(configs[i], SECTIONS[:-1]), i)
+        jobs = [(fk, s) for fk in fit_keys for s in range(len(splits))]
+        if verbose:
+            print(f"\n[search] data group {g}/{len(by_data)}: {data_cfg} -> "
+                  f"{len(idxs)} configs, {len(fit_keys)} fits x {len(splits)} folds", flush=True)
+
+        outs = Parallel(n_jobs=n_jobs)(
+            delayed(_fit_predict_fold)(rows.X, rows.y, rows.uid, splits[s][2], splits[s][3],
+                                       model, configs[fit_keys[fk]], seed, model_factory,
+                                       model_n_jobs)
+            for fk, s in jobs)
+        fold_out = {(fk, s): o for (fk, s), o in zip(jobs, outs)}
+
+        for i in idxs:
+            cfg = configs[i]
+            fk = config_key(cfg, SECTIONS[:-1])
+            agg = cfg["aggregation"]
+            pr, roc, frames, errors, secs = [], [], [], [], 0.0
+            for s, (r, k, tr, te) in enumerate(splits):
+                p, dt, err = fold_out[(fk, s)]
+                secs += dt
+                if err is not None:
+                    errors.append(err)
+                    continue
+                te_subj, fallback = fold_subjects[(r, k)]
+                fr = aggregate_to_subject(rows.uid[te], p, te_subj, agg["method"],
+                                          agg["threshold"] if agg["threshold"] is not None else 0.5,
+                                          fallback=fallback)
+                fr["repeat"], fr["fold"] = r, k
+                frames.append(fr)
+                pr.append(_safe_metric(average_precision_score, fr.true_label, fr.probability_1))
+                roc.append(_safe_metric(roc_auc_score, fr.true_label, fr.probability_1))
+
+            rec = {"config_id": i, **flatten_config(cfg),
+                   "n_failed_folds": len(errors),
+                   "error": errors[0] if errors else None,
+                   "fit_seconds": round(secs, 2)}
+            if errors:
+                rec.update(mean_pr_auc=np.nan, std_pr_auc=np.nan, pooled_pr_auc=np.nan,
+                           mean_roc_auc=np.nan, std_roc_auc=np.nan)
+            else:
+                oof = pd.concat(frames, ignore_index=True)
+                pooled = [_safe_metric(average_precision_score, o.true_label, o.probability_1)
+                          for _, o in oof.groupby("repeat")]
+                rec.update(mean_pr_auc=np.nanmean(pr), std_pr_auc=np.nanstd(pr),
+                           pooled_pr_auc=np.nanmean(pooled),
+                           mean_roc_auc=np.nanmean(roc), std_roc_auc=np.nanstd(roc),
+                           pr_auc_per_fold=json.dumps([round(float(x), 4) for x in pr]),
+                           subjects_without_rows=int((oof["n_rows"] == 0).sum()))
+                oof_store[i] = oof
+            rec["config_json"] = json.dumps(cfg, sort_keys=True, default=str)
+            records.append(rec)
+
+        n_err = sum(1 for o in outs if o[2] is not None)
+        if verbose:
+            done = [r for r in records if r["config_id"] in idxs]
+            best_here = max((r for r in done if not np.isnan(r["mean_pr_auc"])),
+                            key=lambda r: r[select_by], default=None)
+            msg = f"[search] group done in {time.time() - t0:.1f}s"
+            if n_err:
+                msg += f", {n_err} failed fits (see the error column)"
+            if best_here:
+                msg += (f" | best here {select_by}={best_here[select_by]:.4f}: "
+                        f"{describe(configs[best_here['config_id']])}")
+            print(msg, flush=True)
+        del rows
+
+    results = pd.DataFrame(records)
+    results["rank"] = results[select_by].rank(ascending=False, method="first")
+    results = results.sort_values(["rank"], na_position="last").reset_index(drop=True)
+    front = ["rank", "config_id", "mean_pr_auc", "std_pr_auc", "pooled_pr_auc",
+             "mean_roc_auc", "std_roc_auc"]
+    results = results[front + [c for c in results.columns if c not in front]]
+
+    if results[select_by].notna().sum() == 0:
+        raise RuntimeError("every configuration failed; first error: "
+                           f"{results['error'].dropna().iloc[0]}")
+    best_id = int(results.iloc[0]["config_id"])
+
+    if verbose:
+        print(f"\n[search] finished in {time.time() - t_start:.1f}s. "
+              f"Top configurations by {select_by} (prevalence {prevalence:.3f}):")
+        top = results.head(10)
+        for _, r in top.iterrows():
+            print(f"  #{int(r['rank']):<3d} PR-AUC {r['mean_pr_auc']:.4f} ± {r['std_pr_auc']:.4f} "
+                  f"(pooled {r['pooled_pr_auc']:.4f}, ROC {r['mean_roc_auc']:.4f})  "
+                  f"{describe(configs[int(r['config_id'])])}")
+        print(f"\n[search] best config:\n{json.dumps(configs[best_id], indent=2, default=str)}")
+
+    return CVSearchResult(results=results, configs=configs, best_config=configs[best_id],
+                          best_oof=oof_store[best_id], folds=folds, layout=layout,
+                          skipped=skipped, select_by=select_by)
+
+
+# ----------------------------------------------------------------------------
+# Final fit on train, test on val
+def fit_and_evaluate(
+    df: pd.DataFrame,
+    config: dict,
+    *,
+    model: str,
+    class_col: str,
+    layout: Optional[RowLayout] = None,
+    prop_names=None,
+    seed: int = 42,
+    model_factory: Optional[Callable] = None,
+    model_n_jobs: Optional[int] = None,
+    id_col: str = "subject_id",
+    train_split: str = "train",
+    eval_split: str = "val",
+    dtype=np.float64,
+    verbose: bool = True,
+) -> FinalResult:
+    """Fit one configuration on the whole training split and score the eval split
+    at the subject level. Also usable on its own for a single holdout run."""
+    config = canonicalize({s: {**DEFAULTS[s], **config.get(s, {})} for s in SECTIONS})
+    reason = preprocessing_is_valid(config["preprocessing"])
+    if reason:
+        raise ValueError(reason)
+
+    train_df = df[df["split"] == train_split]
+    eval_df = df[df["split"] == eval_split]
+    if layout is None:
+        layout = RowLayout.from_df(train_df, prop_names)
+    d = config["data"]
+    kw = dict(class_col=class_col, id_col=id_col, dtype=dtype, verbose=verbose)
+    rows_tr = build_rows(train_df, layout, d["row_level"], d["combine"], d["add_context"], **kw)
+    rows_ev = build_rows(eval_df, layout, d["row_level"], d["combine"], d["add_context"], **kw)
+
+    t0 = time.time()
+    pipe = fit_pipeline(rows_tr.X, rows_tr.y, rows_tr.uid, model, config, seed,
+                        model_factory, model_n_jobs)
+    p = predict_positive_proba(pipe, rows_ev.X)
+    if verbose:
+        print(f"[final] fitted on {rows_tr.n_rows} rows in {time.time() - t0:.1f}s, "
+              f"predicting {rows_ev.n_rows} rows")
+
+    agg = config["aggregation"]
+    prevalence = float(rows_tr.subjects["y"].mean())
+    results_df = aggregate_to_subject(rows_ev.uid, p, rows_ev.subjects, agg["method"],
+                                      agg["threshold"] if agg["threshold"] is not None else 0.5,
+                                      fallback=prevalence)
+    row_results = pd.DataFrame({"unique_id": rows_ev.uid, "true_label": rows_ev.y,
+                                "probability_1": p})
+    if rows_ev.q is not None:
+        row_results["q"] = rows_ev.q
+    if rows_ev.modality is not None:
+        row_results["modality"] = rows_ev.modality
+
+    y, s = results_df["true_label"], results_df["probability_1"]
+    metrics = {"pr_auc": _safe_metric(average_precision_score, y, s),
+               "roc_auc": _safe_metric(roc_auc_score, y, s),
+               "prevalence": float(y.mean()),
+               "n_subjects": int(len(results_df)),
+               "subjects_without_rows": int((results_df["n_rows"] == 0).sum())}
+    if verbose:
+        print(f"[final] {eval_split}: subject-level PR-AUC {metrics['pr_auc']:.4f} "
+              f"(prevalence {metrics['prevalence']:.3f}), ROC-AUC {metrics['roc_auc']:.4f}, "
+              f"{metrics['subjects_without_rows']} subjects scored with the fallback")
+    return FinalResult(results_df=results_df, row_results_df=row_results, pipeline=pipe,
+                       rows_train=rows_tr, rows_eval=rows_ev, config=config, metrics=metrics)

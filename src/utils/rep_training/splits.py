@@ -1,0 +1,78 @@
+"""K-fold assignment on the training subjects, grouped by person.
+
+Folds are built once, at the subject (unique_id) level, and every configuration
+uses the same folds. That keeps the comparison between configurations paired
+(differences are not due to different splits) and means every row of a subject
+lands in its subject's fold, whatever the row level.
+
+Grouping is on the person part ``XXX`` of ``XXX_YY``: a person who is in several
+case/control groups is never split across folds.
+"""
+from typing import Optional
+
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import StratifiedGroupKFold
+
+from .ids import person_ids
+
+
+def make_subject_folds(subjects: pd.DataFrame, n_splits: int = 5, n_repeats: int = 1,
+                       seed: int = 42, person_id_fn=None, verbose: bool = True) -> pd.DataFrame:
+    """Assign every subject to a fold, n_repeats times.
+
+    subjects : DataFrame with columns uid, y (the training subjects only)
+
+    Returns a DataFrame indexed like ``subjects`` with columns uid, person and
+    fold_r{r} for r in range(n_repeats). Folds are stratified on y as far as the
+    grouping allows (StratifiedGroupKFold).
+    """
+    uids = subjects["uid"].to_numpy()
+    y = subjects["y"].to_numpy()
+    persons = person_ids(uids, person_id_fn)
+
+    n_persons = len(np.unique(persons))
+    if n_persons < n_splits:
+        raise ValueError(f"only {n_persons} distinct persons for {n_splits} folds")
+
+    out = pd.DataFrame({"uid": uids, "person": persons, "y": y})
+    for r in range(n_repeats):
+        cv = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=seed + r)
+        fold = np.full(len(uids), -1, dtype=int)
+        for k, (_, te) in enumerate(cv.split(uids, y, groups=persons)):
+            fold[te] = k
+        assert (fold >= 0).all()
+        out[f"fold_r{r}"] = fold
+
+        # A person must sit in exactly one fold.
+        per_person = out.groupby("person")[f"fold_r{r}"].nunique()
+        if (per_person > 1).any():
+            raise AssertionError("a person was split across folds")
+
+    if verbose:
+        n_multi = int((out.groupby("person").size() > 1).sum())
+        print(f"[folds] {len(uids)} subjects, {n_persons} persons "
+              f"({n_multi} in more than one group), {n_splits} folds x {n_repeats} repeats")
+        tab = out.groupby("fold_r0")["y"].agg(n="size", pos="sum")
+        tab["pos_rate"] = (tab["pos"] / tab["n"]).round(3)
+        print(tab.to_string())
+    return out
+
+
+def check_person_overlap(train_uids, val_uids, person_id_fn=None) -> int:
+    """Number of persons present in both train and val (should be 0)."""
+    a = set(person_ids(train_uids, person_id_fn))
+    b = set(person_ids(val_uids, person_id_fn))
+    n = len(a & b)
+    if n:
+        print(f"[WARNING] {n} persons appear in both train and val, e.g. {sorted(a & b)[:5]}")
+    return n
+
+
+def iter_folds(folds: pd.DataFrame, n_splits: int, n_repeats: int):
+    """Yield (repeat, fold, train_uid_set, test_uid_set)."""
+    for r in range(n_repeats):
+        col = folds[f"fold_r{r}"].to_numpy()
+        uids = folds["uid"].to_numpy()
+        for k in range(n_splits):
+            yield r, k, set(uids[col != k]), set(uids[col == k])

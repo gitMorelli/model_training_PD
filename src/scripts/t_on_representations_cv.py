@@ -1,0 +1,161 @@
+"""Train on stored representations / handwriting features with a choice of row
+level and a person-grouped k-fold hyperparameter search.
+
+mode = "cv"       k-fold search on the train split (folds grouped on the person
+                  part XXX of XXX_YY), the best configuration by subject-level
+                  PR-AUC is refitted on all of train and tested once on val.
+mode = "holdout"  fit `holdout_config` on train, test on val (no search).
+
+Everything about the search lives in `search_space` (see
+src/utils/rep_training/search.py for the format and all options).
+
+    python -u -m src.scripts.t_on_representations_cv
+"""
+import json
+import os
+import time
+
+import numpy as np
+
+from src.utils.data_loading import return_file_paths
+from src.utils.evaluation import analyze_results
+from src.utils.file_utils import tee_stdout
+from src.utils.rep_training import (cross_validate_search, describe, fit_and_evaluate,
+                                    subject_permutation_importance)
+from src.utils.rep_training.data import next_version_dir, prepare_long_df, save_pickle
+
+params = {
+    "type_of_repr": "feature",            # representation, feature
+    "problem": "PD",
+    "class_col": "diag_park_final1_quest",
+    "grouped": False,                     # kept for prepare_exclusion_sets_PD
+    "filter_missing": "last_q",
+    "model": "clip-vit-large-patch14-inter",
+    "loaded_timestamp": "17092026",
+    "seed": 42,
+
+    "balanced_data": False,
+    "balance_validation": False,
+    "balancing_factor": 3,
+    "mask_features": True,
+    "censor_time": "all_matched",
+    "filter_modality": "digit_original",
+
+    # ---- search -----------------------------------------------------------
+    "mode": "cv",                         # "cv" | "holdout"
+    "selected_model": "xgb",              # fixed for the whole search
+    "n_splits": 5,
+    "n_repeats": 1,                       # >1 = repeated grouped k-fold, steadier ranking
+    "select_by": "mean_pr_auc",           # "mean_pr_auc" | "pooled_pr_auc"
+    "n_jobs": 4,                          # parallel (config, fold) fits; match --cpus-per-task
+    "person_sep": "_",                    # XXX_YY -> XXX (split on the last separator)
+
+    "search_space": {
+        "model_params": {
+            "scale_pos_weight": [10],
+            "eval_metric": ["aucpr"],
+            "max_delta_step": [1],
+            "max_depth": [3, 5],
+            "learning_rate": [0.05, 0.1],
+            "n_estimators": [100, 300],
+        },
+        "data": {
+            "row_level": ["subject", "questionnaire", "modality"],
+            "combine": ["concat", "mod", "mean"],   # per level, invalid ones are collapsed
+            "add_context": [True],
+        },
+        "preprocessing": [
+            {"impute": [None], "use_pca": [False], "max_nan_frac": [0.95]},
+            {"impute": ["mean", "median"], "use_pca": [True], "n_components": [50],
+             "max_nan_frac": [0.95]},
+        ],
+        "training": {"row_weighting": ["subject"]},
+        "aggregation": {"method": ["mean", "majority"], "threshold": [0.5]},
+    },
+
+    # used when mode == "holdout" (missing keys take the package defaults)
+    "holdout_config": {
+        "data": {"row_level": "subject", "combine": "concat"},
+        "preprocessing": {"max_nan_frac": 0.95},
+        "model_params": {"scale_pos_weight": 10, "eval_metric": "aucpr",
+                         "max_delta_step": 1, "min_child_weight": 1},
+    },
+
+    # ---- importance on val, measured on subject-level PR-AUC ----------------
+    "importance": True,
+    "importance_group_by": "prop",        # prop | key | column
+    "importance_repeats": 10,
+}
+
+params["source_path"] = os.path.join("/home/a_morelli/models/model_training_logs", params["problem"],
+                                     f"{params['type_of_repr']}_extraction")
+if params["type_of_repr"] == "representation":
+    params["source_path"] = os.path.join(params["source_path"], params["model"])
+params["source_path"] = os.path.join(params["source_path"], params["loaded_timestamp"])
+params["list_of_ids_paths"], params["data_folder"], params["grid_dict_path"] = return_file_paths(
+    params["problem"], False, False)
+
+VERBOSE = True
+
+
+def main():
+    start = time.time()
+    df, prop_names, _ = prepare_long_df(params, verbose=VERBOSE)
+    print(f"----- > data ready in {time.time() - start:.1f}s", flush=True)
+
+    save_dir = next_version_dir(os.path.join(params["source_path"], "trained_models",
+                                             f"cv_{params['selected_model']}"))
+    common = dict(model=params["selected_model"], class_col=params["class_col"],
+                  seed=params["seed"])
+
+    with tee_stdout(os.path.join(save_dir, "stats.txt")):
+        print(f"saving to {save_dir}")
+        layout = None
+        if params["mode"] == "cv":
+            search = cross_validate_search(
+                df, search_space=params["search_space"], prop_names=prop_names,
+                n_splits=params["n_splits"], n_repeats=params["n_repeats"],
+                person_id_fn=params["person_sep"], select_by=params["select_by"],
+                n_jobs=params["n_jobs"], verbose=VERBOSE, **common)
+            search.results.to_csv(os.path.join(save_dir, "cv_results.csv"), index=False)
+            search.best_oof.to_csv(os.path.join(save_dir, "cv_oof_best.csv"), index=False)
+            search.folds.to_csv(os.path.join(save_dir, "cv_folds.csv"), index=False)
+            config, layout = search.best_config, search.layout
+            cv_row = search.results.iloc[0]
+            print(f"\nCV estimate of the selected config: PR-AUC {cv_row['mean_pr_auc']:.4f} "
+                  f"± {cv_row['std_pr_auc']:.4f} (pooled {cv_row['pooled_pr_auc']:.4f})")
+        elif params["mode"] == "holdout":
+            config = params["holdout_config"]
+        else:
+            raise ValueError(f"unknown mode {params['mode']!r}")
+
+        final = fit_and_evaluate(df, config, layout=layout, prop_names=prop_names,
+                                 verbose=VERBOSE, **common)
+        print(f"\nFinal config: {describe(final.config)}")
+        with open(os.path.join(save_dir, "best_config.json"), "w") as f:
+            json.dump(final.config, f, indent=2, default=str)
+
+        res = final.results_df
+        probs = res[["probability_0", "probability_1"]].to_numpy()
+        analyze_results(probs, res["true_label"].to_numpy(), res, split="validation",
+                        pos_label=1, threshold=None, strategy="youden",
+                        target=0.90, plot=True, out_dir_path=save_dir)
+
+        if params.get("importance"):
+            prevalence = float(final.rows_train.subjects["y"].mean())
+            imp = subject_permutation_importance(
+                final.pipeline, final.rows_eval, final.config, fallback=prevalence,
+                group_by=params["importance_group_by"], n_repeats=params["importance_repeats"],
+                seed=params["seed"], n_jobs=params["n_jobs"])
+            print(f"Permutation importance (drop in subject PR-AUC):\n{imp.head(30).to_string()}")
+            imp.to_csv(os.path.join(save_dir, "feature_importance.csv"), index=False)
+
+        res.to_csv(os.path.join(save_dir, "results.csv"), index=False)
+        final.row_results_df.to_csv(os.path.join(save_dir, "results_rows.csv"), index=False)
+        save_pickle(params, os.path.join(save_dir, "params.pkl"))
+        save_pickle(final.pipeline, os.path.join(save_dir, "pipeline.pkl"))
+        print(f"results saved to {save_dir} | total {time.time() - start:.1f}s")
+
+
+if __name__ == "__main__":
+    main()
