@@ -1,3 +1,5 @@
 #ignore files in results
 results/*
 data/*
+# outputs of src/scripts/inspect_features.py
+debug/inspect_features/
