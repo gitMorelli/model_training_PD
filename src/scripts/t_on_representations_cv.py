@@ -83,7 +83,9 @@ params = {
              "max_nan_frac": [0.95], "fit_preprocessing_on": ["all", "original"]},
         ],
         # "subject": every subject weighs 1 (copies share it); "none": copies also oversample
-        "training": {"row_weighting": ["subject", "none"]},
+        # train_on "copies": train on the sampled patterns (copies 1..k), copy 0 (own
+        # pattern) only for out-of-fold / val scores; "all" also trains on copy 0
+        "training": {"row_weighting": ["subject", "none"], "train_on": ["copies"]},
         "aggregation": {"method": ["mean", "majority"], "threshold": [0.5]},
     },
 

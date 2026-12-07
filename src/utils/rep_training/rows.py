@@ -127,6 +127,16 @@ class RowSet:
     def has_copies(self) -> bool:
         return self.copy is not None and bool((self.copy != 0).any())
 
+    @property
+    def copy_rows(self) -> np.ndarray:
+        """Rows used by training.train_on="copies": every augmented copy, plus the
+        original of subjects that have no copy (so no subject is left out)."""
+        if self.copy is None:
+            return np.ones(self.n_rows, dtype=bool)
+        is_copy = self.copy != 0
+        with_copies = np.isin(self.uid, np.unique(self.uid[is_copy]))
+        return is_copy | ~with_copies
+
     def subset(self, mask: np.ndarray) -> "RowSet":
         """Rows where mask is True. ``subjects`` is restricted to the same uids."""
         mask = np.asarray(mask, dtype=bool)
@@ -242,10 +252,14 @@ def check_copies(df: pd.DataFrame, class_col: str, copy_col: str = COPY_COL,
     out["copy_blocks_different_from_original"] = n_diff
 
     miss = pd.DataFrame({"y": df[class_col].to_numpy(), "copy": c,
+                         "uid": df[id_col].to_numpy(),
                          "missing": [not _nonnan(r) for r in df["rep"]]})
+    has_copy = miss["uid"].isin(set(miss.loc[miss["copy"] != 0, "uid"]))
+    copies_only = (miss["copy"] != 0) | ~has_copy       # rows of train_on="copies"
     tab = pd.DataFrame({
         "originals": miss[miss["copy"] == 0].groupby("y")["missing"].mean(),
         "with_copies": miss.groupby("y")["missing"].mean(),
+        "copies_only": miss[copies_only].groupby("y")["missing"].mean(),
     })
     out["missing_fraction_by_label"] = tab.round(4).to_dict()
 
@@ -260,12 +274,15 @@ def check_copies(df: pd.DataFrame, class_col: str, copy_col: str = COPY_COL,
                   f"{n_diff} differ from it: copies do not only add missingness")
         print("[copies] fraction of missing (q, modality) blocks by label:")
         print(tab.round(4).to_string())
-        gap_o = tab["originals"].diff().iloc[-1] if len(tab) == 2 else np.nan
-        gap_c = tab["with_copies"].diff().iloc[-1] if len(tab) == 2 else np.nan
-        if np.isfinite(gap_o) and np.isfinite(gap_c) and abs(gap_c) > abs(gap_o) + 0.02:
-            print(f"[copies][WARNING] copies widen the case-control gap in missingness "
-                  f"({gap_o:+.3f} -> {gap_c:+.3f}); the model can learn missingness as a "
-                  "label shortcut. Consider copies for controls with the same patterns.")
+        if len(tab) == 2:
+            gap_o = tab["originals"].diff().iloc[-1]
+            for col, mode in (("with_copies", 'train_on="all"'),
+                              ("copies_only", 'train_on="copies"')):
+                gap = tab[col].diff().iloc[-1]
+                if np.isfinite(gap_o) and np.isfinite(gap) and abs(gap) > abs(gap_o) + 0.02:
+                    print(f"[copies][WARNING] with {mode} the training rows widen the "
+                          f"case-control gap in missingness ({gap_o:+.3f} -> {gap:+.3f}); "
+                          "the model can learn missingness as a label shortcut.")
     return out
 
 

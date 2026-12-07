@@ -145,53 +145,124 @@ def reshape_features(df,modalities=("text_original", "digit_original", "X_origin
     return long_df, props
 
 
+# data modality names for the filter_modality values used by build_pattern_sampler
+GATE_MODALITY_MAP = {"text": "hand", "X": "X", "digit": "number"}
+
+
+def _gate_modality(filter_modality, data_modalities):
+    """Name of the required modality as it appears in the data.
+
+    filter_modality may already be a data name (e.g. "digit_original" with the
+    wide features) or a sampler key ("digit" -> "number" with the long features).
+    Raises instead of silently masking every block when nothing matches.
+    """
+    data_modalities = set(map(str, data_modalities))
+    candidates = [filter_modality, GATE_MODALITY_MAP.get(filter_modality),
+                  GATE_MODALITY_MAP.get(str(filter_modality).replace("_original", ""))]
+    for c in candidates:
+        if c is not None and c in data_modalities:
+            return c
+    raise ValueError(f"filter_modality={filter_modality!r} matches none of the data modalities "
+                     f"{sorted(data_modalities)}")
+
+
 def mask_features(df_source, params):
     """Set to NaN the blocks excluded by the modality gate and by the
-    questionnaire keep-list (censor_time). Returns (df, keep_dict).
+    questionnaire keep-list. Returns (df, keep_dict) with keep_dict keyed by
+    (subject_id, copy).
 
-    With augmented copies (params["copy_col"] in df) the modality gate is
-    evaluated per copy; the keep-list applies to every copy of a subject."""
-
-    pattern_sampler = build_pattern_sampler(params) #pattern sampler is a tuple (sampler, chunk_lookup)
-    df = df_source.copy()
-    if pattern_sampler is not None:
-        #add the copy column
-        df["copy"] = 0
-
+    Without a pattern sampler the keep-list comes from questionnaires_to_keep
+    (censor_time) and every subject has copy 0 only.
+    With a pattern sampler (which already applies the censoring):
+      - every subject: copy 0 = its own pattern, all_patterns(sid, "val");
+      - train subjects also get copies 1..k, one per pattern of
+        all_patterns(sid, "train") (for a case the patterns of its group's
+        controls, for a control its own pattern again). With
+        training.train_on="copies" the model is trained on copies 1..k and copy 0
+        is only used to score held-out folds and val.
+      - subjects the sampler does not know (removed by its filters) are dropped.
+    """
+    copy_col = params.get("copy_col", "copy")
+    pattern_sampler = build_pattern_sampler(params)  # (sampler, chunk_lookup) or None
     original_data = pd.read_parquet(params["list_of_ids_paths"])
+    ref = original_data.drop_duplicates("unique_id").set_index("unique_id")
 
-    reps = np.stack(df["rep"].to_numpy()).astype(float)
-    row_missing = np.isnan(reps).all(axis=1)
+    df = df_source.reset_index(drop=True)
+    if pattern_sampler is not None:
+        sampler, chunk_lookup = pattern_sampler
+        known = df["subject_id"].map(lambda u: u in sampler).to_numpy()
+        if not known.all():
+            lost = df.loc[~known, "subject_id"].unique()
+            print(f"[mask] {len(lost)} subjects are not in the pattern sampler and are "
+                  f"dropped, e.g. {list(lost[:5])}")
+            df = df[known].reset_index(drop=True)
 
-    is_req = (df["modality"] == params["filter_modality"]).to_numpy()
-    gate_keys = [df["subject_id"], df["q"]]
-    
-    req_present = (pd.Series(is_req & ~row_missing, index=df.index)
-                    .groupby(gate_keys).transform("any").to_numpy())
-    gate_mask = ~req_present & ~is_req
+    reps0 = np.stack(df["rep"].to_numpy()).astype(float)
+    row_missing = np.isnan(reps0).all(axis=1)
 
-    per_subject = dict(tuple(original_data.groupby("unique_id", sort=False)))
-    keep_set, keep_dict = set(), {}
+    # Modality gate on the real rows. A pattern hides whole questionnaires, so the
+    # gate is the same for every copy and is carried along when rows are copied.
+    req_mod = _gate_modality(params["filter_modality"], df["modality"].unique())
+    is_req = (df["modality"].astype(str) == req_mod).to_numpy()
+    req_present = (pd.Series(is_req & ~row_missing)
+                   .groupby([df["subject_id"], df["q"]]).transform("any").to_numpy())
+    gate_mask0 = ~req_present & ~is_req
+
+    # split may not be in df yet (it is added by add_info_to_df)
+    if "split" in df.columns:
+        split_of = df.drop_duplicates("subject_id").set_index("subject_id")["split"]
+    else:
+        split_of = ref["split"]
+
+    keep_dict = {}
+    n_empty = 0
+    if pattern_sampler is None:
+        per_subject = dict(tuple(original_data.groupby("unique_id", sort=False)))
     for sid in df["subject_id"].unique():
-        sub = per_subject[sid]
-        r = sub.iloc[0]
-        info = {q: {"case_dt_dateq": r[f"case_dt_dateq{q}"]} for q in range(1, 14)}
         if pattern_sampler is None:
-            keep = questionnaires_to_keep(r["last_avail_q"], params["censor_time"], info, sub, sid,
-                                        list(range(1, 14)), r["case_grid_pattern"],
-                                        r["rempli_seulq12"])
-        else:
-            sampler,chunk_lookup = pattern_sampler
-            masks, _ = sampler.all_patterns(sid, split="train")
-            keep = [i for i in range(1, 14) if mask[i-1]]
-        keep_set.update((sid, q) for q in keep)
-        keep_dict[sid] = keep
+            sub = per_subject[sid]
+            r = sub.iloc[0]
+            info = {q: {"case_dt_dateq": r[f"case_dt_dateq{q}"]} for q in range(1, 14)}
+            keep_dict[(sid, 0)] = list(questionnaires_to_keep(
+                r["last_avail_q"], params["censor_time"], info, sub, sid, list(range(1, 14)),
+                r["case_grid_pattern"], r["rempli_seulq12"]))
+            continue
 
-    kept = np.fromiter(((s, q) in keep_set for s, q in zip(df["subject_id"], df["q"])),
-                    dtype=bool, count=len(df))
+        own = sampler.all_patterns(sid, split="val")      # (1, 13): masks only
+        own = np.atleast_2d(np.asarray(own, dtype=bool))
+        keep_dict[(sid, 0)] = [q for q in range(1, 14) if own[0, q - 1]]
+        if split_of[sid] != "train":
+            continue
+        masks = sampler.all_patterns(sid, split="train")  # (P, 13), P = pool size
+        c = 0
+        for m in np.atleast_2d(np.asarray(masks, dtype=bool)):
+            keep = [q for q in range(1, 14) if m[q - 1]]
+            if not keep:
+                n_empty += 1
+                continue
+            c += 1
+            keep_dict[(sid, c)] = keep   # duplicates kept: same weights as sampling the pool
+
+    # One copy of every row per (subject, copy) entry.
+    copies = pd.DataFrame(list(keep_dict.keys()), columns=["subject_id", copy_col])
+    df = (df.assign(_row=np.arange(len(df)))
+            .merge(copies, on="subject_id", how="left", sort=False))
+    rows = df.pop("_row").to_numpy()
+    reps = reps0[rows]
+    gate_mask = gate_mask0[rows]
+
+    keep_set = {(s, c, q) for (s, c), qs in keep_dict.items() for q in qs}
+    kept = np.fromiter(((s, c, q) in keep_set
+                        for s, c, q in zip(df["subject_id"], df[copy_col], df["q"])),
+                       dtype=bool, count=len(df))
     final_mask = gate_mask | ~kept
-    print(f"gate masked {gate_mask.sum()}, keep-list masked {(~kept).sum()}, "
-        f"total {final_mask.sum()}/{len(df)}")
+
+    n_copies = sum(1 for (_, c) in keep_dict if c > 0)
+    print(f"[mask] gate modality {req_mod!r}; {n_copies} pattern copies"
+          + (f" ({n_empty} empty patterns skipped)" if n_empty else "")
+          + f": {len(df_source)} -> {len(df)} rows")
+    print(f"[mask] gate masked {gate_mask.sum()}, keep-list masked {(~kept).sum()}, "
+          f"total {final_mask.sum()}/{len(df)}")
 
     reps[final_mask] = np.nan
     df["rep"] = list(reps)
@@ -200,7 +271,9 @@ def mask_features(df_source, params):
 
 def add_info_to_df(df, params, additional_cols=()):
     original_data = pd.read_parquet(params["list_of_ids_paths"])
-    cols = ["unique_id", params["class_col"], 'split', *additional_cols]
+    cols = ["unique_id", params["class_col"], *additional_cols]
+    if "split" not in df.columns:  # e.g. dropped by reshape_features(keep_cols=[])
+        cols.append("split")
     return df.merge(original_data[cols].drop_duplicates("unique_id"),
                     left_on="subject_id", right_on="unique_id", how="left")
 
@@ -215,7 +288,7 @@ def prepare_long_df(params, verbose=True):
     prop_names = None
     if params["type_of_repr"] == "feature":
         keep_cols = [] 
-        modalities = [params["selected_modalities"]]
+        modalities = list(params["selected_modalities"])
         df, prop_names = reshape_features(df, keep_cols=keep_cols, verbose=verbose, modalities=modalities)
     keep_dict = None
     if params.get("mask_features"):

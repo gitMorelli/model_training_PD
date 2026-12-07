@@ -50,6 +50,9 @@ subject_id of their subject, so they follow it into the same fold.
     row_weighting "subject" gives each copy 1 / (copies of its subject), so
     copies act as augmentation without oversampling the subjects that have them;
     "none" also oversamples them (adjust scale_pos_weight / class_weight).
+    training.train_on = "copies" trains the model on the copies only (copy 0 is
+    then used only to score held-out folds and val; a subject without copies is
+    trained on its copy 0). "all" trains on copy 0 and the copies.
     preprocessing.fit_preprocessing_on = "original" fits the NaN-column filter,
     imputer, scaler and PCA on the originals only, so the extra missingness of the
     copies does not drop columns or shift the imputed values.
@@ -86,7 +89,7 @@ DEFAULTS = {
                       "scale": True,
                       "use_pca": False, "n_components": 50, "knn_neighbors": 5},
     "model_params": {},
-    "training": {"row_weighting": "none"},
+    "training": {"row_weighting": "none", "train_on": "all"},
     "aggregation": {"method": "mean", "threshold": 0.5},
 }
 
@@ -129,8 +132,11 @@ def canonicalize(config: dict, has_copies: bool = False) -> dict:
     copies_used = has_copies and d["row_level"] == "subject"
     if p.get("fit_preprocessing_on", "all") not in ("all", "original"):
         raise ValueError("fit_preprocessing_on must be 'all' or 'original'")
+    if t.get("train_on", "all") not in ("all", "copies"):
+        raise ValueError(f"train_on must be 'all' or 'copies', got {t.get('train_on')!r}")
     if not copies_used:
         p["fit_preprocessing_on"] = "all"
+        t["train_on"] = "all"
 
     if d["row_level"] == "subject":
         if not copies_used:
@@ -193,6 +199,7 @@ def describe(config: dict) -> str:
              f"nan<={p['max_nan_frac']}", f"imp={p['impute']}",
              f"pca={p['n_components']}" if p["use_pca"] else "no-pca",
              f"w={config['training']['row_weighting']}",
+             f"train_on={config['training']['train_on']}",
              f"prep-fit={p['fit_preprocessing_on']}",
              f"agg={a['method']}" + (f"@{a['threshold']}" if a["threshold"] is not None else ""),
              json.dumps(config["model_params"], sort_keys=True)]
@@ -209,40 +216,58 @@ def _subject_weights(uid: np.ndarray) -> np.ndarray:
 
 def fit_pipeline(rows_X, rows_y, rows_uid, model: str, config: dict, seed: int,
                  model_factory: Optional[Callable] = None, model_n_jobs: Optional[int] = None,
-                 is_original: Optional[np.ndarray] = None):
-    """Fit the pipeline; with fit_preprocessing_on="original" the preprocessing
-    steps are fitted on the original rows and the model on all rows."""
+                 is_original: Optional[np.ndarray] = None,
+                 copy_rows: Optional[np.ndarray] = None):
+    """Fit the pipeline on the rows of the training subjects.
+
+    training.train_on = "all"    : the model sees every row (originals and copies)
+                        "copies" : the model sees `copy_rows` only (the copies, plus
+                                   the original of subjects without copies)
+    preprocessing.fit_preprocessing_on = "original": NaN filter / imputer / scaler /
+    PCA are fitted on the original rows of the same subjects, otherwise on the
+    model's rows.
+    """
     pipe = build_pipeline(model, config["model_params"], config["preprocessing"], seed=seed,
                           model_factory=model_factory, model_n_jobs=model_n_jobs)
+    n = len(rows_y)
+    model_mask = np.ones(n, dtype=bool)
+    if config["training"].get("train_on", "all") == "copies" and copy_rows is not None:
+        model_mask = np.asarray(copy_rows, dtype=bool)
+    prep_mask = model_mask
+    if (config["preprocessing"].get("fit_preprocessing_on", "all") == "original"
+            and is_original is not None):
+        prep_mask = np.asarray(is_original, dtype=bool)
+    if not model_mask.any():
+        raise ValueError("no training rows left for the model")
+    if not prep_mask.any():
+        raise ValueError("fit_preprocessing_on='original' but no original rows to fit on")
+
+    Xm, ym = rows_X[model_mask], rows_y[model_mask]
     model_kw = {}
     if config["training"]["row_weighting"] == "subject":
-        model_kw["sample_weight"] = _subject_weights(rows_uid)
+        model_kw["sample_weight"] = _subject_weights(rows_uid[model_mask])
 
-    split_fit = (config["preprocessing"].get("fit_preprocessing_on", "all") == "original"
-                 and is_original is not None and not np.all(is_original)
-                 and len(pipe.steps) > 1)
-    if not split_fit:
-        pipe.fit(rows_X, rows_y, **{f"{MODEL_STEP}__{k}": v for k, v in model_kw.items()})
+    if np.array_equal(prep_mask, model_mask) or len(pipe.steps) == 1:
+        pipe.fit(Xm, ym, **{f"{MODEL_STEP}__{k}": v for k, v in model_kw.items()})
         return pipe
 
-    if not np.any(is_original):
-        raise ValueError("fit_preprocessing_on='original' but no original rows to fit on")
-    # Preprocessing on the originals, model on every row. The sub-pipeline shares
-    # the step objects with `pipe`, so `pipe` ends up fully fitted.
+    # Preprocessing and model fitted on different rows. The sub-pipeline shares the
+    # step objects with `pipe`, so `pipe` ends up fully fitted.
     pre = Pipeline(pipe.steps[:-1])
-    pre.fit(rows_X[is_original], rows_y[is_original])
-    pipe.steps[-1][1].fit(pre.transform(rows_X), rows_y, **model_kw)
+    pre.fit(rows_X[prep_mask], rows_y[prep_mask])
+    pipe.steps[-1][1].fit(pre.transform(Xm), ym, **model_kw)
     return pipe
 
 
-def _fit_predict_fold(X, y, uid, is_orig, tr_idx, te_idx, model, config, seed, model_factory,
-                      model_n_jobs):
+def _fit_predict_fold(X, y, uid, is_orig, copy_rows, tr_idx, te_idx, model, config, seed,
+                      model_factory, model_n_jobs):
     t0 = time.time()
     try:
         if len(np.unique(y[tr_idx])) < 2:
             raise ValueError("training fold has a single class")
         pipe = fit_pipeline(X[tr_idx], y[tr_idx], uid[tr_idx], model, config, seed,
-                            model_factory, model_n_jobs, is_original=is_orig[tr_idx])
+                            model_factory, model_n_jobs, is_original=is_orig[tr_idx],
+                            copy_rows=copy_rows[tr_idx])
         p = predict_positive_proba(pipe, X[te_idx])
         return p, time.time() - t0, None
     except Exception as e:  # recorded, the search goes on
@@ -358,6 +383,7 @@ def cross_validate_search(
                           data_cfg["add_context"], class_col=class_col, id_col=id_col,
                           dtype=dtype, verbose=verbose, copy_col=copy_col)
         is_orig = rows.is_original
+        copy_rows = rows.copy_rows
 
         # Row indices of every (repeat, fold); rows follow their subject's fold.
         # Training rows include augmented copies, held-out rows are originals only.
@@ -378,7 +404,7 @@ def cross_validate_search(
                   f"{len(idxs)} configs, {len(fit_keys)} fits x {len(splits)} folds", flush=True)
 
         outs = Parallel(n_jobs=n_jobs)(
-            delayed(_fit_predict_fold)(rows.X, rows.y, rows.uid, is_orig,
+            delayed(_fit_predict_fold)(rows.X, rows.y, rows.uid, is_orig, copy_rows,
                                        splits[s][2], splits[s][3],
                                        model, configs[fit_keys[fk]], seed, model_factory,
                                        model_n_jobs)
@@ -509,7 +535,8 @@ def fit_and_evaluate(
 
     t0 = time.time()
     pipe = fit_pipeline(rows_tr.X, rows_tr.y, rows_tr.uid, model, config, seed,
-                        model_factory, model_n_jobs, is_original=rows_tr.is_original)
+                        model_factory, model_n_jobs, is_original=rows_tr.is_original,
+                        copy_rows=rows_tr.copy_rows)
     p = predict_positive_proba(pipe, rows_ev.X)
     if verbose:
         print(f"[final] fitted on {rows_tr.n_rows} rows in {time.time() - t0:.1f}s, "
