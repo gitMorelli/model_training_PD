@@ -14,7 +14,8 @@ rep_training/
   search.py       expand_search_space, cross_validate_search, fit_and_evaluate
   importance.py   permutation importance on subject-level PR-AUC
   data.py         load / balance / reshape / mask / label (from archive/t_on_representations.py)
-  tests/smoke_test.py   synthetic end-to-end check: python -m src.utils.rep_training.tests.smoke_test
+  tests/smoke_test.py            synthetic end-to-end check: python -m src.utils.rep_training.tests.smoke_test
+  tests/pattern_copies_test.py   pattern-sampler copies + train_on="copies"
 ```
 
 ## Row levels
@@ -42,6 +43,13 @@ would be read as a different person).
   scored on the originals only, so every subject counts once in the PR-AUC.
 * `row_weighting="subject"` gives each copy weight 1/(copies of the subject): copies
   are augmentation, not oversampling. `"none"` oversamples (adjust `scale_pos_weight`).
+* `training.train_on="copies"` trains the model on copies 1..k only; copy 0 is then used
+  only to score held-out folds and val (subjects without copies train on copy 0).
+  `"all"` trains on copy 0 and the copies.
+* With the pattern sampler (`mask_features`), copy 0 is the subject's own pattern
+  (`all_patterns(uid, "val")`, masks only) and train subjects get one copy per pattern of
+  `all_patterns(uid, "train")`: a case gets the patterns of its group's controls, a
+  control its own pattern again. Subjects the sampler does not know are dropped.
 * `preprocessing.fit_preprocessing_on="original"` fits the NaN-column filter, imputer,
   scaler and PCA on the originals, so the copies' extra NaNs don't drop columns.
 * Questionnaire / modality level: only the originals are used; copy options collapse.
