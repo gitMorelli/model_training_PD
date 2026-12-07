@@ -80,7 +80,10 @@ def reshape_features(df, modalities=("text_original", "digit_original", "X_origi
 
 def mask_features(df_source, params):
     """Set to NaN the blocks excluded by the modality gate and by the
-    questionnaire keep-list (censor_time). Returns (df, keep_dict)."""
+    questionnaire keep-list (censor_time). Returns (df, keep_dict).
+
+    With augmented copies (params["copy_col"] in df) the modality gate is
+    evaluated per copy; the keep-list applies to every copy of a subject."""
     from src.utils.data_loading import questionnaires_to_keep
     original_data = pd.read_parquet(params["list_of_ids_paths"])
 
@@ -89,8 +92,12 @@ def mask_features(df_source, params):
     row_missing = np.isnan(reps).all(axis=1)
 
     is_req = (df["modality"] == params["filter_modality"]).to_numpy()
+    gate_keys = [df["subject_id"], df["q"]]
+    copy_col = params.get("copy_col")
+    if copy_col and copy_col in df.columns:
+        gate_keys.append(df[copy_col])
     req_present = (pd.Series(is_req & ~row_missing, index=df.index)
-                     .groupby([df["subject_id"], df["q"]]).transform("any").to_numpy())
+                     .groupby(gate_keys).transform("any").to_numpy())
     gate_mask = ~req_present & ~is_req
 
     per_subject = dict(tuple(original_data.groupby("unique_id", sort=False)))
@@ -131,7 +138,10 @@ def prepare_long_df(params, verbose=True):
     df = balance_data(load_file(params), params, verbose)
     prop_names = None
     if params["type_of_repr"] == "feature":
-        df, prop_names = reshape_features(df, keep_cols=["split"], verbose=verbose)
+        keep_cols = ["split"]
+        if params.get("copy_col") and params["copy_col"] in df.columns:
+            keep_cols.append(params["copy_col"])
+        df, prop_names = reshape_features(df, keep_cols=keep_cols, verbose=verbose)
     keep_dict = None
     if params.get("mask_features"):
         df, keep_dict = mask_features(df, params)

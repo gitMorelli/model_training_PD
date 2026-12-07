@@ -8,7 +8,8 @@ from .aggregation import AGG_METHODS, aggregate_to_subject
 from .ids import make_person_id_fn, person_ids
 from .importance import column_groups, subject_permutation_importance
 from .pipeline import build_pipeline, make_model, predict_positive_proba
-from .rows import ROW_LEVELS, VALID_COMBINE, RowLayout, RowSet, build_rows, subject_table
+from .rows import (COPY_COL, ROW_LEVELS, VALID_COMBINE, RowLayout, RowSet, build_rows,
+                   check_copies, originals, subject_table)
 from .search import (CVSearchResult, FinalResult, cross_validate_search, describe,
                      expand_search_space, fit_and_evaluate)
 from .splits import check_person_overlap, make_subject_folds

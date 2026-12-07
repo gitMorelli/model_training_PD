@@ -6,9 +6,11 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 
-from src.utils.rep_training import (aggregate_to_subject, build_rows, cross_validate_search,
+from src.utils.rep_training import (aggregate_to_subject, build_rows, check_copies,
+                                    cross_validate_search, expand_search_space,
                                     fit_and_evaluate, make_subject_folds, RowLayout,
                                     subject_permutation_importance, subject_table)
+from src.utils.rep_training.search import _subject_weights
 
 MODS = ["X_original", "digit_original", "text_original"]
 
@@ -104,7 +106,86 @@ def main():
                                          fallback=0.2, n_repeats=3)
     print(imp.head())
     assert imp.iloc[0]["group"] == "p0"
+    copies_checks(df, props)
     print("\nsmoke test passed")
+
+
+def add_copies(df, n_copies=2, labels=(1,), drop_q=4, splits=("train",), seed=0):
+    """Copies of the chosen subjects with `drop_q` extra questionnaires masked."""
+    rng = np.random.default_rng(seed)
+    df = df.assign(copy=0)
+    who = df[df["label"].isin(labels) & df["split"].isin(splits)]["subject_id"].unique()
+    out = [df]
+    for c in range(1, n_copies + 1):
+        for uid in who:
+            sub = df[df["subject_id"] == uid].copy()
+            drop = rng.choice(np.arange(1, 14), drop_q, replace=False)
+            sub["rep"] = [np.full_like(r, np.nan) if q in drop else r
+                          for q, r in zip(sub["q"], sub["rep"])]
+            sub["copy"] = c
+            out.append(sub)
+    return pd.concat(out, ignore_index=True)
+
+
+def copies_checks(df, props):
+    print("\n===== augmented copies =====")
+    aug = add_copies(df, n_copies=2, splits=("train", "val"))
+    tr = df[df.split == "train"]
+    layout = RowLayout.from_df(tr, props)
+
+    info = check_copies(aug, "label")
+    assert info["copy_blocks_missing_in_original"] == 0
+    assert info["copies_outside_train"] > 0
+
+    # Below the subject level copies change nothing.
+    for level, comb in [("questionnaire", "concat"), ("modality", "none")]:
+        a = build_rows(aug, layout, level, comb, True, class_col="label")
+        b = build_rows(df, layout, level, comb, True, class_col="label")
+        assert np.array_equal(a.X, b.X, equal_nan=True) and not a.has_copies
+
+    # Subject level: one row per (subject, copy).
+    a = build_rows(aug[aug.split == "train"], layout, "subject", "mean", class_col="label")
+    n_cases = tr.drop_duplicates("subject_id")["label"].sum()
+    assert a.n_rows == tr["subject_id"].nunique() + 2 * n_cases
+    assert a.subjects.loc[a.subjects.y == 1, "n_rows"].eq(3).all()
+    w = _subject_weights(a.uid)
+    assert np.allclose(pd.Series(w).groupby(a.uid).sum(), w.sum() / a.subjects.shape[0])
+
+    # Copy options collapse when they cannot matter.
+    space = {"data": {"row_level": ["subject", "modality"], "combine": ["mean"]},
+             "preprocessing": {"impute": ["mean"], "fit_preprocessing_on": ["all", "original"]},
+             "training": {"row_weighting": ["none", "subject"]}}
+    assert len(expand_search_space(space, False, has_copies=False)[0]) == 1 + 2
+    assert len(expand_search_space(space, False, has_copies=True)[0]) == 4 + 2
+
+    space = {"model_params": {"C": [1.0], "class_weight": ["balanced"]},
+             "data": {"row_level": ["subject", "questionnaire"], "combine": ["mean"]},
+             "preprocessing": {"impute": ["mean"], "max_nan_frac": [0.5],
+                               "fit_preprocessing_on": ["all", "original"]},
+             "training": {"row_weighting": ["none", "subject"]}}
+    res = cross_validate_search(aug, model="logreg", search_space=space, class_col="label",
+                                prop_names=props, n_splits=4, model_factory=sk_factory,
+                                verbose=False)
+    n_train = tr["subject_id"].nunique()
+    assert res.results["error"].isna().all()
+    assert res.best_oof["unique_id"].is_unique and len(res.best_oof) == n_train
+
+    for cfg in [{"data": {"row_level": "subject", "combine": "concat"},
+                 "preprocessing": {"impute": "mean", "max_nan_frac": 0.5,
+                                   "fit_preprocessing_on": fit_on}}
+                for fit_on in ("all", "original")]:
+        fin = fit_and_evaluate(aug, cfg, model="logreg", class_col="label", layout=layout,
+                               model_factory=sk_factory, verbose=False)
+        assert fin.results_df["unique_id"].is_unique
+        assert set(fin.results_df.unique_id) == set(df.loc[df.split == "val", "subject_id"])
+        nf = fin.pipeline.named_steps["nan_filter"].nan_frac_
+        orig_rows = fin.rows_train.X[fin.rows_train.is_original]
+        expect = np.isnan(orig_rows if fin.config["preprocessing"]["fit_preprocessing_on"]
+                          == "original" else fin.rows_train.X).mean(0)
+        assert np.allclose(nf, expect)
+        print(f"fit_preprocessing_on={fin.config['preprocessing']['fit_preprocessing_on']}: "
+              f"val PR-AUC {fin.metrics['pr_auc']:.3f}, "
+              f"columns kept {fin.pipeline.named_steps['nan_filter'].keep_.sum()}")
 
 
 if __name__ == "__main__":

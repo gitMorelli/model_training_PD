@@ -11,6 +11,8 @@ Preprocessing options (the ``preprocessing`` section of a config):
     impute       : None | "mean" | "median" | "most_frequent" | "zero" | "knn"
     scale        : bool, StandardScaler (NaN-aware, so it works without imputation)
     use_pca      : bool, needs an imputer because PCA does not accept NaN
+    fit_preprocessing_on : "all" | "original"; with augmented copies, fit the
+                   steps above on the original rows only (see search.py)
     n_components : int (capped at n_train - 1 and n_features) or float in (0, 1)
                    for "explained variance" mode
 """
@@ -108,6 +110,8 @@ def preprocessing_is_valid(prep: dict) -> Optional[str]:
     """None if the preprocessing config is usable, else the reason it is not."""
     if prep.get("impute") not in IMPUTERS:
         return f"impute must be one of {IMPUTERS}"
+    if prep.get("fit_preprocessing_on", "all") not in ("all", "original"):
+        return "fit_preprocessing_on must be 'all' or 'original'"
     if prep.get("use_pca") and prep.get("impute") is None:
         return "use_pca requires an imputer (PCA does not accept NaN)"
     return None

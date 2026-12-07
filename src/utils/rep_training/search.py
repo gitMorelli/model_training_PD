@@ -36,9 +36,28 @@ aggregation options costs almost nothing.
 Training options
 ----------------
 row_weighting  "none"    every row counts once, so subjects with more
-                         questionnaires weigh more
+                         questionnaires (or more augmented copies) weigh more
                "subject" each row gets weight 1 / (rows of its subject), so
                          every subject counts the same
+
+Augmented copies
+----------------
+The long df may carry a copy column (default "copy"; 0 = original missing
+pattern, 1..k = the same subject with other steps missing). Copies keep the
+subject_id of their subject, so they follow it into the same fold.
+  * subject level: every copy is a training row; held-out folds and the eval
+    split are scored on the originals only, one row per subject.
+    row_weighting "subject" gives each copy 1 / (copies of its subject), so
+    copies act as augmentation without oversampling the subjects that have them;
+    "none" also oversamples them (adjust scale_pos_weight / class_weight).
+    preprocessing.fit_preprocessing_on = "original" fits the NaN-column filter,
+    imputer, scaler and PCA on the originals only, so the extra missingness of the
+    copies does not drop columns or shift the imputed values.
+  * questionnaire / modality level: copies only repeat blocks of the original,
+    so only the original is used and the copy options collapse.
+check_copies() runs at the start of the search and warns when copies widen the
+case-control gap in missingness (a label shortcut the original-only held-out
+scores cannot reveal).
 """
 import copy
 import itertools
@@ -52,16 +71,19 @@ import pandas as pd
 from joblib import Parallel, delayed
 from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.model_selection import ParameterGrid
+from sklearn.pipeline import Pipeline
 
 from .aggregation import AGG_METHODS, aggregate_to_subject
 from .pipeline import MODEL_STEP, build_pipeline, predict_positive_proba, preprocessing_is_valid
-from .rows import RowLayout, RowSet, build_rows, canonical_combine, subject_table
+from .rows import (COPY_COL, RowLayout, RowSet, build_rows, canonical_combine, check_copies,
+                   copy_numbers, originals, subject_table)
 from .splits import check_person_overlap, make_subject_folds
 
 SECTIONS = ("data", "preprocessing", "model_params", "training", "aggregation")
 DEFAULTS = {
     "data": {"row_level": "subject", "combine": "concat", "add_context": False},
-    "preprocessing": {"max_nan_frac": None, "impute": None, "scale": True,
+    "preprocessing": {"fit_preprocessing_on": "all", "max_nan_frac": None, "impute": None,
+                      "scale": True,
                       "use_pca": False, "n_components": 50, "knn_neighbors": 5},
     "model_params": {},
     "training": {"row_weighting": "none"},
@@ -86,8 +108,12 @@ def _section_grid(spec, defaults: dict) -> list:
     return out
 
 
-def canonicalize(config: dict) -> dict:
-    """Collapse settings that have no effect, so equivalent configs compare equal."""
+def canonicalize(config: dict, has_copies: bool = False) -> dict:
+    """Collapse settings that have no effect, so equivalent configs compare equal.
+
+    has_copies: whether the training data contains augmented copies; without
+    them (or below the subject level) the copy-related options do nothing.
+    """
     c = copy.deepcopy(config)
     d, p, t, a = c["data"], c["preprocessing"], c["training"], c["aggregation"]
 
@@ -100,8 +126,15 @@ def canonicalize(config: dict) -> dict:
     if p.get("impute") != "knn":
         p["knn_neighbors"] = None
 
+    copies_used = has_copies and d["row_level"] == "subject"
+    if p.get("fit_preprocessing_on", "all") not in ("all", "original"):
+        raise ValueError("fit_preprocessing_on must be 'all' or 'original'")
+    if not copies_used:
+        p["fit_preprocessing_on"] = "all"
+
     if d["row_level"] == "subject":
-        t["row_weighting"] = "none"
+        if not copies_used:
+            t["row_weighting"] = "none"
         a["method"], a["threshold"] = "none", None
     else:
         if a["method"] == "none":
@@ -119,7 +152,7 @@ def config_key(config: dict, sections=SECTIONS) -> str:
     return json.dumps({s: config[s] for s in sections}, sort_keys=True, default=str)
 
 
-def expand_search_space(space: dict, verbose: bool = True):
+def expand_search_space(space: dict, verbose: bool = True, has_copies: bool = False):
     """Return (configs, skipped) where skipped is a list of (config, reason)."""
     unknown = set(space) - set(SECTIONS) - {"model"}
     if unknown:
@@ -130,7 +163,7 @@ def expand_search_space(space: dict, verbose: bool = True):
     n_raw = 0
     for combo in itertools.product(*grids):
         n_raw += 1
-        cfg = canonicalize({s: dict(v) for s, v in zip(SECTIONS, combo)})
+        cfg = canonicalize({s: dict(v) for s, v in zip(SECTIONS, combo)}, has_copies)
         reason = preprocessing_is_valid(cfg["preprocessing"])
         if reason:
             skipped.append((cfg, reason))
@@ -160,6 +193,7 @@ def describe(config: dict) -> str:
              f"nan<={p['max_nan_frac']}", f"imp={p['impute']}",
              f"pca={p['n_components']}" if p["use_pca"] else "no-pca",
              f"w={config['training']['row_weighting']}",
+             f"prep-fit={p['fit_preprocessing_on']}",
              f"agg={a['method']}" + (f"@{a['threshold']}" if a["threshold"] is not None else ""),
              json.dumps(config["model_params"], sort_keys=True)]
     return " | ".join(parts)
@@ -174,23 +208,41 @@ def _subject_weights(uid: np.ndarray) -> np.ndarray:
 
 
 def fit_pipeline(rows_X, rows_y, rows_uid, model: str, config: dict, seed: int,
-                 model_factory: Optional[Callable] = None, model_n_jobs: Optional[int] = None):
+                 model_factory: Optional[Callable] = None, model_n_jobs: Optional[int] = None,
+                 is_original: Optional[np.ndarray] = None):
+    """Fit the pipeline; with fit_preprocessing_on="original" the preprocessing
+    steps are fitted on the original rows and the model on all rows."""
     pipe = build_pipeline(model, config["model_params"], config["preprocessing"], seed=seed,
                           model_factory=model_factory, model_n_jobs=model_n_jobs)
-    fit_params = {}
+    model_kw = {}
     if config["training"]["row_weighting"] == "subject":
-        fit_params[f"{MODEL_STEP}__sample_weight"] = _subject_weights(rows_uid)
-    pipe.fit(rows_X, rows_y, **fit_params)
+        model_kw["sample_weight"] = _subject_weights(rows_uid)
+
+    split_fit = (config["preprocessing"].get("fit_preprocessing_on", "all") == "original"
+                 and is_original is not None and not np.all(is_original)
+                 and len(pipe.steps) > 1)
+    if not split_fit:
+        pipe.fit(rows_X, rows_y, **{f"{MODEL_STEP}__{k}": v for k, v in model_kw.items()})
+        return pipe
+
+    if not np.any(is_original):
+        raise ValueError("fit_preprocessing_on='original' but no original rows to fit on")
+    # Preprocessing on the originals, model on every row. The sub-pipeline shares
+    # the step objects with `pipe`, so `pipe` ends up fully fitted.
+    pre = Pipeline(pipe.steps[:-1])
+    pre.fit(rows_X[is_original], rows_y[is_original])
+    pipe.steps[-1][1].fit(pre.transform(rows_X), rows_y, **model_kw)
     return pipe
 
 
-def _fit_predict_fold(X, y, uid, tr_idx, te_idx, model, config, seed, model_factory, model_n_jobs):
+def _fit_predict_fold(X, y, uid, is_orig, tr_idx, te_idx, model, config, seed, model_factory,
+                      model_n_jobs):
     t0 = time.time()
     try:
         if len(np.unique(y[tr_idx])) < 2:
             raise ValueError("training fold has a single class")
         pipe = fit_pipeline(X[tr_idx], y[tr_idx], uid[tr_idx], model, config, seed,
-                            model_factory, model_n_jobs)
+                            model_factory, model_n_jobs, is_original=is_orig[tr_idx])
         p = predict_positive_proba(pipe, X[te_idx])
         return p, time.time() - t0, None
     except Exception as e:  # recorded, the search goes on
@@ -246,6 +298,7 @@ def cross_validate_search(
     id_col: str = "subject_id",
     train_split: str = "train",
     eval_split: Optional[str] = "val",
+    copy_col: Optional[str] = COPY_COL,
     dtype=np.float64,
     verbose: bool = True,
 ) -> CVSearchResult:
@@ -265,6 +318,9 @@ def cross_validate_search(
         model_n_jobs = 1
 
     train_df = df[df["split"] == train_split]
+    has_copies = bool((copy_numbers(train_df, copy_col) != 0).any())
+    if has_copies:
+        check_copies(train_df, class_col, copy_col, id_col, verbose=verbose)
     if eval_split is not None and (df["split"] == eval_split).any():
         check_person_overlap(train_df[id_col].unique(),
                              df.loc[df["split"] == eval_split, id_col].unique(), person_id_fn)
@@ -285,7 +341,7 @@ def cross_validate_search(
         print(f"[search] subject prevalence on train = {prevalence:.3f} "
               f"(PR-AUC of a random scorer)")
 
-    configs, skipped = expand_search_space(search_space, verbose)
+    configs, skipped = expand_search_space(search_space, verbose, has_copies)
     if not configs:
         raise ValueError("the search space expands to no valid configuration")
 
@@ -300,14 +356,17 @@ def cross_validate_search(
         t0 = time.time()
         rows = build_rows(train_df, layout, data_cfg["row_level"], data_cfg["combine"],
                           data_cfg["add_context"], class_col=class_col, id_col=id_col,
-                          dtype=dtype, verbose=verbose)
+                          dtype=dtype, verbose=verbose, copy_col=copy_col)
+        is_orig = rows.is_original
 
         # Row indices of every (repeat, fold); rows follow their subject's fold.
+        # Training rows include augmented copies, held-out rows are originals only.
         splits = []
         for r in range(n_repeats):
             f_row = np.array([fold_of[r][u] for u in rows.uid])
             for k in range(n_splits):
-                splits.append((r, k, np.flatnonzero(f_row != k), np.flatnonzero(f_row == k)))
+                splits.append((r, k, np.flatnonzero(f_row != k),
+                               np.flatnonzero((f_row == k) & is_orig)))
 
         # One fit per distinct non-aggregation config and fold.
         fit_keys = {}
@@ -319,7 +378,8 @@ def cross_validate_search(
                   f"{len(idxs)} configs, {len(fit_keys)} fits x {len(splits)} folds", flush=True)
 
         outs = Parallel(n_jobs=n_jobs)(
-            delayed(_fit_predict_fold)(rows.X, rows.y, rows.uid, splits[s][2], splits[s][3],
+            delayed(_fit_predict_fold)(rows.X, rows.y, rows.uid, is_orig,
+                                       splits[s][2], splits[s][3],
                                        model, configs[fit_keys[fk]], seed, model_factory,
                                        model_n_jobs)
             for fk, s in jobs)
@@ -422,28 +482,34 @@ def fit_and_evaluate(
     id_col: str = "subject_id",
     train_split: str = "train",
     eval_split: str = "val",
+    copy_col: Optional[str] = COPY_COL,
     dtype=np.float64,
     verbose: bool = True,
 ) -> FinalResult:
     """Fit one configuration on the whole training split and score the eval split
     at the subject level. Also usable on its own for a single holdout run."""
-    config = canonicalize({s: {**DEFAULTS[s], **config.get(s, {})} for s in SECTIONS})
+    train_df = df[df["split"] == train_split]
+    eval_df = df[df["split"] == eval_split]
+    has_copies = bool((copy_numbers(train_df, copy_col) != 0).any())
+    n_eval_copies = int((copy_numbers(eval_df, copy_col) != 0).sum())
+    if n_eval_copies and verbose:
+        print(f"[final] {n_eval_copies} augmented copy rows in {eval_split} are ignored")
+    eval_df = originals(eval_df, copy_col)
+
+    config = canonicalize({s: {**DEFAULTS[s], **config.get(s, {})} for s in SECTIONS}, has_copies)
     reason = preprocessing_is_valid(config["preprocessing"])
     if reason:
         raise ValueError(reason)
-
-    train_df = df[df["split"] == train_split]
-    eval_df = df[df["split"] == eval_split]
     if layout is None:
         layout = RowLayout.from_df(train_df, prop_names)
     d = config["data"]
-    kw = dict(class_col=class_col, id_col=id_col, dtype=dtype, verbose=verbose)
+    kw = dict(class_col=class_col, id_col=id_col, dtype=dtype, verbose=verbose, copy_col=copy_col)
     rows_tr = build_rows(train_df, layout, d["row_level"], d["combine"], d["add_context"], **kw)
     rows_ev = build_rows(eval_df, layout, d["row_level"], d["combine"], d["add_context"], **kw)
 
     t0 = time.time()
     pipe = fit_pipeline(rows_tr.X, rows_tr.y, rows_tr.uid, model, config, seed,
-                        model_factory, model_n_jobs)
+                        model_factory, model_n_jobs, is_original=rows_tr.is_original)
     p = predict_positive_proba(pipe, rows_ev.X)
     if verbose:
         print(f"[final] fitted on {rows_tr.n_rows} rows in {time.time() - t0:.1f}s, "

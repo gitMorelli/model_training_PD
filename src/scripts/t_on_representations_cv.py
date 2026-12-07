@@ -49,6 +49,10 @@ params = {
     "select_by": "mean_pr_auc",           # "mean_pr_auc" | "pooled_pr_auc"
     "n_jobs": 4,                          # parallel (config, fold) fits; match --cpus-per-task
     "person_sep": "_",                    # XXX_YY -> XXX (split on the last separator)
+    # Augmented copies: column in the long df, 0 = original missing pattern, 1..k = copies
+    # with the same subject_id. Used for training at the subject level only; every score
+    # (held-out folds, val) is on the originals. Absent column = no copies.
+    "copy_col": "copy",
 
     "search_space": {
         "model_params": {
@@ -65,11 +69,13 @@ params = {
             "add_context": [True],
         },
         "preprocessing": [
-            {"impute": [None], "use_pca": [False], "max_nan_frac": [0.95]},
+            {"impute": [None], "use_pca": [False], "max_nan_frac": [0.95],
+             "fit_preprocessing_on": ["all", "original"]},     # "original": only with copies
             {"impute": ["mean", "median"], "use_pca": [True], "n_components": [50],
-             "max_nan_frac": [0.95]},
+             "max_nan_frac": [0.95], "fit_preprocessing_on": ["all", "original"]},
         ],
-        "training": {"row_weighting": ["subject"]},
+        # "subject": every subject weighs 1 (copies share it); "none": copies also oversample
+        "training": {"row_weighting": ["subject", "none"]},
         "aggregation": {"method": ["mean", "majority"], "threshold": [0.5]},
     },
 
@@ -116,7 +122,8 @@ def main():
                 df, search_space=params["search_space"], prop_names=prop_names,
                 n_splits=params["n_splits"], n_repeats=params["n_repeats"],
                 person_id_fn=params["person_sep"], select_by=params["select_by"],
-                n_jobs=params["n_jobs"], verbose=VERBOSE, **common)
+                n_jobs=params["n_jobs"], copy_col=params["copy_col"], verbose=VERBOSE,
+                **common)
             search.results.to_csv(os.path.join(save_dir, "cv_results.csv"), index=False)
             search.best_oof.to_csv(os.path.join(save_dir, "cv_oof_best.csv"), index=False)
             search.folds.to_csv(os.path.join(save_dir, "cv_folds.csv"), index=False)
@@ -130,7 +137,7 @@ def main():
             raise ValueError(f"unknown mode {params['mode']!r}")
 
         final = fit_and_evaluate(df, config, layout=layout, prop_names=prop_names,
-                                 verbose=VERBOSE, **common)
+                                 copy_col=params["copy_col"], verbose=VERBOSE, **common)
         print(f"\nFinal config: {describe(final.config)}")
         with open(os.path.join(save_dir, "best_config.json"), "w") as f:
             json.dump(final.config, f, indent=2, default=str)
