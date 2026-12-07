@@ -192,4 +192,29 @@ class PatternSampler:
         if single:
             out, src_ids = out[0], src_ids[0]
         return (out, src_ids) if return_source else out
+    
+    def all_patterns(self, uids, split="train", return_source=False):
+        """
+        All candidate patterns for each subject, instead of one random draw.
+        split="train": every pattern in the subject's pool  -> (P, n_q), P = pool size
+        split="val":   only the own pattern                 -> (1, n_q)
+        Single uid -> one array; list of uids -> list of arrays (pool sizes differ).
+        """
+        single = not isinstance(uids, (list, tuple, np.ndarray, pd.Index))
+        if single:
+            uids = [uids]
+
+        outs, srcs = [], []
+        for u in uids:
+            r = self.row[u]
+            if split == "val":
+                src = np.array([r])
+            else:
+                src = self.pool_idx[self.ptr[r]:self.ptr[r + 1]]
+            outs.append(self.bank[src])
+            srcs.append(self.uids[src])
+
+        if single:
+            outs, srcs = outs[0], srcs[0]
+        return (outs, srcs) if return_source else outs
 
