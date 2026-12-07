@@ -17,6 +17,7 @@ import time
 
 import numpy as np
 
+
 from src.utils.data_loading import return_file_paths
 from src.utils.evaluation import analyze_results
 from src.utils.file_utils import tee_stdout
@@ -37,9 +38,16 @@ params = {
     "balanced_data": False,
     "balance_validation": False,
     "balancing_factor": 3,
-    "mask_features": True,
-    "censor_time": "all_matched",
+    "mask_features": True, 
+    "copy_col": "copy",
+    "selected_modalities": ["X","number","hand"],#hand_sentences_full, hand, X, number, number_random
+
+    "censor_time": "all_matched", #if any of these is none -> pattern sampler cannot be built and returns none (in data.py)
     "filter_modality": "digit_original",
+    "time_axis": "case",
+    "case_pattern_matching": "random_controls",
+    "match_modality_pattern": True,
+    "match_num_chunks": True,
 
     # ---- search -----------------------------------------------------------
     "mode": "cv",                         # "cv" | "holdout"

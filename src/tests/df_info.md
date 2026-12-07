@@ -272,3 +272,10 @@ Dataframe head:
 2         False         NaN  
 3         False         NaN  
 4         False         NaN  
+
+
+# Features extracted ("/home/a_morelli/models/model_training_logs/PD/feature_extraction/17092026/statistics_PD.csv")
+has columns : split and subject_id, all other columns are  in the form q1_text_original_is_uniform 
+
+# Features extracted ("/home/a_morelli/models/model_training_logs/PD/feature_extraction/17092026/statistics_PD.csv")
+has columns : unique_id, mod, q, split, others, features

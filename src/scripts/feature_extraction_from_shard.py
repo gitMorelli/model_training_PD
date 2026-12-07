@@ -326,7 +326,8 @@ def merge(a):
     if n_feat < n_expected and not a.allow_partial:
         sys.exit("some units are missing: rerun `extract`, or pass --allow-partial")
 
-    out_csv = a.out_csv or a.pattern_csv.replace(".csv", "_features.csv")
+    stem = os.path.splitext(os.path.basename(a.pattern_csv))[0]
+    out_csv = a.out_csv or os.path.join(a.out_dir, stem + "_features.csv")
     tmp = out_csv + ".tmp"
     out.to_csv(tmp, index=False)
     os.replace(tmp, out_csv)
