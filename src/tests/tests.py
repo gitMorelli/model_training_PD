@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt
 import time
 
 from src.tests.test_utils import *
-from src.utils.data_loading import pre_load_grid_data,prepare_pre_training
+from src.utils.data_loading import pre_load_grid_data,prepare_pre_training, build_pattern_sampler, return_file_paths
 from src.utils.evaluation import plot_probability_trajectories, roc_auc_over_time
 
 
@@ -1120,6 +1120,11 @@ def inspect_case_dt_file():
     path_dt = return_dt_path(load_PD_data_path)
     case_dt_df = pd.read_parquet(path_dt)
     _show_columns(case_dt_df)
+
+def inspect_feature_extraction_results():
+    load_path = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards"
+    df = pd.read_parquet(load_path)
+    _show_columns(df)
 
 # MARK: per_stepanalysis
 def _prepare_dt_df(force=True,preds_path="/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_21/per_step_predictions.csv"):
@@ -2314,6 +2319,50 @@ def prepare_case_dt_datasets():
     return
 
 
+# MARK: estimate average number of frames per subject
+def estimate_average_frames_per_subject(batch_size=32, num_batches=10):
+    exp_params = {}
+    exp_params['list_of_ids_paths'], exp_params['data_folder'], exp_params['grid_dict_path'] = return_file_paths('PD', False, False)
+    pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, chunk_lookup)
+
+def expected_steps_per_subject(sampler, chunk_lookup, filter_modality=None, split="train",
+                               uids=None, which="num_chunks", random_drop=None):
+    """
+    Expected number of steps (questionnaires in the sequence) per subject.
+
+    A step at q counts if the pattern used for the subject has a 1 at q AND the subject
+    itself has `which` > 0 at q for `filter_modality` (any modality if None).
+    split="val":   own pattern -> exact count.
+    split="train": mean over the subject's pool (uniform sampling) -> exact expectation.
+    random_drop:   if set, train counts are scaled by (1 - random_drop).
+    Returns a Series indexed by unique_id.
+    """
+    k = {"num_chunks": 0, "num_intersection": 1}[which]
+    S, n_q = sampler.bank.shape
+
+    # avail[s, q-1] = subject s has data at q for the filter modality
+    avail = np.zeros((S, n_q), dtype=bool)
+    for (u, q, m), vals in chunk_lookup.items():
+        i = sampler.row.get(u)
+        if i is None or (filter_modality is not None and m != filter_modality):
+            continue
+        if vals[k] > 0:
+            avail[i, int(q) - 1] = True
+
+    if split == "val":
+        steps = (sampler.bank & avail).sum(axis=1).astype(float)
+    else:
+        sizes = np.diff(sampler.ptr)                          # pool size per subject (always >= 1)
+        owner = np.repeat(np.arange(S), sizes)                # subject owning each pool entry
+        per_entry = (sampler.bank[sampler.pool_idx] & avail[owner]).sum(axis=1)
+        steps = np.add.reduceat(per_entry, sampler.ptr[:-1]) / sizes
+        if random_drop:
+            steps = steps * (1 - random_drop)
+
+    s = pd.Series(steps, index=pd.Index(sampler.uids, name="unique_id"), name=f"expected_steps_{split}")
+    return s if uids is None else s.loc[list(uids)]
+
+
 # MARK: others
 import torch
 def debug_print_batch_meta_this(batch, subject_ids=None, slot_to_q=None, max_subjects=None):
@@ -2436,4 +2485,4 @@ def check_label_match(df1,df2):
 
 if __name__ == "__main__":
     #inspect_questionnaire_pattern_file()
-    inspect_case_dt_file()
+    inspect_feature_extraction_results()

@@ -55,7 +55,8 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from src.utils.handwriting_features import extract_image_properties
+from src.utils.handwriting_features.old import extract_image_properties
+#new function
 from src.utils.data_loading.grid_loading import load_grid_dict_from_path, grid_lookup
 
 KEY = ["unique_id", "ext", "shard"]   # identifies one image row in the CSV

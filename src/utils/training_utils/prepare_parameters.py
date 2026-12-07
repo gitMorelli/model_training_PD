@@ -279,6 +279,9 @@ def set_automatic_hyperparameters(exp_params):
         huggingface_transform=True if exp_params['model'] in ['clip-vit-large-patch14-un', 'clip-vit-large-patch14-inter'] else False
     exp_params['huggingface_transform'] = huggingface_transform
 
+    if not exp_params.get('cross_sectional_train', False): #no subsampling of steps per subject if not cross sectional training
+        exp_params['cross_sectional_steps_per_subject'] = None
+
     if exp_params['debug']:
         exp_params['custom_transform'] = 'pad_resize_pil' 
     return exp_params

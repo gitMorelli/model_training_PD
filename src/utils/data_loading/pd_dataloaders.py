@@ -61,6 +61,8 @@ _RANGE_CONVERSIONS = {
  
 _checked = False  # range/polarity sanity check runs once per process (per worker)
 
+# MARK: - Helper functions
+
 def _maybe_aggregate(samples, field_name):
     idx, agg = OPTIONAL_FIELD_SPECS[field_name]
     if all(len(s) > idx and s[idx] is not None for s in samples):
@@ -105,6 +107,18 @@ def _get_unsupervised_batch(sequence, questionnaires, modalities, n,replace=Fals
 
     return images, quests, mods
 
+def _split_cross_sectional(result):
+    """Turn one subject's (T_i, ...) result into T_i one-step results."""
+    sequence, qs, mods, resized, gprops, lprops, vmask = result
+    # local_properties is (T_i, m2), or an empty 1-D tensor when no per-step props are used
+    per_step = lprops is not None and lprops.ndim == 2 and lprops.shape[0] == len(qs)
+    for t, q in enumerate(qs):
+        yield (sequence[t:t+1],          # (1, n_views, C, H, W); also works on the debug list
+               [q], [mods[t]], [resized[t]],
+               gprops,                   # subject-level, so repeated for each step
+               lprops[t:t+1] if per_step else lprops,
+               vmask[t:t+1])
+
 # MARK: Dataset for time series stream
 def create_sequence_flattener_PD_multiview(transform_func, augmentation_transform_list, n_views,
                                            modality_string_list, original_modality_names,
@@ -115,6 +129,8 @@ def create_sequence_flattener_PD_multiview(transform_func, augmentation_transfor
     #get values from exp_params if not provided
     unsupervised_pretrain=exp_params.get('unsupervised_pretrain', False) if exp_params else False
     unsup_kwarks=exp_params.get('unsupervised_kwargs', {'n_im_per_subj': 10, 'replace':True}) if exp_params else {}
+    cross_sectional_train = exp_params.get('cross_sectional_train', False) if exp_params else False #if true the model is cross sectional 
+    #-> sequence of length N is converted to N 1-dim sequences
     #print(f"[DEBUG] unsupervised_pretrain: {unsupervised_pretrain}, unsup_kwarks: {unsup_kwarks}", flush=True) #REMOVE
 
     #check if you have a column called 'synth_label' in the train_df
@@ -179,7 +195,11 @@ def create_sequence_flattener_PD_multiview(transform_func, augmentation_transfor
                 #print(sequence.shape, questionnaires, modalities, "unsupervised batch", flush=True) #[REMOVE]
                 yield sequence, questionnaires, modalities
             else:
-                yield sequence, label, subject_id, questionnaires, modalities, resized_list, global_properties, local_properties, view_mask 
+                items = _split_cross_sectional(result) if cross_sectional_train else [result]
+                for (sequence, questionnaires, modalities, resized_list,
+                     global_properties, local_properties, view_mask) in items:
+                    yield (sequence, label, subject_id, questionnaires, modalities,
+                           resized_list, global_properties, local_properties, view_mask)
 
     return flatten_samples
 
@@ -355,18 +375,16 @@ def prepare_PD_dataset(shard_pattern, split_workers=True, batch_size=4, transfor
         collate_kwargs = dict(mod_to_id=exp_params.get('mod_to_id', None), 
                               input_range=exp_params.get('unsupervised_kwargs', {}).get('input_range', "ink_pm1"), 
                               check=True)
-
-        dataset = (dataset
-            #.decode(decode_approach)
-            .compose(compose_fn(transform, augmentation_transform, n_views=n_views, modality_string_list=modality_string,
+        dataset = dataset.compose(
+            compose_fn(transform, augmentation_transform, n_views=n_views, modality_string_list=modality_string,
                                 exclusion_set=exclusion_set, huggingface_transform=huggingface_transform, invert_color=invert_color,
                                 grid_dict=grid_dict, censor_time=censor_time,
                                 original_modality_names=modality, filter_modality=filter_modality, debug=debug, train_df=train_df,
-                                exp_params=exp_params, is_val=is_val, pattern_sampler=pattern_sampler)) # This replaces .map() and .select()
-            .batched(batch_size,
-                    collation_fn=partial(collate_fn, debug=debug, **collate_kwargs),
-                    partial=partial_batch)
+                                exp_params=exp_params, is_val=is_val, pattern_sampler=pattern_sampler)
         )
+        if exp_params.get('cross_sectional_train', False) and not is_val: #additional shuffle if i convert the training to cross sectional
+            dataset = dataset.shuffle(exp_params.get('cross_sectional_shuffle_buffer', 500))
+        dataset = dataset.batched(batch_size, collation_fn=partial(collate_fn, debug=debug, **collate_kwargs), partial=partial_batch)
         
     
     return dataset

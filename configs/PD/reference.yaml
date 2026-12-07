@@ -48,6 +48,7 @@ experiment:
   match_modality_pattern: true
   match_num_chunks: true
   cross_sectional_train: false  # if true the model is trained on single images, not sequences
+  cross_sectional_steps_per_subject: 1 # if cross_sectional_train is true, this is the number of samples per subject used at each epoch
   
 
   # model definition

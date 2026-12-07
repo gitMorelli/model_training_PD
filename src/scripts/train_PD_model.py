@@ -106,7 +106,7 @@ def main():
     
     #load grid_files for selecting chunks from the images during the dataloading
     grid_dict = load_grid_dict(exp_params)
-    pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, chunk_lookup)
+    pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, chunk_lookup) 
     
 
     print(f"after grid_dict : {rss_gb():.2f}", flush=True) #8.10
@@ -461,7 +461,13 @@ def litmodel_initialization(model, counts,write_log, define_optimization_groups,
             print(f"Total unique groups in training set after filtering: {total_units}")'''
     else:
         write_log(f"Counts of samples per class, used in balancing: {counts}")
-        total_units = sum(counts)  # total number of samples in all classes
+        total_units = sum(counts)  # total number of samples in all classes 
+
+        #update the count if i am not training on sequences but cross_sectionally
+        if exp_params.get('cross_sectional_steps_per_subject', None) is not None:
+            total_units *= exp_params['cross_sectional_steps_per_subject']
+            write_log(f"Total units after cross-sectional steps per subject: {total_units}")
+        
         shape = DataShape(total_units=total_units, batch_size=exp_params['batch_size'], world_size=1,
                   accumulate_grad_batches=exp_params['accumulate_grad_batches'], num_epochs=exp_params['num_epochs'])
         eval_cfg = EvalConfig(val_check_interval=exp_params['val_check_interval'], align_train_metrics_to_val=exp_params['align_train_metrics_to_val'],

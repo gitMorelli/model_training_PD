@@ -280,6 +280,18 @@ def _append_new_views(img_view, img_tensor, debug, feature_extraction, augmentat
         list_of_views.append(img_tensor)
     return list_of_views
 
+# MARK: - cross sectional training helpers
+def _sample_cross_sectional_steps_per_subject(questionnaires, cross_sectional_steps_per_subject, stage='train'):
+    if cross_sectional_steps_per_subject is None or stage != 'train':
+        return questionnaires
+    elif len(questionnaires) <= cross_sectional_steps_per_subject:
+        #sample with replacement if there are fewer questionnaires than the desired number of steps
+        return random.choices(questionnaires, k=cross_sectional_steps_per_subject)
+    else:
+        #sample without replacement if there are enough questionnaires
+        return random.sample(questionnaires, k=cross_sectional_steps_per_subject)
+    
+
 # MARK: Modality matching helpers
 def update_num_chunks(lookup_id, chunk_lookup, mod, q, num, exp_params):
     '''for the ocntrol the lookup id is the unique_id of the control, 
@@ -492,6 +504,7 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
             synth_transform = None
         
         random_drop = exp_params.get('random_drop', None) if exp_params else None
+        cross_sectional_steps_per_subject = exp_params.get('cross_sectional_steps_per_subject', None) 
 
         original_id = subject_id.split('_')[0]
 
@@ -510,15 +523,16 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
         else:
             q_to_keep=questionnaires_to_keep(last_q, censor_time, questionnaire_info, train_df,subject_id, 
                                             subject_images, case_grid_pattern, rempli_seulq12)
+        q_to_keep = _sample_cross_sectional_steps_per_subject(q_to_keep, cross_sectional_steps_per_subject)
 
-        for X in range(1, 14):
-            if X not in q_to_keep:  # questionnaire not to keep based on censoring
-                continue
+        for X in q_to_keep:
+            
             if X not in subject_images:  # questionnaire not in the shard file
                 continue
 
-            if random_drop is not None and not is_val:
+            if random_drop is not None and not is_val and cross_sectional_steps_per_subject is None:
                 #randomly drop this questionnaire with probability random_drop
+                #if i use cros sectional modality i don't drop steps
                 if random.random() < random_drop:
                     continue
 
