@@ -29,6 +29,13 @@ time (see aggregation.py), so every subject is still scored.
 single model has to treat a digit block from q3 and a text block from q11 as
 exchangeable samples.
 
+Augmented copies: an optional ``copy`` column (0 = original missing pattern,
+1..k = the same subject with other steps missing) gives one subject-level row per
+(subject, copy). Copies keep the subject_id, so they share their subject's fold.
+At the questionnaire / modality level only the original is used, since a copy
+repeats its blocks. ``check_copies`` validates this and reports whether copies
+make missingness depend on the label.
+
 The column layout (modalities, questionnaires, D) is fixed once with
 ``RowLayout.from_df`` on the training rows, and every later call uses it, so
 train and val matrices always line up.
@@ -47,6 +54,7 @@ VALID_COMBINE = {
     "modality": ("none",),
 }
 CONTEXT_PREFIX = "ctx|"
+COPY_COL = "copy"
 
 
 def canonical_combine(row_level: str, combine: Optional[str]) -> str:
@@ -102,11 +110,22 @@ class RowSet:
     row_level: str
     combine: str
     add_context: bool
+    copy: Optional[np.ndarray] = None  # (n_rows,) copy number, 0 = original pattern
     meta: dict = field(default_factory=dict)
 
     @property
     def n_rows(self) -> int:
         return len(self.uid)
+
+    @property
+    def is_original(self) -> np.ndarray:
+        if self.copy is None:
+            return np.ones(self.n_rows, dtype=bool)
+        return self.copy == 0
+
+    @property
+    def has_copies(self) -> bool:
+        return self.copy is not None and bool((self.copy != 0).any())
 
     def subset(self, mask: np.ndarray) -> "RowSet":
         """Rows where mask is True. ``subjects`` is restricted to the same uids."""
@@ -119,7 +138,8 @@ class RowSet:
             q=None if self.q is None else self.q[mask],
             modality=None if self.modality is None else self.modality[mask],
             subjects=subj, row_level=self.row_level, combine=self.combine,
-            add_context=self.add_context, meta=dict(self.meta),
+            add_context=self.add_context,
+            copy=None if self.copy is None else self.copy[mask], meta=dict(self.meta),
         )
 
     def subjects_in(self, split: str) -> pd.DataFrame:
@@ -151,14 +171,121 @@ def subject_table(df: pd.DataFrame, class_col: str, id_col: str = "subject_id") 
     return subj
 
 
-def build_tensor(df: pd.DataFrame, layout: RowLayout, class_col: str,
-                 id_col: str = "subject_id", dtype=np.float64, verbose: bool = False):
-    """Scatter the long df into T[subject, q, modality, :]. Missing blocks are NaN."""
-    subj = subject_table(df, class_col, id_col)
-    uids = subj["uid"].to_numpy()
-    S, Q, M, D = len(uids), len(layout.qs), len(layout.modalities), layout.D
+def copy_numbers(df: pd.DataFrame, copy_col: Optional[str] = COPY_COL) -> np.ndarray:
+    """Copy number of every row of the long df (all 0 if the column is absent)."""
+    if copy_col is None or copy_col not in df.columns:
+        return np.zeros(len(df), dtype=int)
+    c = df[copy_col]
+    if c.isna().any():
+        raise ValueError(f"column {copy_col!r} has missing values")
+    return c.astype(int).to_numpy()
 
-    s_idx = pd.Index(uids).get_indexer(df[id_col])
+
+def originals(df: pd.DataFrame, copy_col: Optional[str] = COPY_COL) -> pd.DataFrame:
+    """Rows of the original missing pattern (copy == 0)."""
+    if copy_col is None or copy_col not in df.columns:
+        return df
+    return df[copy_numbers(df, copy_col) == 0]
+
+
+def check_copies(df: pd.DataFrame, class_col: str, copy_col: str = COPY_COL,
+                 id_col: str = "subject_id", atol: float = 1e-6, verbose: bool = True) -> dict:
+    """Validate the augmented copies and report how they change missingness.
+
+    Raises if a subject has copies but no original (copy 0).
+    Reports
+      - copies outside the train split (they are never used for evaluation),
+      - blocks that are non-NaN in a copy but NaN / different in the original
+        (dropping copies is then not lossless at the questionnaire / modality level,
+        and the copy shows data that the original censoring hid),
+      - the fraction of missing blocks by label, with and without copies: if the
+        copies make cases more incomplete than controls, missingness becomes a
+        label shortcut that the held-out (original-only) scores will not reveal.
+    """
+    c = copy_numbers(df, copy_col)
+    if not (c != 0).any():
+        if verbose:
+            print(f"[copies] no augmented copies (column {copy_col!r} absent or all 0)")
+        return {"n_copies": 0}
+
+    has_orig = pd.Series(c == 0).groupby(df[id_col].to_numpy()).any()
+    no_orig = has_orig.index[~has_orig].tolist()
+    if no_orig:
+        raise ValueError(f"{len(no_orig)} subjects have copies but no original (copy 0), "
+                         f"e.g. {no_orig[:5]}")
+
+    out = {}
+    aug = df[c != 0]
+    out["n_copies"] = int(aug.groupby([id_col, copy_col]).ngroups)
+    out["n_subjects_with_copies"] = int(aug[id_col].nunique())
+    out["copies_outside_train"] = int((aug["split"] != "train").sum())
+
+    lab = df.drop_duplicates(id_col).set_index(id_col)[class_col]
+    with_copies = aug.drop_duplicates(id_col)[id_col]
+    out["subjects_with_copies_by_label"] = lab.loc[with_copies].value_counts().sort_index().to_dict()
+
+    # Copy blocks that the original does not contain.
+    def _nonnan(r):
+        return isinstance(r, (np.ndarray, list)) and not np.isnan(np.asarray(r, float)).all()
+
+    key = [id_col, "q", "modality"]
+    orig = df[c == 0][key + ["rep"]].drop_duplicates(key).set_index(key)["rep"]
+    aug_nn = aug[[_nonnan(r) for r in aug["rep"]]]
+    n_new = n_diff = 0
+    for k, r in zip(map(tuple, aug_nn[key].to_numpy()), aug_nn["rep"]):
+        o = orig.get(k)
+        if o is None or not _nonnan(o):
+            n_new += 1
+        elif not np.allclose(np.asarray(o, float), np.asarray(r, float), atol=atol, equal_nan=True):
+            n_diff += 1
+    out["copy_blocks_missing_in_original"] = n_new
+    out["copy_blocks_different_from_original"] = n_diff
+
+    miss = pd.DataFrame({"y": df[class_col].to_numpy(), "copy": c,
+                         "missing": [not _nonnan(r) for r in df["rep"]]})
+    tab = pd.DataFrame({
+        "originals": miss[miss["copy"] == 0].groupby("y")["missing"].mean(),
+        "with_copies": miss.groupby("y")["missing"].mean(),
+    })
+    out["missing_fraction_by_label"] = tab.round(4).to_dict()
+
+    if verbose:
+        print(f"[copies] {out['n_copies']} copies of {out['n_subjects_with_copies']} subjects "
+              f"(by label: {out['subjects_with_copies_by_label']})")
+        if out["copies_outside_train"]:
+            print(f"[copies] {out['copies_outside_train']} copy rows are not in train: they are "
+                  "ignored when evaluating")
+        if n_new or n_diff:
+            print(f"[copies][WARNING] {n_new} copy blocks are missing in the original and "
+                  f"{n_diff} differ from it: copies do not only add missingness")
+        print("[copies] fraction of missing (q, modality) blocks by label:")
+        print(tab.round(4).to_string())
+        gap_o = tab["originals"].diff().iloc[-1] if len(tab) == 2 else np.nan
+        gap_c = tab["with_copies"].diff().iloc[-1] if len(tab) == 2 else np.nan
+        if np.isfinite(gap_o) and np.isfinite(gap_c) and abs(gap_c) > abs(gap_o) + 0.02:
+            print(f"[copies][WARNING] copies widen the case-control gap in missingness "
+                  f"({gap_o:+.3f} -> {gap_c:+.3f}); the model can learn missingness as a "
+                  "label shortcut. Consider copies for controls with the same patterns.")
+    return out
+
+
+def build_tensor(df: pd.DataFrame, layout: RowLayout, class_col: str,
+                 id_col: str = "subject_id", dtype=np.float64, verbose: bool = False,
+                 copy_col: Optional[str] = COPY_COL):
+    """Scatter the long df into T[instance, q, modality, :]. Missing blocks are NaN.
+
+    An instance is a (subject, copy) pair; without copies there is one instance
+    per subject. Returns (T, instances, subjects) where instances has columns
+    uid, copy and subjects is the subject table.
+    """
+    subj = subject_table(df, class_col, id_col)
+    copies = copy_numbers(df, copy_col)
+    inst = (pd.DataFrame({"uid": df[id_col].to_numpy(), "copy": copies})
+              .drop_duplicates().sort_values(["uid", "copy"]).reset_index(drop=True))
+    S, Q, M, D = len(inst), len(layout.qs), len(layout.modalities), layout.D
+
+    s_idx = pd.MultiIndex.from_frame(inst).get_indexer(
+        pd.MultiIndex.from_arrays([df[id_col].to_numpy(), copies]))
     q_idx = pd.Index(layout.qs).get_indexer(df["q"].astype(int))
     m_idx = pd.Index(layout.modalities).get_indexer(df["modality"].astype(str))
     ok = (q_idx >= 0) & (m_idx >= 0)
@@ -167,7 +294,7 @@ def build_tensor(df: pd.DataFrame, layout: RowLayout, class_col: str,
 
     dup = pd.DataFrame({"s": s_idx, "q": q_idx, "m": m_idx})[ok].duplicated().to_numpy()
     if dup.any():
-        warnings.warn(f"{dup.sum()} duplicated (subject, q, modality) rows; keeping the first")
+        warnings.warn(f"{dup.sum()} duplicated (subject, copy, q, modality) rows; keeping the first")
     sel = np.flatnonzero(ok)[~dup]
 
     T = np.full((S, Q, M, D), np.nan, dtype=dtype)
@@ -176,7 +303,7 @@ def build_tensor(df: pd.DataFrame, layout: RowLayout, class_col: str,
         r = reps[i]
         if isinstance(r, (np.ndarray, list)):
             T[s_idx[i], q_idx[i], m_idx[i]] = np.asarray(r, dtype=dtype)
-    return T, subj
+    return T, inst, subj
 
 
 def _one_hot(values, categories, prefix):
@@ -189,15 +316,28 @@ def _one_hot(values, categories, prefix):
 def build_rows(df: pd.DataFrame, layout: RowLayout, row_level: str = "subject",
                combine: str = "concat", add_context: bool = False, *,
                class_col: str, id_col: str = "subject_id",
-               dtype=np.float64, verbose: bool = False) -> RowSet:
-    """Build the design matrix for one (row_level, combine, add_context) setting."""
+               dtype=np.float64, verbose: bool = False,
+               copy_col: Optional[str] = COPY_COL) -> RowSet:
+    """Build the design matrix for one (row_level, combine, add_context) setting.
+
+    Augmented copies (``copy_col`` > 0) give extra rows at the subject level,
+    one per (subject, copy). At the questionnaire and modality levels a copy
+    only repeats blocks of the original with more of them missing, so only the
+    original (copy 0) is used.
+    """
     combine = canonical_combine(row_level, combine)
-    T, subj = build_tensor(df, layout, class_col, id_col, dtype=dtype, verbose=verbose)
+    if row_level != "subject":
+        df = originals(df, copy_col)
+    T, inst, subj = build_tensor(df, layout, class_col, id_col, dtype=dtype,
+                                 verbose=verbose, copy_col=copy_col)
     S, Q, M, D = T.shape
     props, mods, qs = layout.prop_names, layout.modalities, layout.qs
-    uids = subj["uid"].to_numpy()
-    y_s = subj["y"].to_numpy()
-    split_s = subj["split"].to_numpy()
+    # per-instance attributes
+    s_of_inst = pd.Index(subj["uid"]).get_indexer(inst["uid"])
+    uids = inst["uid"].to_numpy()
+    copies = inst["copy"].to_numpy()
+    y_s = subj["y"].to_numpy()[s_of_inst]
+    split_s = subj["split"].to_numpy()[s_of_inst]
 
     q_col = mod_col = None
     with warnings.catch_warnings():
@@ -252,18 +392,21 @@ def build_rows(df: pd.DataFrame, layout: RowLayout, row_level: str = "subject",
         print("[rows] add_context has no effect at the subject level")
 
     subj = subj.copy()
-    subj["n_rows"] = np.bincount(row_s, minlength=S)
+    subj["n_rows"] = np.bincount(s_of_inst[row_s], minlength=len(subj))
 
     rs = RowSet(
         X=np.ascontiguousarray(X), names=names, uid=uids[row_s], y=y_s[row_s],
         split=split_s[row_s], q=q_col, modality=mod_col, subjects=subj,
         row_level=row_level, combine=combine,
         add_context=bool(add_context and row_level != "subject"),
+        copy=copies[row_s],
     )
     if verbose:
         n0 = int((subj["n_rows"] == 0).sum())
+        n_aug = int((rs.copy != 0).sum())
         print(f"[rows] level={row_level} combine={combine} context={rs.add_context} -> "
-              f"{rs.n_rows} rows x {X.shape[1]} features | {S} subjects "
+              f"{rs.n_rows} rows x {X.shape[1]} features | {len(subj)} subjects "
               f"({n0} without any usable row) | rows/subject median "
-              f"{np.median(subj['n_rows']):.0f}")
+              f"{np.median(subj['n_rows']):.0f}"
+              + (f" | {n_aug} rows from augmented copies" if n_aug else ""))
     return rs

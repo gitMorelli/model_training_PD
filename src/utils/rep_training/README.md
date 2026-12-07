@@ -31,6 +31,26 @@ appends one-hot columns for q (and modality), so one model can tell blocks apart
 `row_weighting="subject"` weights rows by 1/(rows of the subject), so subjects
 with many questionnaires do not dominate the fit.
 
+## Augmented copies
+
+The long df can carry a `copy` column (name set by `copy_col`): 0 = the original
+missing pattern, 1..k = the same subject with other steps missing. Copies keep the
+subject's `subject_id`, so they stay in its fold. Leave it out of the id (`XXX_YY_c2`
+would be read as a different person).
+
+* Subject level: one training row per (subject, copy). Held-out folds and val are
+  scored on the originals only, so every subject counts once in the PR-AUC.
+* `row_weighting="subject"` gives each copy weight 1/(copies of the subject): copies
+  are augmentation, not oversampling. `"none"` oversamples (adjust `scale_pos_weight`).
+* `preprocessing.fit_preprocessing_on="original"` fits the NaN-column filter, imputer,
+  scaler and PCA on the originals, so the copies' extra NaNs don't drop columns.
+* Questionnaire / modality level: only the originals are used; copy options collapse.
+* `check_copies` runs at the start of the search: it fails if a subject has copies
+  but no original, reports copy blocks that are not in the original, and warns if
+  the copies widen the case-control gap in missing blocks. That gap is a label
+  shortcut the original-only scores will not show; give controls copies with the
+  same missing patterns to avoid it.
+
 ## Cross-validation
 
 * Folds are assigned once to the training subjects with `StratifiedGroupKFold`,
