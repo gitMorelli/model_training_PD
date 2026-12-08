@@ -44,7 +44,7 @@ params = {
     "balancing_factor": 3,
     "mask_features": True, 
     "copy_col": "copy",
-    "selected_modalities": ["X","number","hand"],#hand_sentences_full, hand, X, number, number_random
+    "selected_modalities": ["X","number_random","hand"],#hand_sentences_full, hand, X, number, number_random
     #automatically set to [X_original, number_original, hand_original] if pattern_sampler==none, otherwise to these
 
     "censor_time": "pre_diagnosis" ,#"all_matched", #if any of these is none -> pattern sampler cannot be built and returns none (in data.py)
@@ -71,9 +71,10 @@ params = {
         "model_params": {
         },
         "data": {
-            "row_level": ["subject", "questionnaire", "modality"],
-            "combine": ["concat", "mod", "mean"],   # per level, invalid ones are collapsed
-            "add_context": [True],
+            "row_level": ["subject","modality"], # "questionnaire", "modality"],
+            "combine": ["concat"],# "mod", "mean"],   # per level, invalid ones are collapsed
+            "add_context": [True], # appends one-hot columns telling the model which questionnaire
+                                    #(and, for the modality level, which modality) a row comes from
         },
 
         "preprocessing": [
