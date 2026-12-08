@@ -591,9 +591,12 @@ def cross_validate_search(
               f"Top configurations by {select_by} (prevalence {prevalence:.3f}):")
         top = results.head(10)
         for _, r in top.iterrows():
+            desc = describe(configs[int(r["config_id"])])
+            if pd.isna(r["rank"]):              # failed config (no score, no rank)
+                print(f"  failed  {desc}\n          {r['error']}")
+                continue
             print(f"  #{int(r['rank']):<3d} PR-AUC {r['mean_pr_auc']:.4f} ± {r['std_pr_auc']:.4f} "
-                  f"(pooled {r['pooled_pr_auc']:.4f}, ROC {r['mean_roc_auc']:.4f})  "
-                  f"{describe(configs[int(r['config_id'])])}")
+                  f"(pooled {r['pooled_pr_auc']:.4f}, ROC {r['mean_roc_auc']:.4f})  {desc}")
         print(f"\n[search] best config:\n{json.dumps(configs[best_id], indent=2, default=str)}")
 
     best_oof = oof_store.get(best_id)
