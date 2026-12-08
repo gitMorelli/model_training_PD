@@ -110,6 +110,12 @@ params = {
     "importance_group_by": "prop",        # prop | key | column
     "importance_repeats": 10,
 
+    # ---- resume an interrupted run --------------------------------------------
+    # Run folder (…/trained_models/cv_<model>/v_N) of an interrupted "cv" run, or None.
+    # Every cv run saves a checkpoint there; with resume_dir (or --resume) the finished
+    # configurations are not run again. Settings, data and folds must be unchanged.
+    "resume_dir": None,
+
     # ---- quick test on the real data, without the full search ---------------
     # Runs the whole script (loading, masking, copies, CV, final fit, analysis) on a
     # fraction of the persons, with few folds and few configs. Also: --debug.
@@ -130,6 +136,8 @@ def main():
     params["n_jobs"] = args.num_workers if args.num_workers is not None else params["n_jobs"]
     if args.debug:
         params["debug"]["enabled"] = True
+    if args.resume:
+        params["resume_dir"] = args.resume
     dbg = params["debug"] if params["debug"]["enabled"] else None
     print(f"using {params['n_jobs']} workers", flush=True)
     params["list_of_ids_paths"], params["data_folder"], params["grid_dict_path"] = return_file_paths(
@@ -154,13 +162,21 @@ def main():
         n_splits, n_repeats, max_configs = dbg["n_splits"], 1, dbg["max_configs"]
         do_importance = do_importance and dbg["importance"]
 
-    save_dir = next_version_dir(os.path.join(
-        params["source_path"], "trained_models",
-        f"{'debug_' if dbg else ''}cv_{params['selected_model']}"))
+    resume_dir = params.get("resume_dir")
+    if resume_dir:
+        if not os.path.isfile(os.path.join(resume_dir, "cv_checkpoint_meta.json")):
+            raise FileNotFoundError(f"{resume_dir} has no checkpoint (cv_checkpoint_meta.json)")
+        save_dir = resume_dir
+    else:
+        save_dir = next_version_dir(os.path.join(
+            params["source_path"], "trained_models",
+            f"{'debug_' if dbg else ''}cv_{params['selected_model']}"))
     common = dict(model=params["selected_model"], class_col=params["class_col"],
                   seed=params["seed"])
 
-    with tee_stdout(os.path.join(save_dir, "stats.txt")):
+    with tee_stdout(os.path.join(save_dir, "stats.txt"), mode="a" if resume_dir else "w"):
+        if resume_dir:
+            print(f"\n===== RESUMED {time.strftime('%Y-%m-%d %H:%M:%S')} =====")
         print(f"saving to {save_dir}")
         if params["copy_col"] in df.columns:
             copy_summary(df, params["class_col"], params["copy_col"])
@@ -171,10 +187,9 @@ def main():
                 n_splits=n_splits, n_repeats=n_repeats, max_configs=max_configs,
                 person_id_fn=params["person_sep"], select_by=params["select_by"],
                 n_jobs=params["n_jobs"], copy_col=params["copy_col"], verbose=VERBOSE,
-                **common)
+                checkpoint_dir=save_dir, **common)
             search.results.to_csv(os.path.join(save_dir, "cv_results.csv"), index=False)
             search.best_oof.to_csv(os.path.join(save_dir, "cv_oof_best.csv"), index=False)
-            search.folds.to_csv(os.path.join(save_dir, "cv_folds.csv"), index=False)
             config, layout = search.best_config, search.layout
             cv_row = search.results.iloc[0]
             print(f"\nCV estimate of the selected config: PR-AUC {cv_row['mean_pr_auc']:.4f} "
@@ -216,6 +231,8 @@ def load_args() -> dict:
     parser = argparse.ArgumentParser()
     parser.add_argument("--num_workers", type=int, default=None,
                         help="set params['n_jobs'] to this value (overrides config)")
+    parser.add_argument("--resume", type=str, default=None,
+                        help="run folder of an interrupted cv run to continue")
     parser.add_argument("--debug", action="store_true",
                         help="quick test run: params['debug'] settings (subsample, few "
                              "folds and configs)")
