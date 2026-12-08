@@ -182,8 +182,13 @@ def mask_features(df_source, params):
 
     # Modality gate on the real rows. A pattern hides whole questionnaires, so the
     # gate is the same for every copy and is carried along when rows are copied.
+    req_mod = None
     if pattern_sampler is None:
         req_mod = params.get("filter_modality", "digit")+"_original"
+        if req_mod not in set(df["modality"].astype(str)):
+            # otherwise every non-required block would be masked without a warning
+            raise ValueError(f"gate modality {req_mod!r} not in the data modalities "
+                             f"{sorted(df['modality'].astype(str).unique())}")
         is_req = (df["modality"].astype(str) == req_mod).to_numpy()
         req_present = (pd.Series(is_req & ~row_missing)
                     .groupby([df["subject_id"], df["q"]]).transform("any").to_numpy())
@@ -242,7 +247,8 @@ def mask_features(df_source, params):
     final_mask = gate_mask | ~kept
 
     n_copies = sum(1 for (_, c) in keep_dict if c > 0)
-    print(f"[mask] gate modality {req_mod!r}; {n_copies} pattern copies"
+    gate_txt = f"gate modality {req_mod!r}" if req_mod else "gate applied by the pattern sampler"
+    print(f"[mask] {gate_txt}; {n_copies} pattern copies"
           + (f" ({n_empty} empty patterns skipped)" if n_empty else "")
           + f": {len(df_source)} -> {len(df)} rows")
     print(f"[mask] gate masked {gate_mask.sum()}, keep-list masked {(~kept).sum()}, "

@@ -108,12 +108,17 @@ def main():
     ctrl = ids[1][0]
     assert keep[(ctrl, 0)] == keep[(ctrl, 1)]
 
-    # filter_modality that matches no data modality fails loudly
+    # with a sampler the modality gate is left to the sampler
+    out2, _ = data.mask_features(df, {**params, "filter_modality": "anything"})
+    assert len(out2) == len(out)
+    # without a sampler, a gate modality absent from the data fails loudly
+    data.build_pattern_sampler = lambda params: None
     try:
-        data.mask_features(df, {**params, "filter_modality": "nope"})
+        data.mask_features(df, {**params, "filter_modality": "digit"})   # -> digit_original
         raise AssertionError("should have raised")
-    except ValueError:
-        pass
+    except ValueError as e:
+        assert "digit_original" in str(e)
+    data.build_pattern_sampler = lambda params: (sampler, None)
 
     long = out.merge(ref, left_on="subject_id", right_on="unique_id")
     from src.utils.rep_training import RowLayout, build_rows, check_copies
