@@ -17,7 +17,7 @@ import matplotlib.pyplot as plt
 import time
 
 from src.tests.test_utils import *
-from src.utils.data_loading import pre_load_grid_data,prepare_pre_training, build_pattern_sampler, return_file_paths
+from src.utils.data_loading import pre_load_grid_data,prepare_pre_training, build_pattern_sampler, return_file_paths, return_pattern_df_path
 from src.utils.evaluation import plot_probability_trajectories, roc_auc_over_time
 
 
@@ -1127,6 +1127,39 @@ def inspect_feature_extraction_results():
     #load_path = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/17092026/statistics_PD.csv"
     df = pd.read_csv(load_path)
     _show_columns(df)
+
+def inspect_pattern_df_file():
+    load_path = "/home/a_morelli/datasets/id_lists/PD_training_set_20_07_26.parquet"
+    pattern_df_path = return_pattern_df_path(load_path)
+    df = pd.read_csv(pattern_df_path)
+    #get the unique values of the mod column
+    print(f"Unique values of the 'mod' column: {df['mod'].unique()}")
+
+    sub = df[df["mod"].isin(["number", "number_random"])]
+
+    # One row per (unique_id, q), one column per mod value
+    wide = sub.pivot_table(
+        index=["unique_id", "q"],
+        columns="mod",
+        values="num_chunks",
+        aggfunc="first",
+    )
+
+    # Pairs where one of the two mod values is missing
+    missing = wide[wide[["number", "number_random"]].isna().any(axis=1)]
+
+    # Pairs where both exist but num_chunks differs
+    mismatch = wide.dropna()
+    mismatch = mismatch[mismatch["number"] != mismatch["number_random"]]
+
+    print(f"{len(wide)} (unique_id, q) pairs checked")
+    print(f"{len(missing)} missing a counterpart")
+    print(f"{len(mismatch)} with different num_chunks")
+    print(mismatch)
+
+    # Fail loudly if you want it as an assertion
+    assert mismatch.empty, "num_chunks differs between number and number_random"
+    
 
 # MARK: per_stepanalysis
 def _prepare_dt_df(force=True,preds_path="/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_21/per_step_predictions.csv"):
@@ -2510,4 +2543,4 @@ if __name__ == "__main__":
     #inspect_questionnaire_pattern_file()
     #inspect_feature_extraction_results()
     #prepare_age_datasets()
-    open_exp_parameters()
+    inspect_pattern_df_file()

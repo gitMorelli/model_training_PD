@@ -119,6 +119,7 @@ def main():
         return
     
     write_log, current_version = logging_initialization(CHECKPOINT_PATH,OUTPUT_PATH) 
+    print(f"current_version: {current_version}", flush=True)
 
     train_df = pd.read_parquet(exp_params['list_of_ids_paths'])
     train_df, *_ = preprocess_PD_csv(train_df,exp_params['selected_properties'], split_col='split',
