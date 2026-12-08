@@ -18,22 +18,23 @@ import time
 import numpy as np
 
 
-from src.utils.data_loading import return_file_paths
+from src.utils.data_loading import return_file_paths, load_FE_files
 from src.utils.evaluation import analyze_results
 from src.utils.file_utils import tee_stdout
 from src.utils.rep_training import (cross_validate_search, describe, fit_and_evaluate,
                                     subject_permutation_importance)
 from src.utils.rep_training.data import next_version_dir, prepare_long_df, save_pickle
+from src.utils.training_utils import get_hyperparameter_grid
 
 params = {
     "type_of_repr": "feature",            # representation, feature
     "problem": "PD",
+    "model": "clip-vit-large-patch14-inter", #or shards, dataloader (for features)
+    "seed": 42,
+
     "class_col": "diag_park_final1_quest",
     "grouped": False,                     # kept for prepare_exclusion_sets_PD
     "filter_missing": "last_q",
-    "model": "clip-vit-large-patch14-inter",
-    "loaded_timestamp": "17092026",
-    "seed": 42,
 
     "balanced_data": False,
     "balance_validation": False,
@@ -41,9 +42,10 @@ params = {
     "mask_features": True, 
     "copy_col": "copy",
     "selected_modalities": ["X","number","hand"],#hand_sentences_full, hand, X, number, number_random
+    #automatically set to [X_original, number_original, hand_original] if pattern_sampler==none, otherwise to these
 
     "censor_time": "all_matched", #if any of these is none -> pattern sampler cannot be built and returns none (in data.py)
-    "filter_modality": "digit_original",
+    "filter_modality": "digit", #is automatically matched to the available modality names (eg if i use old format i.e. pattern_sampler==none -> digit becomes digit_original)
     "time_axis": "case",
     "case_pattern_matching": "random_controls",
     "match_modality_pattern": True,
@@ -64,24 +66,21 @@ params = {
 
     "search_space": {
         "model_params": {
-            "scale_pos_weight": [10],
-            "eval_metric": ["aucpr"],
-            "max_delta_step": [1],
-            "max_depth": [3, 5],
-            "learning_rate": [0.05, 0.1],
-            "n_estimators": [100, 300],
         },
         "data": {
             "row_level": ["subject", "questionnaire", "modality"],
             "combine": ["concat", "mod", "mean"],   # per level, invalid ones are collapsed
             "add_context": [True],
         },
+
         "preprocessing": [
-            {"impute": [None], "use_pca": [False], "max_nan_frac": [0.95],
-             "fit_preprocessing_on": ["all", "original"]},     # "original": only with copies
-            {"impute": ["mean", "median"], "use_pca": [True], "n_components": [50],
-             "max_nan_frac": [0.95], "fit_preprocessing_on": ["all", "original"]},
+            {"impute": ["median",None], "use_pca": [False], "max_nan_frac": [0.95],
+             "fit_preprocessing_on": ["all"]},     # "original": only with copies
+            {"impute": ["median"], "use_pca": [True], "n_components": [50],
+             "max_nan_frac": [0.95], "fit_preprocessing_on": ["all"]},
         ],
+        #fit_preprocessing_on -> "all": the preprocessing learns from the same rows as the model; "original": the preprocessing learns only from copy 0
+
         # "subject": every subject weighs 1 (copies share it); "none": copies also oversample
         # train_on "copies": train on the sampled patterns (copies 1..k), copy 0 (own
         # pattern) only for out-of-fold / val scores; "all" also trains on copy 0
@@ -103,18 +102,16 @@ params = {
     "importance_repeats": 10,
 }
 
-params["source_path"] = os.path.join("/home/a_morelli/models/model_training_logs", params["problem"],
-                                     f"{params['type_of_repr']}_extraction")
-if params["type_of_repr"] == "representation":
-    params["source_path"] = os.path.join(params["source_path"], params["model"])
-params["source_path"] = os.path.join(params["source_path"], params["loaded_timestamp"])
-params["list_of_ids_paths"], params["data_folder"], params["grid_dict_path"] = return_file_paths(
-    params["problem"], False, False)
-
 VERBOSE = True
 
 
 def main():
+    params["list_of_ids_paths"], params["data_folder"], params["grid_dict_path"] = return_file_paths(
+    params["problem"], False, False)
+
+    params["source_path"] = os.path.dirname(load_FE_files(params["type_of_repr"], params["model"]))
+    params = get_hyperparameter_grid(params) #getting the grid to explore for the model
+
     start = time.time()
     df, prop_names, _ = prepare_long_df(params, verbose=VERBOSE)
     print(f"----- > data ready in {time.time() - start:.1f}s", flush=True)

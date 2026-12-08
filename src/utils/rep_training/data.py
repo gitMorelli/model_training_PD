@@ -145,27 +145,6 @@ def reshape_features(df,modalities=("text_original", "digit_original", "X_origin
     return long_df, props
 
 
-# data modality names for the filter_modality values used by build_pattern_sampler
-GATE_MODALITY_MAP = {"text": "hand", "X": "X", "digit": "number"}
-
-
-def _gate_modality(filter_modality, data_modalities):
-    """Name of the required modality as it appears in the data.
-
-    filter_modality may already be a data name (e.g. "digit_original" with the
-    wide features) or a sampler key ("digit" -> "number" with the long features).
-    Raises instead of silently masking every block when nothing matches.
-    """
-    data_modalities = set(map(str, data_modalities))
-    candidates = [filter_modality, GATE_MODALITY_MAP.get(filter_modality),
-                  GATE_MODALITY_MAP.get(str(filter_modality).replace("_original", ""))]
-    for c in candidates:
-        if c is not None and c in data_modalities:
-            return c
-    raise ValueError(f"filter_modality={filter_modality!r} matches none of the data modalities "
-                     f"{sorted(data_modalities)}")
-
-
 def mask_features(df_source, params):
     """Set to NaN the blocks excluded by the modality gate and by the
     questionnaire keep-list. Returns (df, keep_dict) with keep_dict keyed by
@@ -183,6 +162,7 @@ def mask_features(df_source, params):
       - subjects the sampler does not know (removed by its filters) are dropped.
     """
     copy_col = params.get("copy_col", "copy")
+    
     pattern_sampler = build_pattern_sampler(params)  # (sampler, chunk_lookup) or None
     original_data = pd.read_parquet(params["list_of_ids_paths"])
     ref = original_data.drop_duplicates("unique_id").set_index("unique_id")
@@ -202,11 +182,15 @@ def mask_features(df_source, params):
 
     # Modality gate on the real rows. A pattern hides whole questionnaires, so the
     # gate is the same for every copy and is carried along when rows are copied.
-    req_mod = _gate_modality(params["filter_modality"], df["modality"].unique())
-    is_req = (df["modality"].astype(str) == req_mod).to_numpy()
-    req_present = (pd.Series(is_req & ~row_missing)
-                   .groupby([df["subject_id"], df["q"]]).transform("any").to_numpy())
-    gate_mask0 = ~req_present & ~is_req
+    if pattern_sampler is None:
+        req_mod = params.get("filter_modality", "digit")+"_original"
+        is_req = (df["modality"].astype(str) == req_mod).to_numpy()
+        req_present = (pd.Series(is_req & ~row_missing)
+                    .groupby([df["subject_id"], df["q"]]).transform("any").to_numpy())
+        gate_mask0 = ~req_present & ~is_req
+    else:
+        #no need to mask the gate modality, the pattern sampler already does it
+        gate_mask0 = np.zeros(len(df), dtype=bool)
 
     # split may not be in df yet (it is added by add_info_to_df)
     if "split" in df.columns:

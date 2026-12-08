@@ -96,3 +96,13 @@ def pre_trained_weights(name):
     #resnet50/checkpoints/best-resnet18-mnist-epoch=28-val_loss=0.0197.ckpt
     #resnet18/checkpoints/best-resnet18-mnist-epoch=05-val_loss=0.0181.ckpt
     return out_path
+
+def load_FE_files(type_of_repr, model_name):
+    if type_of_repr == "representation":
+        representation_file_path = get_representation_file_path(model_name)
+        return representation_file_path
+    elif type_of_repr == "feature":
+        if model_name == "shards":
+            return "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/final_png_whitebg_21_07_26_pattern_info_features.csv"
+        elif model_name == "dataloader":
+            return "/home/a_morelli/models/model_training_logs/PD/feature_extraction/statistics_PD.csv"

@@ -1,8 +1,90 @@
+import copy
 import os
 from src.utils.models.pretrained_models.models import _process_name, mapping_conv_encoder, SOURCE_PATH, _load_preprocessing_params
 from src.utils.data_loading import get_representation_file_path
 from src.utils.data_loading import read_rep_dim
 
+# MARK: FE
+
+# Model hyperparameter grids for the rep_training search. Any parameter of the
+# estimator can be listed: make_model applies every value with set_params, so
+# values hard-coded in get_sklearn_model (e.g. the rf max_depth) are overridden.
+MODEL_GRIDS = {
+    # 24 combinations. Shallow trees + column subsampling for wide, small data.
+    # scale_pos_weight ~ controls per case; it mostly affects calibration,
+    # PR-AUC only depends on the ranking, so it is not tuned.
+    "xgb": {
+        "n_estimators": [100, 300],
+        "learning_rate": [0.05, 0.1],
+        "max_depth": [2, 3, 5],
+        "min_child_weight": [1, 5],
+        "subsample": [0.8],
+        "colsample_bytree": [0.5],
+        "scale_pos_weight": [10],
+        "max_delta_step": [1],
+    },
+    # 20 combinations. Needs imputation + scaling (forced below). Small C = strong
+    # regularization, needed when features >> subjects (subject-level concat).
+    "logreg": [
+        {"penalty": ["l2"], "solver": ["lbfgs"],
+         "C": [0.001, 0.01, 0.1, 1.0, 10.0], "class_weight": [None, "balanced"]},
+        {"penalty": ["l1"], "solver": ["liblinear"],
+         "C": [0.01, 0.1, 1.0, 10.0, 100.0], "class_weight": [None, "balanced"]},
+    ],
+    # 36 combinations. More trees only cost time, so n_estimators is fixed;
+    # oob_score off (the CV already gives the estimate).
+    "rf": {
+        "n_estimators": [500],
+        "max_depth": [None, 5, 10],
+        "min_samples_leaf": [1, 5, 10],
+        "max_features": ["sqrt", 0.2],
+        "class_weight": [None, "balanced_subsample"],
+        "oob_score": [False],
+    },
+    # 72 combinations, each very cheap. ccp_alpha = cost-complexity pruning.
+    "dt": {
+        "max_depth": [2, 3, 4, 6],
+        "min_samples_leaf": [5, 20, 50],
+        "ccp_alpha": [0.0, 0.001, 0.01],
+        "class_weight": [None, "balanced"],
+    },
+}
+
+# models that cannot take NaN input: imputation is forced for them
+NEEDS_IMPUTATION = {"logreg"}
+
+
+def _force_imputation(preprocessing, default="median"):
+    """Remove impute=None from the preprocessing grid (dict or list of dicts)."""
+    specs = preprocessing if isinstance(preprocessing, list) else [preprocessing]
+    out = []
+    for spec in specs:
+        spec = dict(spec)
+        imp = spec.get("impute", [None])
+        imp = imp if isinstance(imp, (list, tuple)) else [imp]
+        imp = [v for v in imp if v is not None] or [default]
+        spec["impute"] = imp
+        out.append(spec)
+    return out if isinstance(preprocessing, list) else out[0]
+
+
+def get_hyperparameter_grid(exp_params):
+    """Fill exp_params["search_space"]["model_params"] for exp_params["selected_model"]."""
+    model = exp_params["selected_model"]   # "model" is the representation model name
+    if model not in MODEL_GRIDS:
+        raise ValueError(f"no grid for {model!r}; available: {sorted(MODEL_GRIDS)}")
+    space = exp_params["search_space"]
+    space["model_params"] = copy.deepcopy(MODEL_GRIDS[model])
+    if model in NEEDS_IMPUTATION:
+        space["preprocessing"] = _force_imputation(space.get("preprocessing", {}))
+        specs = space["preprocessing"] if isinstance(space["preprocessing"], list) \
+            else [space["preprocessing"]]
+        for spec in specs:
+            spec["scale"] = [True]   # scaling matters for regularized linear models
+    return exp_params
+
+
+# MARK: Deep learning 
 #optimization groups utils
 def _vit_depth(base_name):
     # full (untruncated) depth of a timm ViT/DeiT from its name; covers the get_vit aliases too
@@ -200,7 +282,7 @@ def get_input_modality(name):
         return ['X_patch' for _ in range(n_x)]+ ['digit_patch' for _ in range(n_d)]+['text_patch' for _ in range(n_t)]
 
 
-#Set hyperparameters / metadata
+# MARK: Set hyperparameters / metadata
 def set_automatic_hyperparameters(exp_params):
     bar = "=" * 80
 
