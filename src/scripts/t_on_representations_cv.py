@@ -22,8 +22,9 @@ import numpy as np
 from src.utils.data_loading import return_file_paths, load_FE_files
 from src.utils.evaluation import analyze_results
 from src.utils.file_utils import tee_stdout
-from src.utils.rep_training import (cross_validate_search, describe, fit_and_evaluate,
-                                    subject_permutation_importance)
+from src.utils.rep_training import (copy_summary, cross_validate_search, describe,
+                                    fit_and_evaluate, subject_permutation_importance,
+                                    subsample_persons)
 from src.utils.rep_training.data import next_version_dir, prepare_long_df, save_pickle
 from src.utils.training_utils import get_hyperparameter_grid
 
@@ -107,6 +108,17 @@ params = {
     "importance": True,
     "importance_group_by": "prop",        # prop | key | column
     "importance_repeats": 10,
+
+    # ---- quick test on the real data, without the full search ---------------
+    # Runs the whole script (loading, masking, copies, CV, final fit, analysis) on a
+    # fraction of the persons, with few folds and few configs. Also: --debug.
+    "debug": {
+        "enabled": False,
+        "frac_persons": 0.2,    # fraction of persons kept in each split (cases kept apart)
+        "n_splits": 2,
+        "max_configs": 6,       # one per data setting (row level / combine) first, then random
+        "importance": False,    # permutation importance is slow; off in debug runs
+    },
 }
 
 VERBOSE = True
@@ -115,6 +127,9 @@ VERBOSE = True
 def main():
     args = load_args()
     params["n_jobs"] = args.num_workers if args.num_workers is not None else params["n_jobs"]
+    if args.debug:
+        params["debug"]["enabled"] = True
+    dbg = params["debug"] if params["debug"]["enabled"] else None
     print(f"using {params['n_jobs']} workers", flush=True)
     params["list_of_ids_paths"], params["data_folder"], params["grid_dict_path"] = return_file_paths(
     params["problem"], False, False)
@@ -129,18 +144,30 @@ def main():
     df, prop_names, _ = prepare_long_df(params, verbose=VERBOSE)
     print(f"----- > data ready in {time.time() - start:.1f}s", flush=True)
 
-    save_dir = next_version_dir(os.path.join(params["source_path"], "trained_models",
-                                             f"cv_{params['selected_model']}"))
+    n_splits, n_repeats, max_configs = params["n_splits"], params["n_repeats"], None
+    do_importance = params.get("importance")
+    if dbg:
+        print(f"===== DEBUG RUN: {dbg} =====")
+        df = subsample_persons(df, dbg["frac_persons"], params["seed"], params["person_sep"],
+                               class_col=params["class_col"])
+        n_splits, n_repeats, max_configs = dbg["n_splits"], 1, dbg["max_configs"]
+        do_importance = do_importance and dbg["importance"]
+
+    save_dir = next_version_dir(os.path.join(
+        params["source_path"], "trained_models",
+        f"{'debug_' if dbg else ''}cv_{params['selected_model']}"))
     common = dict(model=params["selected_model"], class_col=params["class_col"],
                   seed=params["seed"])
 
     with tee_stdout(os.path.join(save_dir, "stats.txt")):
         print(f"saving to {save_dir}")
+        if params["copy_col"] in df.columns:
+            copy_summary(df, params["class_col"], params["copy_col"])
         layout = None
         if params["mode"] == "cv":
             search = cross_validate_search(
                 df, search_space=params["search_space"], prop_names=prop_names,
-                n_splits=params["n_splits"], n_repeats=params["n_repeats"],
+                n_splits=n_splits, n_repeats=n_repeats, max_configs=max_configs,
                 person_id_fn=params["person_sep"], select_by=params["select_by"],
                 n_jobs=params["n_jobs"], copy_col=params["copy_col"], verbose=VERBOSE,
                 **common)
@@ -168,7 +195,7 @@ def main():
                         pos_label=1, threshold=None, strategy="youden",
                         target=0.90, plot=True, out_dir_path=save_dir)
 
-        if params.get("importance"):
+        if do_importance:
             prevalence = float(final.rows_train.subjects["y"].mean())
             imp = subject_permutation_importance(
                 final.pipeline, final.rows_eval, final.config, fallback=prevalence,
@@ -188,6 +215,9 @@ def load_args() -> dict:
     parser = argparse.ArgumentParser()
     parser.add_argument("--num_workers", type=int, default=None,
                         help="set params['n_jobs'] to this value (overrides config)")
+    parser.add_argument("--debug", action="store_true",
+                        help="quick test run: params['debug'] settings (subsample, few "
+                             "folds and configs)")
     args = parser.parse_args()
 
     return args
