@@ -199,6 +199,26 @@ def expand_search_space(space: dict, verbose: bool = True, has_copies: bool = Fa
     return configs, skipped
 
 
+def pick_configs(configs: list, n: int, seed: int = 0) -> list:
+    """A random subset of n configs that first covers as many data settings
+    (row level / combine / context) as possible, then fills up at random.
+    For quick test runs; keeps the original order."""
+    rng = np.random.default_rng(seed)
+    order = rng.permutation(len(configs))
+    chosen, seen = [], set()
+    for i in order:                      # one config per data setting first
+        k = config_key(configs[i], ("data",))
+        if k not in seen and len(chosen) < n:
+            seen.add(k)
+            chosen.append(i)
+    for i in order:                      # then fill
+        if len(chosen) >= n:
+            break
+        if i not in chosen:
+            chosen.append(i)
+    return [configs[i] for i in sorted(chosen)]
+
+
 def flatten_config(config: dict) -> dict:
     return {f"{s}.{k}": v for s in SECTIONS for k, v in config[s].items()}
 
@@ -336,11 +356,15 @@ def cross_validate_search(
     train_split: str = "train",
     eval_split: Optional[str] = "val",
     copy_col: Optional[str] = COPY_COL,
+    max_configs: Optional[int] = None,
     dtype=np.float64,
     verbose: bool = True,
 ) -> CVSearchResult:
     """K-fold search on the training split, grouped by person and scored by
     subject-level PR-AUC.
+
+    max_configs : run only this many configs (pick_configs: every data setting
+                  first, then random), for quick test runs
 
     df          : long dataframe (subject_id, q, modality, rep, split, class_col)
     select_by   : "mean_pr_auc" (mean of per-fold PR-AUC) or "pooled_pr_auc"
@@ -381,6 +405,13 @@ def cross_validate_search(
     configs, skipped = expand_search_space(search_space, verbose, has_copies)
     if not configs:
         raise ValueError("the search space expands to no valid configuration")
+    if max_configs is not None and len(configs) > max_configs:
+        n_all = len(configs)
+        configs = pick_configs(configs, max_configs, seed)
+        if verbose:
+            n_groups = len({config_key(c, ("data",)) for c in configs})
+            print(f"[search] max_configs={max_configs}: running {len(configs)} of {n_all} "
+                  f"configs ({n_groups} data settings)")
 
     records, oof_store = [], {}
     by_data = {}

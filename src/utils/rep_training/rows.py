@@ -286,6 +286,48 @@ def check_copies(df: pd.DataFrame, class_col: str, copy_col: str = COPY_COL,
     return out
 
 
+def copy_summary(df: pd.DataFrame, class_col: str, copy_col: str = COPY_COL,
+                 id_col: str = "subject_id", verbose: bool = True) -> dict:
+    """Counts of the augmented copies, by split and label.
+
+    Returns a dict of DataFrames:
+      per_group    : per (split, label): subjects, subjects with copies, total
+                     copies and copies per subject (min / median / mean / max)
+      distribution : per (split, label): number of subjects with 0, 1, 2, ... copies
+      copy_values  : per copy number: rows (blocks) and subjects having it
+    """
+    c = copy_numbers(df, copy_col)
+    inst = (pd.DataFrame({"uid": df[id_col].to_numpy(), "copy": c,
+                          "split": df["split"].to_numpy(), "y": df[class_col].to_numpy()})
+              .drop_duplicates(["uid", "copy"]))
+    per = inst.groupby("uid").agg(split=("split", "first"), y=("y", "first"),
+                                  n_copies=("copy", lambda s: int((s != 0).sum())))
+    g = per.groupby(["split", "y"])["n_copies"]
+    per_group = pd.DataFrame({
+        "subjects": g.size(),
+        "with_copies": g.apply(lambda s: int((s > 0).sum())),
+        "copies_total": g.sum(),
+        "min": g.min(), "median": g.median(), "mean": g.mean().round(2), "max": g.max(),
+    })
+    distribution = per.groupby(["split", "y"])["n_copies"].value_counts().unstack(fill_value=0)
+    distribution.columns.name = "n_copies"
+    copy_values = pd.DataFrame({
+        "rows": pd.Series(c).value_counts().sort_index(),
+        "subjects": inst.groupby("copy")["uid"].nunique(),
+    })
+    copy_values.index.name = copy_col
+    out = {"per_group": per_group, "distribution": distribution, "copy_values": copy_values}
+    if verbose:
+        print(f"[copies] column {copy_col!r}: copies per subject by split and label")
+        print(per_group.to_string())
+        print("[copies] subjects by number of copies")
+        print(distribution.to_string())
+        if len(copy_values) <= 30:
+            print(f"[copies] rows and subjects per {copy_col} value")
+            print(copy_values.T.to_string())
+    return out
+
+
 def build_tensor(df: pd.DataFrame, layout: RowLayout, class_col: str,
                  id_col: str = "subject_id", dtype=np.float64, verbose: bool = False,
                  copy_col: Optional[str] = COPY_COL):

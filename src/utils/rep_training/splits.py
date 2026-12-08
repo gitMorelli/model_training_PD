@@ -76,3 +76,44 @@ def iter_folds(folds: pd.DataFrame, n_splits: int, n_repeats: int):
         uids = folds["uid"].to_numpy()
         for k in range(n_splits):
             yield r, k, set(uids[col != k]), set(uids[col == k])
+
+
+def subsample_persons(df: pd.DataFrame, frac: float, seed: int = 42, person_id_fn=None,
+                      class_col: Optional[str] = None, id_col: str = "subject_id",
+                      verbose: bool = True) -> pd.DataFrame:
+    """Keep a random fraction of the persons of every split (for quick test runs).
+
+    All rows of a kept person stay (every group, every copy), so the person
+    grouping and the train / val separation are unchanged. With class_col,
+    persons with at least one case id and the others are sampled separately, so
+    the case share stays about the same. At least one person per stratum is kept.
+    """
+    if not 0 < frac <= 1:
+        raise ValueError("frac must be in (0, 1]")
+    if frac == 1:
+        return df
+    rng = np.random.default_rng(seed)
+    subj = df.drop_duplicates(id_col)
+    subj = subj.assign(_person=person_ids(subj[id_col].to_numpy(), person_id_fn))
+    keep = set()
+    for _, s in subj.groupby("split"):
+        if class_col is not None:
+            case_persons = set(s.loc[s[class_col] == 1, "_person"])
+            strata = [sorted(case_persons), sorted(set(s["_person"]) - case_persons)]
+        else:
+            strata = [sorted(set(s["_person"]))]
+        for persons in strata:
+            if persons:
+                n = max(1, int(round(frac * len(persons))))
+                keep.update(rng.choice(persons, n, replace=False))
+    kept_ids = set(subj.loc[subj["_person"].isin(keep), id_col])
+    out = df[df[id_col].isin(kept_ids)]
+    if verbose:
+        before = df.drop_duplicates(id_col).groupby("split")[id_col].size()
+        after = out.drop_duplicates(id_col).groupby("split")[id_col].size()
+        msg = ", ".join(f"{k}: {before[k]} -> {after.get(k, 0)}" for k in before.index)
+        print(f"[debug] kept {frac:.0%} of the persons; subjects {msg}")
+        if class_col is not None:
+            print(out.drop_duplicates(id_col).groupby(["split", class_col]).size()
+                     .rename("subjects").to_string())
+    return out

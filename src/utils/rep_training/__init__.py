@@ -9,7 +9,7 @@ from .ids import make_person_id_fn, person_ids
 from .importance import column_groups, subject_permutation_importance
 from .pipeline import build_pipeline, make_model, predict_positive_proba
 from .rows import (COPY_COL, ROW_LEVELS, VALID_COMBINE, RowLayout, RowSet, build_rows,
-                   check_copies, originals, subject_table)
+                   check_copies, copy_summary, originals, subject_table)
 from .search import (CVSearchResult, FinalResult, cross_validate_search, describe,
-                     expand_search_space, fit_and_evaluate)
-from .splits import check_person_overlap, make_subject_folds
+                     expand_search_space, fit_and_evaluate, pick_configs)
+from .splits import check_person_overlap, make_subject_folds, subsample_persons
