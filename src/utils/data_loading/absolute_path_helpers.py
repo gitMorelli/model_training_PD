@@ -106,3 +106,7 @@ def load_FE_files(type_of_repr, model_name):
             return "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/final_png_whitebg_21_07_26_pattern_info_features.csv"
         elif model_name == "dataloader":
             return "/home/a_morelli/models/model_training_logs/PD/feature_extraction/statistics_PD.csv"
+        else:
+            raise ValueError(f"Invalid model_name for feature extraction: {model_name}")
+    else:
+        raise ValueError(f"Invalid type_of_repr: {type_of_repr}")

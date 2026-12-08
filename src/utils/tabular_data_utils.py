@@ -3,6 +3,7 @@ import pandas as pd
 import warnings
 
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from src.utils.data_loading import return_dt_path
 
 _MAP_COLUMNS = {
     'etudegp': 'one_hot',
@@ -13,7 +14,21 @@ _MAP_COLUMNS = {
     'diag_park_final1_quest': 'no_transform',
 }
 
-def preprocess_PD_csv(df, columns, split_col='split'):
+def _force_dt_values(df_source,df_path):
+    df = df_source.copy()
+    load_case_dt_path = return_dt_path(df_path)
+    case_dt_df = pd.read_parquet(load_case_dt_path)
+    case_dt_cols = [f'case_dt_dateq{i}' for i in range(1,14)]
+    case_dt_df = case_dt_df[['unique_id'] + case_dt_cols]
+    #assign the case_dt values from case_dt_df to df based on unique_id
+    df = df.merge(case_dt_df, on='unique_id', how='left', suffixes=('', '_from_case_dt'))
+    for col in case_dt_cols:
+        if col in df.columns and f'{col}_from_case_dt' in df.columns:
+            df[col] = df[f'{col}_from_case_dt']
+            df.drop(columns=[f'{col}_from_case_dt'], inplace=True)
+    return df
+
+def preprocess_PD_csv(df, columns, split_col='split', train_df_path=None, verbose=False):
     '''
     take col names with the naming convention used for the model conditioning
     automatically maps to which are to one hot, which to normalize, and which to keep as is
@@ -24,6 +39,10 @@ def preprocess_PD_csv(df, columns, split_col='split'):
 
     no_transform columns are copied unchanged into '_{col}_0' columns
     '''
+
+    if train_df_path is not None: #i use the path to load the case_dt column
+        df = _force_dt_values(df, train_df_path)
+        print(f"[DEBUG] forced case_dt values from {train_df_path}", flush=True)
 
     ohe_cols = []
     num_cols = []

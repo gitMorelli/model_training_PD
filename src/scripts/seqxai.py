@@ -22,6 +22,7 @@ from src.scripts.train_PD_model import model_initialization
 from src.debug.PD_model_evaluation import litmodel_initialization_from_checkpoint
 from src.utils.data_loading.map_style_dataset.pd_indexed import build_pd_dataset, make_pd_collate, make_seqxai_adapter
 from src.utils.evaluation.analysis import get_threshold_from_results_df
+from src.utils.tabular_data_utils import preprocess_PD_csv
 
 
 VERBOSE = True
@@ -68,6 +69,8 @@ def main():
     pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, chunk_lookup)
     csv_data = pd.read_parquet(exp_params['list_of_ids_paths']) #if dataset is synthetic the list_of_ids_paths
     exp_params['norm_mu'],exp_params['norm_std'] = get_mu_std(exp_params, verbose=VERBOSE)
+    csv_data, *_ = preprocess_PD_csv(csv_data,exp_params.get('selected_properties', None), split_col='split', 
+                                         train_df_path=exp_params['list_of_ids_paths'])
 
     model, transform = model_initialization(None,exp_params,verbose=VERBOSE,val=True, **exp_params['model_parameters'])
 

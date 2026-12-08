@@ -13,14 +13,31 @@ import pandas as pd
 
 from src.utils.data_loading import build_pattern_sampler, questionnaires_to_keep
 
+def _add_split_col_and_rename_id_col(reference_df, df_source):
+    """Add a 'split' column to df based on the split of each subject in the original data."""
+    if 'subject_id' in df_source.columns:
+        id_col = 'subject_id'
+    elif 'unique_id' in df_source.columns:
+        id_col = 'unique_id'
+    else:
+        raise ValueError("df_source must have either 'subject_id' or 'unique_id' column")
+    df = df_source.copy()
+    df = df.rename(columns={id_col: 'subject_id'})
+    split_of = reference_df.drop_duplicates("unique_id").set_index("unique_id")["split"]
+    df["split"] = df['subject_id'].map(split_of)
+    return df
 
 def load_file(params):
-    if params["type_of_repr"] == "representation":
-        return pd.read_parquet(os.path.join(params["source_path"],
-                                            f"representations_{params['problem']}.parquet"))
-    if params["type_of_repr"] == "feature":
-        return pd.read_csv(os.path.join(params["source_path"], f"statistics_{params['problem']}.csv"))
-    raise ValueError(f"unknown type_of_repr {params['type_of_repr']!r}")
+    input_path = params.get("input_file_path")
+    #get file extension
+    ext = os.path.splitext(input_path)[1]
+    if ext == ".parquet":
+        df = pd.read_parquet(input_path)
+    elif ext == ".csv":
+        df = pd.read_csv(input_path)
+    else:   
+        raise ValueError(f"unknown file extension {ext!r} for input_file_path {input_path!r}")
+    return df
 
 
 def balance_data(df, params, verbose=True, column="subject_id"):
@@ -274,7 +291,10 @@ def prepare_long_df(params, verbose=True):
     reference_df = balance_data(reference_df, params, verbose, column="unique_id")
     check_available_subjects(reference_df, params["class_col"], column="unique_id")
 
-    df = balance_data(load_file(params), params, verbose)
+    df = load_file(params)
+    df = _add_split_col_and_rename_id_col(reference_df, df) #add split and rename the id col of the input file to subject_id
+    df = balance_data(df, params, verbose)
+
     prop_names = None
     if params["type_of_repr"] == "feature":
         keep_cols = [] 

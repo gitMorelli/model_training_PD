@@ -101,7 +101,8 @@ def main(exp_params):
     
     train_df = pd.read_parquet(exp_params['list_of_ids_paths'])
     val_exclusion_set = override_val_exclusion(train_df, val_exclusion_set, exp_params)
-    train_df, *_ = preprocess_PD_csv(train_df,exp_params.get('selected_properties', None), split_col='split')
+    train_df, *_ = preprocess_PD_csv(train_df,exp_params.get('selected_properties', None), split_col='split', 
+                                     train_df_path=exp_params['list_of_ids_paths'])
 
     train_loader,val_loader,_,_= prepare_loaders_PD(worker,prefetch_factor,exp_params,exclusion_set,val_exclusion_set, grid_dict, transform, 
                                                     SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val, train_df=train_df,

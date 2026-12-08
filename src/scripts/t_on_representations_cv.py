@@ -11,6 +11,7 @@ src/utils/rep_training/search.py for the format and all options).
 
     python -u -m src.scripts.t_on_representations_cv
 """
+import argparse
 import json
 import os
 import time
@@ -29,7 +30,8 @@ from src.utils.training_utils import get_hyperparameter_grid
 params = {
     "type_of_repr": "feature",            # representation, feature
     "problem": "PD",
-    "model": "clip-vit-large-patch14-inter", #or shards, dataloader (for features)
+    "model": "shards", #or shards, dataloader (for features)
+    #clip-vit-large-patch14-inter
     "seed": 42,
 
     "class_col": "diag_park_final1_quest",
@@ -48,12 +50,12 @@ params = {
     "filter_modality": "digit", #is automatically matched to the available modality names (eg if i use old format i.e. pattern_sampler==none -> digit becomes digit_original)
     "time_axis": "case",
     "case_pattern_matching": "random_controls",
-    "match_modality_pattern": True,
-    "match_num_chunks": True,
+    "match_modality_pattern": True, #not used
+    "match_num_chunks": True, #not used
 
     # ---- search -----------------------------------------------------------
     "mode": "cv",                         # "cv" | "holdout"
-    "selected_model": "xgb",              # fixed for the whole search
+    "selected_model": "logreg",              # fixed for the whole search; logreg, rf, xgb, lgbm, catboost, mlp
     "n_splits": 5,
     "n_repeats": 1,                       # >1 = repeated grouped k-fold, steadier ranking
     "select_by": "mean_pr_auc",           # "mean_pr_auc" | "pooled_pr_auc"
@@ -111,10 +113,14 @@ VERBOSE = True
 
 
 def main():
+    args = load_args()
+    params["n_jobs"] = args.num_workers if args.num_workers is not None else params["n_jobs"]
+    print(f"using {params['n_jobs']} workers", flush=True)
     params["list_of_ids_paths"], params["data_folder"], params["grid_dict_path"] = return_file_paths(
     params["problem"], False, False)
 
-    params["source_path"] = os.path.dirname(load_FE_files(params["type_of_repr"], params["model"]))
+    params['input_file_path'] = load_FE_files(params["type_of_repr"], params["model"])
+    params["source_path"] = os.path.dirname(params['input_file_path'])
     get_hyperparameter_grid(params)  # fills params["search_space"]["model_params"] in place
     # (no `params = ...` here: assigning makes `params` local to main and the first
     # line of main raises UnboundLocalError)
@@ -177,6 +183,14 @@ def main():
         save_pickle(final.pipeline, os.path.join(save_dir, "pipeline.pkl"))
         print(f"results saved to {save_dir} | total {time.time() - start:.1f}s")
 
+
+def load_args() -> dict:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--num_workers", type=int, default=None,
+                        help="set params['n_jobs'] to this value (overrides config)")
+    args = parser.parse_args()
+
+    return args
 
 if __name__ == "__main__":
     main()

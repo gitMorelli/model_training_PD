@@ -121,7 +121,8 @@ def main():
     write_log, current_version = logging_initialization(CHECKPOINT_PATH,OUTPUT_PATH) 
 
     train_df = pd.read_parquet(exp_params['list_of_ids_paths'])
-    train_df, *_ = preprocess_PD_csv(train_df,exp_params['selected_properties'], split_col='split')
+    train_df, *_ = preprocess_PD_csv(train_df,exp_params['selected_properties'], split_col='split',
+                                     train_df_path=exp_params['list_of_ids_paths'])
 
     #print the value counts for each unique value of the split column
     print(f"[DEBUG] train_df split value counts:\n{train_df['split'].value_counts()}", flush=True)

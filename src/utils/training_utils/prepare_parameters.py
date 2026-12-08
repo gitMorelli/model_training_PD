@@ -131,6 +131,8 @@ def get_optimization_groups(model_name,exp_params):
             {'names': ['classifier'], 'lr': exp_params['lr_classifier_head'], 'lr_name': 'lr_head'}, #classifier here matches also vision_model.classifier, but we keep it separate for logging purposes
             # but it is ok since if one name matches more than on elayer only the first instance counts
         ]
+        last_stage = ['vision_model.features.6', 'vision_model.features.7', 'vision_model.final_norm']
+        
         '''
         recommended for pre-training: 
         lr_backbone: 1e-4 , range: 5e-5 to 2e-4

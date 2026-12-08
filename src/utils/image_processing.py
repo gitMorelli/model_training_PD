@@ -149,7 +149,7 @@ def recolor_border_via_profiles(image, coords, black_tolerance=5):
     return image
 
 
-#window modality functions
+# MARK: window modality functions
 import math
 import numpy as np
 from PIL import Image
@@ -249,7 +249,7 @@ class PadOrCropToSize:
         # --- 2. Crop any axis that is too large (no-op if already == target)
         return TF.center_crop(img, [th, tw])
 
-# synthetic transformations
+# MARK: synthetic transformations
 ALL_SYNTHETIC_TRANSFORMS = [
     "original",
     "progressive_thickening",
@@ -577,7 +577,7 @@ class SyntheticTransform:
         ink = self.transform(ink, tt)
         return to_img(ink)
 
-#---------- Load transforms ---------------
+# MARK: Load transforms ---------------
 def get_transforms(exp_params, transform):
     if exp_params['custom_transform'] is None:
         return transform
@@ -745,7 +745,7 @@ def get_mu_std(exp_params,verbose=False):
         
     return mu, std
 
-#---------- Image level data augmentations -----------------------------
+# MARK: Image level data augmentations -----------------------------
 def _lut(fn):
     return [min(255, max(0, int(round(fn(v))))) for v in range(256)]
 
@@ -877,7 +877,7 @@ NO_AUG      = {**CFG, "p_bg": None, "p_photo": None, "p_shift": None,
 PHOTO_ONLY  = {**CFG, "p_bg": None, "p_shift": None, "p_erase": None}
 GEOM_ONLY   = {**CFG, "p_bg": None, "p_photo": None, "read_sigma": None}
 
-# CHECK IMAGE PROPERTIES
+# MARK:CHECK IMAGE PROPERTIES
 def is_uniform_image(img_source, tol=0):
     """
     Check whether an image is a single uniform color (e.g. a blank/white
@@ -911,6 +911,8 @@ def is_uniform_image(img_source, tol=0):
 def ink_mask(arr, threshold=128):
     """Boolean mask of ink pixels (darker than threshold)."""
     return arr < threshold
+
+# MARK: Image-level statistics --------------------------------
 
 # --- blank / saturation ---
 def is_blank(arr, threshold=128):

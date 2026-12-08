@@ -173,59 +173,6 @@ def _initialize_sampling(num, current_mode, selected_transforms, is_val):
 
     return count_windows, n_elements_window, sampled_windows
 
-def get_properties(sid,train_df,params, q_to_keep):
-    """Get the properties for a specific step of a subject from the training DataFrame.
-    if selected_properties is None -> we don't use covariates in trainig
-    if only per_step or global is None -> the corresponding property list will be empty
-
-    local properties is a tensor of shape T_i,n (T_i number of questionnaires for subject i, n number of properties extracted per step)
-    global  properties is a tensor of shape m (m number of properties extracted globally for the subject)
-    """
-    selected_properties={}
-    properties = params.get('selected_properties', None)
-    if not properties:   # True for None, [], (), '', etc.
-        return None, None
-    
-    selected_properties['per_step'] = [prop for prop in properties if '*' in prop]
-    selected_properties['global'] = [prop for prop in properties if '*' not in prop]
-
-    global_properties = []
-    local_properties = []
-    row = train_df[train_df['unique_id'] == sid].iloc[0]
-    all_cols = train_df.columns.tolist()
-
-    if selected_properties['global'] is not None:
-        for prop in selected_properties['global']: 
-            #select all the properties that are in the columns of the dataframe and start with '_'+prop
-            prefix = '_' + prop
-            result = [s for s in all_cols if s.startswith(prefix)]
-            for r in result:
-                global_properties.append(row[r])
-            '''
-            note available global properties
-            Column: etudegp
-            Column: profq2
-            Column: lateralite
-            Column: relative_age
-            '''
-    if selected_properties['per_step'] is not None:
-        for q in q_to_keep:
-            step_properties = []
-            for prop in selected_properties['per_step']:
-                #substitute the '*' with q in prop
-                prefix = '_' + prop.replace('*', str(q)) + '_'
-                result = [s for s in all_cols if s.startswith(prefix)]
-                for r in result:
-                    step_properties.append(row[r])
-            local_properties.append(torch.tensor(step_properties, dtype=torch.float32))
-            '''
-            note available per-step properties
-            Column: case_dt_dateq* -> case_dt_dateq1, case_dt_dateq2, ..
-            ''' 
-    #transform the properties to torch tensors
-    global_properties = torch.tensor(global_properties, dtype=torch.float32) if global_properties else torch.tensor([], dtype=torch.float32)
-    local_properties = torch.stack(local_properties) if local_properties else torch.tensor([], dtype=torch.float32)
-    return global_properties, local_properties
 
 def _augment(rng, pixel_space_augmentations):
     sigma = 0.0
@@ -279,6 +226,61 @@ def _append_new_views(img_view, img_tensor, debug, feature_extraction, augmentat
     else:
         list_of_views.append(img_tensor)
     return list_of_views
+
+# MARK: covariates
+def get_properties(sid,train_df,params, q_to_keep):
+    """Get the properties for a specific step of a subject from the training DataFrame.
+    if selected_properties is None -> we don't use covariates in trainig
+    if only per_step or global is None -> the corresponding property list will be empty
+
+    local properties is a tensor of shape T_i,n (T_i number of questionnaires for subject i, n number of properties extracted per step)
+    global  properties is a tensor of shape m (m number of properties extracted globally for the subject)
+    """
+    selected_properties={}
+    properties = params.get('selected_properties', None)
+    if not properties:   # True for None, [], (), '', etc.
+        return None, None
+    
+    selected_properties['per_step'] = [prop for prop in properties if '*' in prop]
+    selected_properties['global'] = [prop for prop in properties if '*' not in prop]
+
+    global_properties = []
+    local_properties = []
+    row = train_df[train_df['unique_id'] == sid].iloc[0]
+    all_cols = train_df.columns.tolist()
+
+    if selected_properties['global'] is not None:
+        for prop in selected_properties['global']: 
+            #select all the properties that are in the columns of the dataframe and start with '_'+prop
+            prefix = '_' + prop
+            result = [s for s in all_cols if s.startswith(prefix)]
+            for r in result:
+                global_properties.append(row[r])
+            '''
+            note available global properties
+            Column: etudegp
+            Column: profq2
+            Column: lateralite
+            Column: relative_age
+            '''
+    if selected_properties['per_step'] is not None:
+        for q in q_to_keep:
+            step_properties = []
+            for prop in selected_properties['per_step']:
+                #substitute the '*' with q in prop
+                prefix = '_' + prop.replace('*', str(q)) + '_'
+                result = [s for s in all_cols if s.startswith(prefix)]
+                for r in result:
+                    step_properties.append(row[r])
+            local_properties.append(torch.tensor(step_properties, dtype=torch.float32))
+            '''
+            note available per-step properties
+            Column: case_dt_dateq* -> case_dt_dateq1, case_dt_dateq2, ..
+            ''' 
+    #transform the properties to torch tensors
+    global_properties = torch.tensor(global_properties, dtype=torch.float32) if global_properties else torch.tensor([], dtype=torch.float32)
+    local_properties = torch.stack(local_properties) if local_properties else torch.tensor([], dtype=torch.float32)
+    return global_properties, local_properties
 
 # MARK: - cross sectional training helpers
 def _sample_cross_sectional_steps_per_subject(questionnaires, cross_sectional_steps_per_subject, stage='train'):
