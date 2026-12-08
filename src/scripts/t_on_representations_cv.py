@@ -80,6 +80,11 @@ params = {
              "max_nan_frac": [0.95], "fit_preprocessing_on": ["all"]},
         ],
         #fit_preprocessing_on -> "all": the preprocessing learns from the same rows as the model; "original": the preprocessing learns only from copy 0
+        # impute: None | "mean" | "median" | "most_frequent" | "zero" | "constant" | "knn"
+        #   "constant" fills with "fill_value" (default -999.0), e.g.
+        #   {"impute": ["constant"], "fill_value": [-999.0], "use_pca": [False]}
+        # "add_indicator": [False, True] adds a 0/1 "was missing" column per feature
+        #   with missing values (mainly useful for logreg; ignored without an imputer)
 
         # "subject": every subject weighs 1 (copies share it); "none": copies also oversample
         # train_on "copies": train on the sampled patterns (copies 1..k), copy 0 (own
@@ -110,7 +115,9 @@ def main():
     params["problem"], False, False)
 
     params["source_path"] = os.path.dirname(load_FE_files(params["type_of_repr"], params["model"]))
-    params = get_hyperparameter_grid(params) #getting the grid to explore for the model
+    get_hyperparameter_grid(params)  # fills params["search_space"]["model_params"] in place
+    # (no `params = ...` here: assigning makes `params` local to main and the first
+    # line of main raises UnboundLocalError)
 
     start = time.time()
     df, prop_names, _ = prepare_long_df(params, verbose=VERBOSE)

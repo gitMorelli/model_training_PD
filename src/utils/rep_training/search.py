@@ -77,7 +77,8 @@ from sklearn.model_selection import ParameterGrid
 from sklearn.pipeline import Pipeline
 
 from .aggregation import AGG_METHODS, aggregate_to_subject
-from .pipeline import MODEL_STEP, build_pipeline, predict_positive_proba, preprocessing_is_valid
+from .pipeline import (DEFAULT_FILL_VALUE, MODEL_STEP, build_pipeline, predict_positive_proba,
+                       preprocessing_is_valid)
 from .rows import (COPY_COL, RowLayout, RowSet, build_rows, canonical_combine, check_copies,
                    copy_numbers, originals, subject_table)
 from .splits import check_person_overlap, make_subject_folds
@@ -87,7 +88,8 @@ DEFAULTS = {
     "data": {"row_level": "subject", "combine": "concat", "add_context": False},
     "preprocessing": {"fit_preprocessing_on": "all", "max_nan_frac": None, "impute": None,
                       "scale": True,
-                      "use_pca": False, "n_components": 50, "knn_neighbors": 5},
+                      "use_pca": False, "n_components": 50, "knn_neighbors": 5,
+                      "fill_value": None, "add_indicator": False},
     "model_params": {},
     "training": {"row_weighting": "none", "train_on": "all"},
     "aggregation": {"method": "mean", "threshold": 0.5},
@@ -128,6 +130,14 @@ def canonicalize(config: dict, has_copies: bool = False) -> dict:
         p["n_components"] = None
     if p.get("impute") != "knn":
         p["knn_neighbors"] = None
+    if p.get("impute") == "constant":
+        if p.get("fill_value") is None:
+            p["fill_value"] = DEFAULT_FILL_VALUE
+    else:
+        p["fill_value"] = None
+    if p.get("impute") is None:
+        p["add_indicator"] = False      # no imputer, no indicator: collapse instead of failing
+    p["add_indicator"] = bool(p.get("add_indicator", False))
 
     copies_used = has_copies and d["row_level"] == "subject"
     if p.get("fit_preprocessing_on", "all") not in ("all", "original"):
@@ -196,7 +206,9 @@ def flatten_config(config: dict) -> dict:
 def describe(config: dict) -> str:
     d, p, a = config["data"], config["preprocessing"], config["aggregation"]
     parts = [f"{d['row_level']}/{d['combine']}" + ("+ctx" if d["add_context"] else ""),
-             f"nan<={p['max_nan_frac']}", f"imp={p['impute']}",
+             f"nan<={p['max_nan_frac']}",
+             f"imp={p['impute']}" + (f"({p['fill_value']:g})" if p.get("fill_value") is not None
+                                     else "") + ("+ind" if p.get("add_indicator") else ""),
              f"pca={p['n_components']}" if p["use_pca"] else "no-pca",
              f"w={config['training']['row_weighting']}",
              f"train_on={config['training']['train_on']}",

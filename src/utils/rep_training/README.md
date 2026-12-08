@@ -64,6 +64,11 @@ would be read as a different person).
 * Folds are assigned once to the training subjects with `StratifiedGroupKFold`,
   grouped on the person `XXX`, and shared by every configuration (paired comparison).
   Rows follow their subject's fold.
+* Imputation: `impute` = None | mean | median | most_frequent | zero | constant | knn.
+  `"constant"` uses `fill_value` (default -999.0): an out-of-range placeholder trees can
+  split off, but an outlier for logreg / PCA. `add_indicator=True` appends a 0/1
+  "was missing" column per feature with missing values (useful with median imputation
+  for logreg).
 * Every learned step (NaN filter, imputer, scaler, PCA) is inside the pipeline, so
   it is fitted on the training folds only.
 * The score of a configuration is subject-level PR-AUC: mean over folds

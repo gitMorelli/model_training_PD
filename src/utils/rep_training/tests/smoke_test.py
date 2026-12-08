@@ -107,6 +107,7 @@ def main():
     print(imp.head())
     assert imp.iloc[0]["group"] == "p0"
     copies_checks(df, props)
+    imputation_checks(df, props)
     print("\nsmoke test passed")
 
 
@@ -186,6 +187,43 @@ def copies_checks(df, props):
         print(f"fit_preprocessing_on={fin.config['preprocessing']['fit_preprocessing_on']}: "
               f"val PR-AUC {fin.metrics['pr_auc']:.3f}, "
               f"columns kept {fin.pipeline.named_steps['nan_filter'].keep_.sum()}")
+
+
+def imputation_checks(df, props):
+    print("\n===== constant imputation / missing indicators =====")
+    from src.utils.rep_training import build_pipeline
+    rng = np.random.default_rng(1)
+    X = rng.normal(size=(200, 6)); X[rng.random(X.shape) < 0.2] = np.nan
+    X[:, 5] = rng.normal(size=200)                      # one column without NaN
+    y = (rng.random(200) < 0.3).astype(int)
+
+    pipe = build_pipeline("logreg", {}, {"impute": "constant", "fill_value": -5.0, "scale": False},
+                          model_factory=sk_factory).fit(X, y)
+    assert np.allclose(pipe.named_steps["impute"].statistics_, -5.0)
+    pipe = build_pipeline("logreg", {}, {"impute": "constant"}, model_factory=sk_factory).fit(X, y)
+    assert np.allclose(pipe.named_steps["impute"].statistics_, -999.0)
+    pipe = build_pipeline("logreg", {}, {"impute": "median", "add_indicator": True},
+                          model_factory=sk_factory).fit(X, y)
+    assert pipe[:-1].transform(X).shape[1] == 6 + 5     # indicators only for NaN columns
+
+    space = {"preprocessing": {"impute": ["constant", None, "median"],
+                               "fill_value": [-999.0, None, "x"],
+                               "add_indicator": [False, True]}}
+    cfgs, skipped = expand_search_space(space, False)
+    # constant(-999) x ind 2 + None x 1 + median x ind 2; fill_value "x" is invalid
+    assert len(cfgs) == 5, [c["preprocessing"] for c in cfgs]
+    assert skipped and all("fill_value" in r for _, r in skipped)
+
+    space = {"model_params": {"C": [1.0], "class_weight": ["balanced"]},
+             "data": {"row_level": ["subject"], "combine": ["mean"]},
+             "preprocessing": [{"impute": ["constant"], "fill_value": [-999.0]},
+                               {"impute": ["median"], "add_indicator": [True]}]}
+    res = cross_validate_search(df, model="logreg", search_space=space, class_col="label",
+                                prop_names=props, n_splits=4, model_factory=sk_factory,
+                                verbose=False)
+    assert res.results["error"].isna().all() and len(res.results) == 2
+    print(res.results[["mean_pr_auc", "preprocessing.impute", "preprocessing.fill_value",
+                       "preprocessing.add_indicator"]].to_string())
 
 
 if __name__ == "__main__":

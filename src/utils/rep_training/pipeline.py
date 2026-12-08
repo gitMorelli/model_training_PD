@@ -8,7 +8,13 @@ Preprocessing options (the ``preprocessing`` section of a config):
     max_nan_frac : float in [0, 1] or None. Columns with a NaN fraction above
                    this on the fitting rows are dropped. Replaces the old
                    build-time filter (``nan_ref`` is now always "the rows being fitted").
-    impute       : None | "mean" | "median" | "most_frequent" | "zero" | "knn"
+    impute       : None | "mean" | "median" | "most_frequent" | "zero" | "constant" | "knn"
+    fill_value   : value used by impute="constant" (default -999.0). A value outside
+                   the feature range lets trees split missing values off; for linear
+                   models and PCA it becomes an outlier (the imputer runs before the
+                   scaler, so it is in the original units).
+    add_indicator: bool, append one 0/1 "was missing" column per feature that has
+                   missing values on the fitting rows (needs an imputer)
     scale        : bool, StandardScaler (NaN-aware, so it works without imputation)
     use_pca      : bool, needs an imputer because PCA does not accept NaN
     fit_preprocessing_on : "all" | "original"; with augmented copies, fit the
@@ -25,7 +31,8 @@ from sklearn.impute import KNNImputer, SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-IMPUTERS = (None, "mean", "median", "most_frequent", "zero", "knn")
+IMPUTERS = (None, "mean", "median", "most_frequent", "zero", "constant", "knn")
+DEFAULT_FILL_VALUE = -999.0
 MODEL_STEP = "model"
 
 
@@ -110,6 +117,12 @@ def preprocessing_is_valid(prep: dict) -> Optional[str]:
     """None if the preprocessing config is usable, else the reason it is not."""
     if prep.get("impute") not in IMPUTERS:
         return f"impute must be one of {IMPUTERS}"
+    if prep.get("impute") == "constant":
+        fv = prep.get("fill_value", DEFAULT_FILL_VALUE)
+        if fv is not None and not isinstance(fv, (int, float, np.integer, np.floating)):
+            return f"fill_value must be a number, got {fv!r}"
+    if prep.get("add_indicator") and prep.get("impute") is None:
+        return "add_indicator requires an imputer"
     if prep.get("fit_preprocessing_on", "all") not in ("all", "original"):
         return "fit_preprocessing_on must be 'all' or 'original'"
     if prep.get("use_pca") and prep.get("impute") is None:
@@ -127,12 +140,17 @@ def build_pipeline(model_name: str, model_params: Optional[dict], prep: dict, se
     steps = [("nan_filter", NanColumnFilter(prep.get("max_nan_frac")))]
 
     imp = prep.get("impute")
+    ind = bool(prep.get("add_indicator", False))
     if imp == "knn":
-        steps.append(("impute", KNNImputer(n_neighbors=prep.get("knn_neighbors", 5))))
-    elif imp == "zero":
-        steps.append(("impute", SimpleImputer(strategy="constant", fill_value=0.0)))
+        steps.append(("impute", KNNImputer(n_neighbors=prep.get("knn_neighbors", 5),
+                                           add_indicator=ind)))
+    elif imp in ("zero", "constant"):
+        fv = 0.0 if imp == "zero" else prep.get("fill_value")
+        fv = DEFAULT_FILL_VALUE if fv is None else float(fv)
+        steps.append(("impute", SimpleImputer(strategy="constant", fill_value=fv,
+                                              add_indicator=ind)))
     elif imp is not None:
-        steps.append(("impute", SimpleImputer(strategy=imp)))
+        steps.append(("impute", SimpleImputer(strategy=imp, add_indicator=ind)))
 
     if prep.get("scale", True):
         steps.append(("scale", StandardScaler()))
