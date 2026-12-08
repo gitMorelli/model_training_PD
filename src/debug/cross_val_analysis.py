@@ -49,7 +49,7 @@ from src.utils.image_processing import ResizeLongestSide, get_augmentation_trans
 from src.utils.training_utils import BestMetricTracker, ModelPDGrouped, ModelPDClassification, ClearCache
 from src.utils.model_utils import SequenceQuestionnaireModel, SetQuestionnaireModel
 from src.scripts.train_PD_model import model_initialization
-from src.debug.PD_model_evaluation import return_model_info
+from src.scripts.PD_model_evaluation import return_model_info
 from src.utils.file_utils import tee_stdout
 from src.utils.evaluation import analyze_results
 

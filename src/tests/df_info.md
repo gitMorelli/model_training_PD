@@ -238,6 +238,7 @@ Dataframe head:
 4              NaN              NaN                    90.579055 
 
 # questionnaire patterns from shards
+e.g. /home/a_morelli/datasets/id_lists/pattern_dfs/pattern_df_20261204_115429.csv
 Column: unique_id -> G0S4S9P6_0849 \
 Column: ext 
 Column: shard

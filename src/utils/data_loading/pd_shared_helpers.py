@@ -174,7 +174,7 @@ def _initialize_sampling(num, current_mode, selected_transforms, is_val):
     return count_windows, n_elements_window, sampled_windows
 
 
-def _augment(rng, pixel_space_augmentations):
+def _augment(img_view, rng, pixel_space_augmentations):
     sigma = 0.0
     #print("----------------> Augmenting")
     img_view, sigma = augment_frame(img_view, rng, pixel_space_augmentations)
@@ -395,8 +395,6 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
     """
 
     rng = np.random.default_rng() #for the random sampling of pixel_level augmentations
-    chunk_lookup = None
-    lookup_id = None
 
     def build_questionnaire_views(X, images_for_q, original_id, questionnaire_info, 
                                   synth_transform=None, chunk_lookup=None, lookup_id=None):
@@ -470,7 +468,7 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
                 
                 pixel_space_augmentations=exp_params.get('image_pixel_space_augmentations', None)
                 if (pixel_space_augmentations is not None) and (not is_val) and (not '_noaug' in selected_modality_names[k]): #apply augmentation in pixel space (only during training)
-                    img_view = _augment(rng, pixel_space_augmentations)
+                    img_view = _augment(img_view,rng, pixel_space_augmentations)
 
                 if invert_color:
                     img_view = ImageOps.invert(img_view)
@@ -499,6 +497,9 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
         Returns (sequence, questionnaires, modalities, resized_list) or None
         if no usable frames were found.
         """
+        chunk_lookup = None
+        lookup_id = subject_id 
+        
         if is_synthetic:
             persona_seed = random.randint(0, 2**10 - 1)
             synth_transform = SyntheticTransform(exp_params,subject_id,train_df, persona_seed, n_steps=13, jitter=0.05)
@@ -506,7 +507,10 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
             synth_transform = None
         
         random_drop = exp_params.get('random_drop', None) if exp_params else None
+        cross_sectional_train = exp_params.get('cross_sectional_train', False) if exp_params else False
         cross_sectional_steps_per_subject = exp_params.get('cross_sectional_steps_per_subject', None) 
+        if not cross_sectional_train:
+            cross_sectional_steps_per_subject = None
 
         original_id = subject_id.split('_')[0]
 
@@ -519,7 +523,12 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
         local_properties = []
 
         if pattern_sampler is not None:
-            sampler,chunk_lookup = pattern_sampler
+            sampler, chunk_lookup = pattern_sampler 
+            #check if the subject_id is in the sampler, if not return None
+            if subject_id not in sampler:
+                #it may happen that there is an id but the filtering removed all of its steps -> i have to skip it
+                print(f"Subject {subject_id} not found in the pattern sampler. Skipping this subject.")
+                return None
             mask, lookup_id = sampler.sample(subject_id, "val" if is_val else "train", return_source=True)
             q_to_keep = [i for i in range(1, 14) if mask[i-1]]
         else:

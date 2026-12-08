@@ -43,7 +43,7 @@ from src.utils.image_processing import ResizeLongestSide, PadToSquare, get_augme
 from src.utils.training_utils import BestMetricTracker, ModelPDGrouped, ModelPDClassification, ClearCache, TimeLoader, get_optimization_groups
 from src.utils.training_utils import set_automatic_hyperparameters, MemMonitor, BatchTimer, ThroughputMonitor
 from src.scripts.train_PD_model import *
-from src.debug.PD_model_evaluation import get_result_df, litmodel_initialization_from_checkpoint, get_per_step_results
+from src.scripts.PD_model_evaluation import get_result_df, litmodel_initialization_from_checkpoint, get_per_step_results
 
 
 CHECKPOINT_PATH_SOURCE = "/home/a_morelli/models/model_training_logs/PD/resnet18_model_results/checkpoints"

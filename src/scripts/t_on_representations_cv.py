@@ -47,7 +47,7 @@ params = {
     "selected_modalities": ["X","number","hand"],#hand_sentences_full, hand, X, number, number_random
     #automatically set to [X_original, number_original, hand_original] if pattern_sampler==none, otherwise to these
 
-    "censor_time": "all_matched", #if any of these is none -> pattern sampler cannot be built and returns none (in data.py)
+    "censor_time": "pre_diagnosis" ,#"all_matched", #if any of these is none -> pattern sampler cannot be built and returns none (in data.py)
     "filter_modality": "digit", #is automatically matched to the available modality names (eg if i use old format i.e. pattern_sampler==none -> digit becomes digit_original)
     "time_axis": "case",
     "case_pattern_matching": "random_controls",

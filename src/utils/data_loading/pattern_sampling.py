@@ -82,7 +82,8 @@ def build_pattern_sampler(params):
     print(f"[DEBUG] Group sizes: {group_sizes.value_counts().sort_index()}")
 
 
-    sampler = PatternSampler.from_df(pattern_df, case_pattern_matching=case_pattern_matching)
+    sampler = PatternSampler.from_df(pattern_df, case_pattern_matching=case_pattern_matching, n_q=13) #cause the max_q is 12 after filtering with pre_diag and 
+    #i want anyway to keep the max_q as 13
 
     # once, e.g. at the top of _make_subject_sequence_builder
     key_cols = ["unique_id", "q", "mod"]

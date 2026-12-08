@@ -33,5 +33,5 @@ HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 
 cd $HOME_DIR
 # --- Execution ---
-$ENV_PYTHON -m src.debug.PD_model_evaluation \
+$ENV_PYTHON -m src.scripts.PD_model_evaluation \
     --num_workers 10

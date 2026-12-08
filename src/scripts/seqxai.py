@@ -19,7 +19,7 @@ from src.utils.image_processing import  get_mu_std
 from src.utils.seqxai.seqxai import STAGES, Config, Pipeline, SelectionRule, SequenceSample, TorchDatasetAdapter
 from src.utils.file_utils import get_last_best_checkpoint
 from src.scripts.train_PD_model import model_initialization
-from src.debug.PD_model_evaluation import litmodel_initialization_from_checkpoint
+from src.scripts.PD_model_evaluation import litmodel_initialization_from_checkpoint
 from src.utils.data_loading.map_style_dataset.pd_indexed import build_pd_dataset, make_pd_collate, make_seqxai_adapter
 from src.utils.evaluation.analysis import get_threshold_from_results_df
 from src.utils.tabular_data_utils import preprocess_PD_csv

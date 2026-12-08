@@ -234,6 +234,9 @@ def mask_features(df_source, params):
                 r["case_grid_pattern"], r["rempli_seulq12"]))
             continue
 
+        if sid not in sampler:
+            #it may happen that there is an id but the filtering removed all of its steps -> i have to skip it
+            continue
         own = sampler.all_patterns(sid, split="val")      # (1, 13): masks only
         own = np.atleast_2d(np.asarray(own, dtype=bool))
         keep_dict[(sid, 0)] = [q for q in range(1, 14) if own[0, q - 1]]

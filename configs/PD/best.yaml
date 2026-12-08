@@ -43,7 +43,7 @@ experiment:
                        # if last_q with the first last_q equal to 0
   censor_time: pre_diagnosis  # all_matched, pre_diagnosis, 5y, 10y ..
   filter_modality: digit
-  time_axis: case
+  time_axis: null #null, case 
   case_pattern_matching: random_controls
   match_modality_pattern: true
   match_num_chunks: true
