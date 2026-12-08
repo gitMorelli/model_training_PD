@@ -71,7 +71,7 @@ from typing import Callable, Optional
 
 import numpy as np
 import pandas as pd
-from joblib import Parallel, delayed
+from joblib import Parallel, delayed, effective_n_jobs
 from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.model_selection import ParameterGrid
 from sklearn.pipeline import Pipeline
@@ -81,6 +81,7 @@ from .pipeline import (DEFAULT_FILL_VALUE, MODEL_STEP, build_pipeline, predict_p
                        preprocessing_is_valid)
 from .rows import (COPY_COL, RowLayout, RowSet, build_rows, canonical_combine, check_copies,
                    copy_numbers, originals, subject_table)
+from .checkpoint import SearchCheckpoint, config_hash, data_fingerprint
 from .splits import check_person_overlap, make_subject_folds
 
 SECTIONS = ("data", "preprocessing", "model_params", "training", "aggregation")
@@ -310,6 +311,46 @@ def _safe_metric(fn, y, s):
     return fn(y, s) if len(np.unique(y)) == 2 else np.nan
 
 
+def _score_config(cfg, i, fk, splits, fold_out, rows, fold_subjects):
+    """Subject-level scores of one config from its fold predictions -> (record, oof)."""
+    agg = cfg["aggregation"]
+    pr, roc, frames, errors, secs = [], [], [], [], 0.0
+    for s, (r, k, tr, te) in enumerate(splits):
+        p, dt, err = fold_out[(fk, s)]
+        secs += dt
+        if err is not None:
+            errors.append(err)
+            continue
+        te_subj, fallback = fold_subjects[(r, k)]
+        fr = aggregate_to_subject(rows.uid[te], p, te_subj, agg["method"],
+                                  agg["threshold"] if agg["threshold"] is not None else 0.5,
+                                  fallback=fallback)
+        fr["repeat"], fr["fold"] = r, k
+        frames.append(fr)
+        pr.append(_safe_metric(average_precision_score, fr.true_label, fr.probability_1))
+        roc.append(_safe_metric(roc_auc_score, fr.true_label, fr.probability_1))
+
+    rec = {"config_id": i, **flatten_config(cfg),
+           "n_failed_folds": len(errors),
+           "error": errors[0] if errors else None,
+           "fit_seconds": round(secs, 2)}
+    oof = None
+    if errors:
+        rec.update(mean_pr_auc=np.nan, std_pr_auc=np.nan, pooled_pr_auc=np.nan,
+                   mean_roc_auc=np.nan, std_roc_auc=np.nan)
+    else:
+        oof = pd.concat(frames, ignore_index=True)
+        pooled = [_safe_metric(average_precision_score, o.true_label, o.probability_1)
+                  for _, o in oof.groupby("repeat")]
+        rec.update(mean_pr_auc=float(np.nanmean(pr)), std_pr_auc=float(np.nanstd(pr)),
+                   pooled_pr_auc=float(np.nanmean(pooled)),
+                   mean_roc_auc=float(np.nanmean(roc)), std_roc_auc=float(np.nanstd(roc)),
+                   pr_auc_per_fold=json.dumps([round(float(x), 4) for x in pr]),
+                   subjects_without_rows=int((oof["n_rows"] == 0).sum()))
+    rec["config_json"] = json.dumps(cfg, sort_keys=True, default=str)
+    return rec, oof
+
+
 # ----------------------------------------------------------------------------
 # Results containers
 @dataclass
@@ -357,6 +398,8 @@ def cross_validate_search(
     eval_split: Optional[str] = "val",
     copy_col: Optional[str] = COPY_COL,
     max_configs: Optional[int] = None,
+    checkpoint_dir: Optional[str] = None,
+    fits_per_batch: Optional[int] = None,
     dtype=np.float64,
     verbose: bool = True,
 ) -> CVSearchResult:
@@ -365,6 +408,14 @@ def cross_validate_search(
 
     max_configs : run only this many configs (pick_configs: every data setting
                   first, then random), for quick test runs
+    checkpoint_dir : folder for the checkpoint files (see checkpoint.py). Finished
+                  configurations are saved as they complete; if the folder already
+                  holds a checkpoint of the same settings and data, they are not run
+                  again (resume).
+    fits_per_batch : with a checkpoint, fits run in batches of about this many
+                  (default 4 x workers) and each batch is saved when it finishes, so
+                  an interruption loses at most one batch. Without a checkpoint all
+                  fits of a data setting run in one batch.
 
     df          : long dataframe (subject_id, q, modality, rep, split, class_col)
     select_by   : "mean_pr_auc" (mean of per-fold PR-AUC) or "pooled_pr_auc"
@@ -389,6 +440,21 @@ def cross_validate_search(
     layout = RowLayout.from_df(train_df, prop_names)
     subj_train = subject_table(train_df, class_col, id_col)
     folds = make_subject_folds(subj_train, n_splits, n_repeats, seed, person_id_fn, verbose)
+
+    ckpt, done = None, {}
+    if checkpoint_dir is not None:
+        ckpt = SearchCheckpoint(checkpoint_dir, verbose)
+        meta = {"model": model, "n_splits": n_splits, "n_repeats": n_repeats, "seed": seed,
+                "class_col": class_col, "id_col": id_col, "train_split": train_split,
+                "copy_col": copy_col,
+                "person_id_fn": person_id_fn if isinstance(person_id_fn, (str, type(None)))
+                else getattr(person_id_fn, "__name__", "callable"),
+                "prop_names": None if prop_names is None else [str(p) for p in prop_names],
+                "data_fingerprint": data_fingerprint(train_df, id_col, copy_col, class_col)}
+        resumed = ckpt.check_or_write_meta(meta)
+        ckpt.check_or_write_folds(folds)
+        if resumed:
+            done = ckpt.load_records()
     fold_of = {r: dict(zip(folds["uid"], folds[f"fold_r{r}"])) for r in range(n_repeats)}
     prevalence = float(subj_train["y"].mean())
     # Per (repeat, fold): the test subjects and the training prevalence (fallback score).
@@ -414,99 +480,99 @@ def cross_validate_search(
                   f"configs ({n_groups} data settings)")
 
     records, oof_store = [], {}
+    keys = [config_key(c) for c in configs]
+    for i, k in enumerate(keys):            # finished in an earlier, interrupted run
+        if k in done:
+            rec = {c: v for c, v in done[k].items() if c not in ("config_key", "config_hash")}
+            rec["config_id"] = i
+            records.append(rec)
+    pending = [i for i, k in enumerate(keys) if k not in done]
+    if done and verbose:
+        n_old = len(set(done) - set(keys))
+        print(f"[checkpoint] resuming: {len(configs) - len(pending)} of {len(configs)} configs "
+              f"already done, {len(pending)} to run"
+              + (f" ({n_old} saved configs are not in the current search space)" if n_old else ""))
+
     by_data = {}
-    for i, c in enumerate(configs):
-        by_data.setdefault(config_key(c, ("data",)), []).append(i)
+    for i in pending:
+        by_data.setdefault(config_key(configs[i], ("data",)), []).append(i)
+    n_workers = effective_n_jobs(n_jobs)
+    batch_fits = fits_per_batch or 4 * n_workers
+    pool = Parallel(n_jobs=n_jobs)
+    pool.__enter__()                        # one worker pool for every batch
 
     t_start = time.time()
-    for g, (dkey, idxs) in enumerate(by_data.items(), 1):
-        data_cfg = configs[idxs[0]]["data"]
-        t0 = time.time()
-        rows = build_rows(train_df, layout, data_cfg["row_level"], data_cfg["combine"],
-                          data_cfg["add_context"], class_col=class_col, id_col=id_col,
-                          dtype=dtype, verbose=verbose, copy_col=copy_col)
-        is_orig = rows.is_original
-        copy_rows = rows.copy_rows
+    try:
+        for g, (dkey, idxs) in enumerate(by_data.items(), 1):
+            data_cfg = configs[idxs[0]]["data"]
+            t0 = time.time()
+            rows = build_rows(train_df, layout, data_cfg["row_level"], data_cfg["combine"],
+                              data_cfg["add_context"], class_col=class_col, id_col=id_col,
+                              dtype=dtype, verbose=verbose, copy_col=copy_col)
+            is_orig = rows.is_original
+            copy_rows = rows.copy_rows
 
-        # Row indices of every (repeat, fold); rows follow their subject's fold.
-        # Training rows include augmented copies, held-out rows are originals only.
-        splits = []
-        for r in range(n_repeats):
-            f_row = np.array([fold_of[r][u] for u in rows.uid])
-            for k in range(n_splits):
-                splits.append((r, k, np.flatnonzero(f_row != k),
-                               np.flatnonzero((f_row == k) & is_orig)))
+            # Row indices of every (repeat, fold); rows follow their subject's fold.
+            # Training rows include augmented copies, held-out rows are originals only.
+            splits = []
+            for r in range(n_repeats):
+                f_row = np.array([fold_of[r][u] for u in rows.uid])
+                for k in range(n_splits):
+                    splits.append((r, k, np.flatnonzero(f_row != k),
+                                   np.flatnonzero((f_row == k) & is_orig)))
 
-        # One fit per distinct non-aggregation config and fold.
-        fit_keys = {}
-        for i in idxs:
-            fit_keys.setdefault(config_key(configs[i], SECTIONS[:-1]), i)
-        jobs = [(fk, s) for fk in fit_keys for s in range(len(splits))]
-        if verbose:
-            print(f"\n[search] data group {g}/{len(by_data)}: {data_cfg} -> "
-                  f"{len(idxs)} configs, {len(fit_keys)} fits x {len(splits)} folds", flush=True)
+            # One fit per distinct non-aggregation config and fold; configs that only
+            # differ in aggregation share the fits.
+            fit_groups = {}
+            for i in idxs:
+                fit_groups.setdefault(config_key(configs[i], SECTIONS[:-1]), []).append(i)
+            fks = list(fit_groups)
+            per_batch = len(fks) if ckpt is None else max(1, batch_fits // len(splits))
+            n_batches = -(-len(fks) // per_batch)
+            if verbose:
+                print(f"\n[search] data group {g}/{len(by_data)}: {data_cfg} -> "
+                      f"{len(idxs)} configs, {len(fks)} fits x {len(splits)} folds"
+                      + (f" in {n_batches} batches" if n_batches > 1 else ""), flush=True)
 
-        outs = Parallel(n_jobs=n_jobs)(
-            delayed(_fit_predict_fold)(rows.X, rows.y, rows.uid, is_orig, copy_rows,
-                                       splits[s][2], splits[s][3],
-                                       model, configs[fit_keys[fk]], seed, model_factory,
-                                       model_n_jobs)
-            for fk, s in jobs)
-        fold_out = {(fk, s): o for (fk, s), o in zip(jobs, outs)}
+            n_err = 0
+            for b in range(n_batches):
+                chunk = fks[b * per_batch:(b + 1) * per_batch]
+                jobs = [(fk, s) for fk in chunk for s in range(len(splits))]
+                outs = pool(
+                    delayed(_fit_predict_fold)(rows.X, rows.y, rows.uid, is_orig, copy_rows,
+                                               splits[s][2], splits[s][3],
+                                               model, configs[fit_groups[fk][0]], seed,
+                                               model_factory, model_n_jobs)
+                    for fk, s in jobs)
+                n_err += sum(1 for o in outs if o[2] is not None)
+                fold_out = {(fk, s): o for (fk, s), o in zip(jobs, outs)}
+                for fk in chunk:
+                    for i in fit_groups[fk]:
+                        rec, oof = _score_config(configs[i], i, fk, splits, fold_out, rows,
+                                                 fold_subjects)
+                        records.append(rec)
+                        if oof is not None:
+                            oof_store[i] = oof
+                        if ckpt is not None:
+                            ckpt.append(keys[i], rec, oof)
+                if verbose and n_batches > 1:
+                    print(f"[search]   batch {b + 1}/{n_batches} done "
+                          f"({time.time() - t0:.0f}s in this group)", flush=True)
 
-        for i in idxs:
-            cfg = configs[i]
-            fk = config_key(cfg, SECTIONS[:-1])
-            agg = cfg["aggregation"]
-            pr, roc, frames, errors, secs = [], [], [], [], 0.0
-            for s, (r, k, tr, te) in enumerate(splits):
-                p, dt, err = fold_out[(fk, s)]
-                secs += dt
-                if err is not None:
-                    errors.append(err)
-                    continue
-                te_subj, fallback = fold_subjects[(r, k)]
-                fr = aggregate_to_subject(rows.uid[te], p, te_subj, agg["method"],
-                                          agg["threshold"] if agg["threshold"] is not None else 0.5,
-                                          fallback=fallback)
-                fr["repeat"], fr["fold"] = r, k
-                frames.append(fr)
-                pr.append(_safe_metric(average_precision_score, fr.true_label, fr.probability_1))
-                roc.append(_safe_metric(roc_auc_score, fr.true_label, fr.probability_1))
-
-            rec = {"config_id": i, **flatten_config(cfg),
-                   "n_failed_folds": len(errors),
-                   "error": errors[0] if errors else None,
-                   "fit_seconds": round(secs, 2)}
-            if errors:
-                rec.update(mean_pr_auc=np.nan, std_pr_auc=np.nan, pooled_pr_auc=np.nan,
-                           mean_roc_auc=np.nan, std_roc_auc=np.nan)
-            else:
-                oof = pd.concat(frames, ignore_index=True)
-                pooled = [_safe_metric(average_precision_score, o.true_label, o.probability_1)
-                          for _, o in oof.groupby("repeat")]
-                rec.update(mean_pr_auc=np.nanmean(pr), std_pr_auc=np.nanstd(pr),
-                           pooled_pr_auc=np.nanmean(pooled),
-                           mean_roc_auc=np.nanmean(roc), std_roc_auc=np.nanstd(roc),
-                           pr_auc_per_fold=json.dumps([round(float(x), 4) for x in pr]),
-                           subjects_without_rows=int((oof["n_rows"] == 0).sum()))
-                oof_store[i] = oof
-            rec["config_json"] = json.dumps(cfg, sort_keys=True, default=str)
-            records.append(rec)
-
-        n_err = sum(1 for o in outs if o[2] is not None)
-        if verbose:
-            done = [r for r in records if r["config_id"] in idxs]
-            best_here = max((r for r in done if not np.isnan(r["mean_pr_auc"])),
-                            key=lambda r: r[select_by], default=None)
-            msg = f"[search] group done in {time.time() - t0:.1f}s"
-            if n_err:
-                msg += f", {n_err} failed fits (see the error column)"
-            if best_here:
-                msg += (f" | best here {select_by}={best_here[select_by]:.4f}: "
-                        f"{describe(configs[best_here['config_id']])}")
-            print(msg, flush=True)
-        del rows
+            if verbose:
+                in_group = [r for r in records if r["config_id"] in idxs]
+                best_here = max((r for r in in_group if not np.isnan(r["mean_pr_auc"])),
+                                key=lambda r: r[select_by], default=None)
+                msg = f"[search] group done in {time.time() - t0:.1f}s"
+                if n_err:
+                    msg += f", {n_err} failed fits (see the error column)"
+                if best_here:
+                    msg += (f" | best here {select_by}={best_here[select_by]:.4f}: "
+                            f"{describe(configs[best_here['config_id']])}")
+                print(msg, flush=True)
+            del rows
+    finally:
+        pool.__exit__(None, None, None)
 
     results = pd.DataFrame(records)
     results["rank"] = results[select_by].rank(ascending=False, method="first")
@@ -525,13 +591,20 @@ def cross_validate_search(
               f"Top configurations by {select_by} (prevalence {prevalence:.3f}):")
         top = results.head(10)
         for _, r in top.iterrows():
+            desc = describe(configs[int(r["config_id"])])
+            if pd.isna(r["rank"]):              # failed config (no score, no rank)
+                print(f"  failed  {desc}\n          {r['error']}")
+                continue
             print(f"  #{int(r['rank']):<3d} PR-AUC {r['mean_pr_auc']:.4f} ± {r['std_pr_auc']:.4f} "
-                  f"(pooled {r['pooled_pr_auc']:.4f}, ROC {r['mean_roc_auc']:.4f})  "
-                  f"{describe(configs[int(r['config_id'])])}")
+                  f"(pooled {r['pooled_pr_auc']:.4f}, ROC {r['mean_roc_auc']:.4f})  {desc}")
         print(f"\n[search] best config:\n{json.dumps(configs[best_id], indent=2, default=str)}")
 
+    best_oof = oof_store.get(best_id)
+    if best_oof is None and ckpt is not None:   # best config finished in an earlier run
+        best_oof = ckpt.load_oof(keys[best_id])
+
     return CVSearchResult(results=results, configs=configs, best_config=configs[best_id],
-                          best_oof=oof_store[best_id], folds=folds, layout=layout,
+                          best_oof=best_oof, folds=folds, layout=layout,
                           skipped=skipped, select_by=select_by)
 
 

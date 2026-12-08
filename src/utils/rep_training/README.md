@@ -11,11 +11,13 @@ rep_training/
   pipeline.py     NaN-column filter -> imputer -> scaler -> PCA -> model (all fold-safe)
   aggregation.py  row probabilities -> subject score (mean, median, max, logit_mean, majority)
   splits.py       StratifiedGroupKFold on training subjects, grouped by person
+  checkpoint.py   saves finished configurations so an interrupted search can resume
   search.py       expand_search_space, cross_validate_search, fit_and_evaluate
   importance.py   permutation importance on subject-level PR-AUC
   data.py         load / balance / reshape / mask / label (from archive/t_on_representations.py)
   tests/smoke_test.py            synthetic end-to-end check: python -m src.utils.rep_training.tests.smoke_test
   tests/pattern_copies_test.py   pattern-sampler copies + train_on="copies"
+  tests/resume_test.py           interrupt a checkpointed search and resume it
 ```
 
 ## Row levels
@@ -90,3 +92,18 @@ final.results_df   # unique_id, true_label, predicted_label, probability_0/1, n_
 ```
 
 See the docstring of `search.py` for the search-space format.
+
+## Resuming an interrupted search
+
+With `checkpoint_dir` (the script always passes its run folder), every finished
+configuration is saved as it completes: its scores in `cv_results_partial.jsonl`, its
+out-of-fold predictions in `cv_oof_partial.csv`, plus `cv_folds.csv` and
+`cv_checkpoint_meta.json`. Fits run in batches of `fits_per_batch` (default 4 x workers),
+so an interruption loses at most one batch.
+
+To continue: `python -u -m src.scripts.t_on_representations_cv --resume <run folder>`
+(or `params["resume_dir"]`). Finished configurations are skipped; the rest run, then the
+final fit and analysis. The settings (model, folds, seed, label column, ...), a fingerprint
+of the training data and the folds must match the interrupted run, otherwise the resume
+stops. Code changes (preprocessing, models) cannot be detected: don't change them in
+between. Adding values to the search space is fine: only the new configurations run.
