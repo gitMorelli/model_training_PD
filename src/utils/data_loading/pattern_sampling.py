@@ -14,7 +14,7 @@ def build_pattern_sampler(params):
     modality_map = {
         'text': 'hand',
         'X': 'X',
-        'digit': 'number',
+        'digit': 'number_random',
     }
     #if any of the above parameters is None the pattern sampler cannot be built, return None
     if any(x is None for x in [time_axis, years_before_diagnosis, case_pattern_matching, filter_modality]):

@@ -31,13 +31,25 @@ def return_dt_path(input_path):
     #get the filename without extension of input_path
     name = os.path.splitext(os.path.basename(input_path))[0]
     map_names = {
-        'PD_training_set_20_07_26': "/home/a_morelli/datasets/id_lists/dt_19_11_26.parquet",
+        'PD_training_set_20_07_26': "/home/a_morelli/datasets/id_lists/case_dt_df/dt_19_11_26.parquet",
         #old one with mistake "/home/a_morelli/datasets/id_lists/dt_19_10_26.parquet",
     }
     dt_path = map_names.get(name, None)
     if dt_path is None:
         raise ValueError(f"dt_path not found for input_path: {input_path}")
     return dt_path
+
+def return_age_path(input_path):
+    #get the filename without extension of input_path
+    name = os.path.splitext(os.path.basename(input_path))[0]
+    map_names = {
+        'PD_training_set_20_07_26': "/home/a_morelli/datasets/id_lists/age_df/age_df_08_12_26.parquet",
+        #old one with mistake "/home/a_morelli/datasets/id_lists/age_19_10_26.parquet",
+    }
+    age_path = map_names.get(name, None)
+    if age_path is None:
+        raise ValueError(f"age_path not found for input_path: {input_path}")
+    return age_path
 
 def return_pattern_df_path(input_path):
     #get the filename without extension of input_path

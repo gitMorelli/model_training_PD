@@ -56,7 +56,7 @@ from src.utils.training_utils.pd_training.callbacks.diagnostics import (BestMetr
 RESTORE = False
 version_override =  7
 SAVE_DEBUG_PATH = "/home/a_morelli/vscode_projects/model_training/data/debug_training"
-VERBOSE = True
+VERBOSE = False
 
 #if you need the following variables load them from the csv_data ->
 #last available questionnaire for the subject, last_q = id_row['last_avail_q']
@@ -132,8 +132,9 @@ def main():
     model, transform = model_initialization(write_log,exp_params,verbose=VERBOSE, **exp_params['model_parameters'], 
                                             n_local=n_local, n_global=n_global)
 
-    with pd.option_context('display.max_rows', None, 'display.max_columns', None):
-        print("train_df after preprocessing:", train_df.head(), flush=True)
+    if VERBOSE:
+        with pd.option_context('display.max_rows', None, 'display.max_columns', None):
+            print("train_df after preprocessing:", train_df.head(), flush=True)
 
     val_exclusion_set = override_val_exclusion(train_df, val_exclusion_set, exp_params)
     
@@ -436,6 +437,7 @@ def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, c
                    metrics_tracker, periodic_ckpt] + extra_callbacks,
         profiler="simple",
         enable_progress_bar=False,
+        log_every_n_steps=exp_params.get('log_every_n_steps', 10),
         **extra_kwargs,
     )
     return trainer, metrics_tracker

@@ -179,6 +179,12 @@ Dataframe head:
 3             NaN  
 4             NaN  
 
+# age_at_q
+derived from final_table_for_matching_splitted_13_7_26.csv -> has both the pre-train and train ids
+age_q{i} with the age at questionnaire i (1-13)
+ident_project (id of the person)
+birth_date
+
 # case_dt file
 Column: unique_id
 Column: case_control

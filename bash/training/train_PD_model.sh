@@ -9,8 +9,8 @@
 #SBATCH --time=10:00:00                # Time limit hrs:min:sec
 #SBATCH --partition=gpgpuq,visuq
 #SBATCH --gres=gpu:1
-#SBATCH --exclude=gpu01
-#--exclude=gpu01,gpu02,gpu04
+#--exclude=gpu01
+#SBATCH --exclude=gpu01,gpu02,gpu04
 
 # --- Environment Setup ---
 #source ~/anaconda3/etc/profile.d/conda.sh
@@ -39,7 +39,7 @@ cd $HOME_DIR
 # --- Execution ---
 $ENV_PYTHON -m src.scripts.train_PD_model \
     --config $HOME_DIR/configs/PD/best.yaml \
-    --num_workers 16
+    --num_workers 14
 echo "PYTORCH_CUDA_ALLOC_CONF=$PYTORCH_CUDA_ALLOC_CONF"
 nvidia-smi --query-gpu=name,memory.total --format=csv
 

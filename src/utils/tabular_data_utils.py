@@ -3,7 +3,7 @@ import pandas as pd
 import warnings
 
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
-from src.utils.data_loading import return_dt_path
+from src.utils.data_loading import return_dt_path, return_age_path
 
 _MAP_COLUMNS = {
     'etudegp': 'one_hot',
@@ -11,6 +11,7 @@ _MAP_COLUMNS = {
     'lateralite': 'one_hot',
     'relative_age': 'normalize',
     'case_dt_dateq*': 'normalize',
+    'age_q*': 'normalize',
     'diag_park_final1_quest': 'no_transform',
 }
 
@@ -28,6 +29,21 @@ def _force_dt_values(df_source,df_path):
             df.drop(columns=[f'{col}_from_case_dt'], inplace=True)
     return df
 
+def _force_age_values(df_source,df_path):
+    df = df_source.copy()
+    load_age_path = return_age_path(df_path)
+    age_df = pd.read_parquet(load_age_path)
+    age_cols = [f'age_q{i}' for i in range(1,14)]
+    age_df = age_df[['ident_projet'] + age_cols]
+    df['ident_projet'] = df['unique_id'].str.split('_').str[0]  # extract ident_projet from unique_id
+    df = df.drop(columns=age_cols, errors='ignore')
+    
+    df = df.merge(age_df, on='ident_projet', how='left', validate='many_to_one')
+
+    df.drop(columns=['ident_projet'], inplace=True)
+    
+    return df
+
 def preprocess_PD_csv(df, columns, split_col='split', train_df_path=None, verbose=False):
     '''
     take col names with the naming convention used for the model conditioning
@@ -43,6 +59,9 @@ def preprocess_PD_csv(df, columns, split_col='split', train_df_path=None, verbos
     if train_df_path is not None: #i use the path to load the case_dt column
         df = _force_dt_values(df, train_df_path)
         print(f"[DEBUG] forced case_dt values from {train_df_path}", flush=True)
+
+        df = _force_age_values(df, train_df_path)
+        print(f"[DEBUG] forced age values from {train_df_path}", flush=True)
 
     ohe_cols = []
     num_cols = []

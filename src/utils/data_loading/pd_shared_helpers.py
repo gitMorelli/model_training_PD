@@ -287,6 +287,9 @@ def _sample_cross_sectional_steps_per_subject(questionnaires, cross_sectional_st
     if cross_sectional_steps_per_subject is None or stage != 'train':
         return questionnaires
     elif len(questionnaires) <= cross_sectional_steps_per_subject:
+        if len(questionnaires) == 0:
+            return questionnaires
+        print(f"Sampling {cross_sectional_steps_per_subject} steps from {len(questionnaires)} questionnaires. Sampling with replacement.")
         #sample with replacement if there are fewer questionnaires than the desired number of steps
         return random.choices(questionnaires, k=cross_sectional_steps_per_subject)
     else:
@@ -534,7 +537,7 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
         else:
             q_to_keep=questionnaires_to_keep(last_q, censor_time, questionnaire_info, train_df,subject_id, 
                                             subject_images, case_grid_pattern, rempli_seulq12)
-        q_to_keep = _sample_cross_sectional_steps_per_subject(q_to_keep, cross_sectional_steps_per_subject)
+        q_to_keep = _sample_cross_sectional_steps_per_subject(q_to_keep, cross_sectional_steps_per_subject, stage='val' if is_val else 'train')
 
         for X in q_to_keep:
             

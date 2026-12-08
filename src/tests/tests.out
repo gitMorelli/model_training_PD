@@ -1,889 +1,103 @@
-Column: unique_id
-Column: ext
-Column: shard
-Column: offset
-Column: size
-Column: q
-Column: modality
-Column: avail
-Column: rempli_avail
-Column: grid_avail
-Column: num_chunks
-Column: decode_error
-Column: decode_msg
-Column: hf_is_uniform
-Column: hf_grid_rows
-Column: hf_grid_cols
-Column: hf_n_cells_total
-Column: hf_n_cells_nonempty
-Column: hf_nonempty_cell_fraction
-Column: hf_cell_n_components_mean
-Column: hf_cell_n_components_std
-Column: hf_cell_n_components_median
-Column: hf_cell_n_components_iqr
-Column: hf_cell_n_components_raw_mean
-Column: hf_cell_n_components_raw_std
-Column: hf_cell_n_components_raw_median
-Column: hf_cell_n_components_raw_iqr
-Column: hf_cell_frag_ratio_mean
-Column: hf_cell_frag_ratio_std
-Column: hf_cell_frag_ratio_median
-Column: hf_cell_frag_ratio_iqr
-Column: hf_cell_components_per_1k_ink_px_mean
-Column: hf_cell_components_per_1k_ink_px_std
-Column: hf_cell_components_per_1k_ink_px_median
-Column: hf_cell_components_per_1k_ink_px_iqr
-Column: hf_cell_bbox_height_mean
-Column: hf_cell_bbox_height_std
-Column: hf_cell_bbox_height_median
-Column: hf_cell_bbox_height_iqr
-Column: hf_cell_bbox_width_mean
-Column: hf_cell_bbox_width_std
-Column: hf_cell_bbox_width_median
-Column: hf_cell_bbox_width_iqr
-Column: hf_cell_bbox_width_per_comp_mean
-Column: hf_cell_bbox_width_per_comp_std
-Column: hf_cell_bbox_width_per_comp_median
-Column: hf_cell_bbox_width_per_comp_iqr
-Column: hf_cell_bbox_aspect_mean
-Column: hf_cell_bbox_aspect_std
-Column: hf_cell_bbox_aspect_median
-Column: hf_cell_bbox_aspect_iqr
-Column: hf_cell_ink_area_mean
-Column: hf_cell_ink_area_std
-Column: hf_cell_ink_area_median
-Column: hf_cell_ink_area_iqr
-Column: hf_cell_ink_area_per_comp_mean
-Column: hf_cell_ink_area_per_comp_std
-Column: hf_cell_ink_area_per_comp_median
-Column: hf_cell_ink_area_per_comp_iqr
-Column: hf_cell_fill_ratio_mean
-Column: hf_cell_fill_ratio_std
-Column: hf_cell_fill_ratio_median
-Column: hf_cell_fill_ratio_iqr
-Column: hf_cell_sigma_x_mean
-Column: hf_cell_sigma_x_std
-Column: hf_cell_sigma_x_median
-Column: hf_cell_sigma_x_iqr
-Column: hf_cell_sigma_y_mean
-Column: hf_cell_sigma_y_std
-Column: hf_cell_sigma_y_median
-Column: hf_cell_sigma_y_iqr
-Column: hf_cell_sigma_xy_mean
-Column: hf_cell_sigma_xy_std
-Column: hf_cell_sigma_xy_median
-Column: hf_cell_sigma_xy_iqr
-Column: hf_cell_moment_orientation_deg_mean
-Column: hf_cell_moment_orientation_deg_std
-Column: hf_cell_moment_orientation_deg_median
-Column: hf_cell_moment_orientation_deg_iqr
-Column: hf_cell_sigma_x_per_comp_mean
-Column: hf_cell_sigma_x_per_comp_std
-Column: hf_cell_sigma_x_per_comp_median
-Column: hf_cell_sigma_x_per_comp_iqr
-Column: hf_cell_skeleton_length_mean
-Column: hf_cell_skeleton_length_std
-Column: hf_cell_skeleton_length_median
-Column: hf_cell_skeleton_length_iqr
-Column: hf_cell_skeleton_len_per_ink_area_mean
-Column: hf_cell_skeleton_len_per_ink_area_std
-Column: hf_cell_skeleton_len_per_ink_area_median
-Column: hf_cell_skeleton_len_per_ink_area_iqr
-Column: hf_cell_stroke_width_mean_mean
-Column: hf_cell_stroke_width_mean_std
-Column: hf_cell_stroke_width_mean_median
-Column: hf_cell_stroke_width_mean_iqr
-Column: hf_cell_stroke_width_std_mean
-Column: hf_cell_stroke_width_std_std
-Column: hf_cell_stroke_width_std_median
-Column: hf_cell_stroke_width_std_iqr
-Column: hf_cell_stroke_width_cv_mean
-Column: hf_cell_stroke_width_cv_std
-Column: hf_cell_stroke_width_cv_median
-Column: hf_cell_stroke_width_cv_iqr
-Column: hf_cell_stroke_width_p10_mean
-Column: hf_cell_stroke_width_p10_std
-Column: hf_cell_stroke_width_p10_median
-Column: hf_cell_stroke_width_p10_iqr
-Column: hf_cell_stroke_width_p90_mean
-Column: hf_cell_stroke_width_p90_std
-Column: hf_cell_stroke_width_p90_median
-Column: hf_cell_stroke_width_p90_iqr
-Column: hf_cell_endpoints_per_100_skel_px_mean
-Column: hf_cell_endpoints_per_100_skel_px_std
-Column: hf_cell_endpoints_per_100_skel_px_median
-Column: hf_cell_endpoints_per_100_skel_px_iqr
-Column: hf_cell_branchpoints_per_100_skel_px_mean
-Column: hf_cell_branchpoints_per_100_skel_px_std
-Column: hf_cell_branchpoints_per_100_skel_px_median
-Column: hf_cell_branchpoints_per_100_skel_px_iqr
-Column: hf_cell_ink_area_per_skel_px_mean
-Column: hf_cell_ink_area_per_skel_px_std
-Column: hf_cell_ink_area_per_skel_px_median
-Column: hf_cell_ink_area_per_skel_px_iqr
-Column: hf_cell_perimeter_mean
-Column: hf_cell_perimeter_std
-Column: hf_cell_perimeter_median
-Column: hf_cell_perimeter_iqr
-Column: hf_cell_compactness_mean
-Column: hf_cell_compactness_std
-Column: hf_cell_compactness_median
-Column: hf_cell_compactness_iqr
-Column: hf_cell_n_holes_mean
-Column: hf_cell_n_holes_std
-Column: hf_cell_n_holes_median
-Column: hf_cell_n_holes_iqr
-Column: hf_cell_holes_per_comp_mean
-Column: hf_cell_holes_per_comp_std
-Column: hf_cell_holes_per_comp_median
-Column: hf_cell_holes_per_comp_iqr
-Column: hf_cell_curvature_mean_abs_mean
-Column: hf_cell_curvature_mean_abs_std
-Column: hf_cell_curvature_mean_abs_median
-Column: hf_cell_curvature_mean_abs_iqr
-Column: hf_cell_contour_reversals_per_px_mean
-Column: hf_cell_contour_reversals_per_px_std
-Column: hf_cell_contour_reversals_per_px_median
-Column: hf_cell_contour_reversals_per_px_iqr
-Column: hf_cell_contour_jitter_rms_mean
-Column: hf_cell_contour_jitter_rms_std
-Column: hf_cell_contour_jitter_rms_median
-Column: hf_cell_contour_jitter_rms_iqr
-Column: hf_cell_contour_length_mean
-Column: hf_cell_contour_length_std
-Column: hf_cell_contour_length_median
-Column: hf_cell_contour_length_iqr
-Column: hf_cell_slant_deg_mean
-Column: hf_cell_slant_deg_std
-Column: hf_cell_slant_deg_median
-Column: hf_cell_slant_deg_iqr
-Column: hf_cell_ink_run_h_mean_mean
-Column: hf_cell_ink_run_h_mean_std
-Column: hf_cell_ink_run_h_mean_median
-Column: hf_cell_ink_run_h_mean_iqr
-Column: hf_cell_ink_run_h_std_mean
-Column: hf_cell_ink_run_h_std_std
-Column: hf_cell_ink_run_h_std_median
-Column: hf_cell_ink_run_h_std_iqr
-Column: hf_cell_gap_run_h_mean_mean
-Column: hf_cell_gap_run_h_mean_std
-Column: hf_cell_gap_run_h_mean_median
-Column: hf_cell_gap_run_h_mean_iqr
-Column: hf_cell_gap_run_h_std_mean
-Column: hf_cell_gap_run_h_std_std
-Column: hf_cell_gap_run_h_std_median
-Column: hf_cell_gap_run_h_std_iqr
-Column: hf_cell_ink_run_v_mean_mean
-Column: hf_cell_ink_run_v_mean_std
-Column: hf_cell_ink_run_v_mean_median
-Column: hf_cell_ink_run_v_mean_iqr
-Column: hf_cell_ink_run_v_std_mean
-Column: hf_cell_ink_run_v_std_std
-Column: hf_cell_ink_run_v_std_median
-Column: hf_cell_ink_run_v_std_iqr
-Column: hf_cell_gap_run_v_mean_mean
-Column: hf_cell_gap_run_v_mean_std
-Column: hf_cell_gap_run_v_mean_median
-Column: hf_cell_gap_run_v_mean_iqr
-Column: hf_cell_gap_run_v_std_mean
-Column: hf_cell_gap_run_v_std_std
-Column: hf_cell_gap_run_v_std_median
-Column: hf_cell_gap_run_v_std_iqr
-Column: hf_trend_bbox_height_slope_per_cell
-Column: hf_trend_bbox_height_slope_norm
-Column: hf_trend_ink_area_slope_per_cell
-Column: hf_trend_ink_area_slope_norm
-Column: hf_trend_stroke_width_mean_slope_per_cell
-Column: hf_trend_stroke_width_mean_slope_norm
-Column: hf_trend_fill_ratio_slope_per_cell
-Column: hf_trend_fill_ratio_slope_norm
-Column: hf_status
-Dataframe head:
-       unique_id                         ext                           shard  \
-0  A9D7X6B3_0271                    q1.X.png  test/worker11_shard-000000.tar   
-1  A9D7X6B3_0271                 q1.hand.png  test/worker11_shard-000000.tar   
-2  A9D7X6B3_0271  q1.hand_sentences_full.png  test/worker11_shard-000000.tar   
-3  A9D7X6B3_0271               q1.number.png  test/worker11_shard-000000.tar   
-4  A9D7X6B3_0271        q1.number_random.png  test/worker11_shard-000000.tar   
-
-   offset   size  q             modality  avail  rempli_avail  grid_avail  \
-0    4608  10501  1                    X   True          True        True   
-1   16896   4304  1                 hand   True          True        True   
-2   23040   1059  1  hand_sentences_full   True          True        True   
-3   26112   5259  1               number   True          True        True   
-4   33280   5273  1        number_random   True          True        True   
-
-   num_chunks  decode_error  decode_msg hf_is_uniform  hf_grid_rows  \
-0         129         False         NaN         False          12.0   
-1          13         False         NaN         False           4.0   
-2           1         False         NaN         False           1.0   
-3          28         False         NaN         False           6.0   
-4          28         False         NaN         False           6.0   
-
-   hf_grid_cols  hf_n_cells_total  hf_n_cells_nonempty  \
-0          12.0             144.0                129.0   
-1           4.0              16.0                 13.0   
-2           1.0               1.0                  1.0   
-3           6.0              36.0                 28.0   
-4           6.0              36.0                 28.0   
-
-   hf_nonempty_cell_fraction  hf_cell_n_components_mean  \
-0                   0.895833                   1.100775   
-1                   0.812500                   2.692308   
-2                   1.000000                   7.000000   
-3                   0.777778                   1.250000   
-4                   0.777778                   1.250000   
-
-   hf_cell_n_components_std  hf_cell_n_components_median  \
-0                  0.325766                          1.0   
-1                  1.201577                          3.0   
-2                  0.000000                          7.0   
-3                  0.829156                          1.0   
-4                  0.829156                          1.0   
-
-   hf_cell_n_components_iqr  hf_cell_n_components_raw_mean  \
-0                       0.0                       1.550388   
-1                       1.0                       2.846154   
-2                       0.0                       9.000000   
-3                       0.0                       1.357143   
-4                       0.0                       1.357143   
-
-   hf_cell_n_components_raw_std  hf_cell_n_components_raw_median  \
-0                      1.127261                              1.0   
-1                      1.349995                              3.0   
-2                      0.000000                              9.0   
-3                      0.854161                              1.0   
-4                      0.854161                              1.0   
-
-   hf_cell_n_components_raw_iqr  hf_cell_frag_ratio_mean  \
-0                           1.0                 0.135197   
-1                           2.0                 0.030769   
-2                           0.0                 0.222222   
-3                           0.0                 0.053571   
-4                           0.0                 0.053571   
-
-   hf_cell_frag_ratio_std  hf_cell_frag_ratio_median  hf_cell_frag_ratio_iqr  \
-0                0.248862                   0.000000                     0.0   
-1                0.106588                   0.000000                     0.0   
-2                0.000000                   0.222222                     0.0   
-3                0.154647                   0.000000                     0.0   
-4                0.154647                   0.000000                     0.0   
-
-   hf_cell_components_per_1k_ink_px_mean  \
-0                               3.950914   
-1                               7.273431   
-2                               7.446809   
-3                               7.313662   
-4                               7.313662   
-
-   hf_cell_components_per_1k_ink_px_std  \
-0                              1.270357   
-1                              2.673803   
-2                              0.000000   
-3                              3.596165   
-4                              3.596165   
-
-   hf_cell_components_per_1k_ink_px_median  \
-0                                 3.703704   
-1                                 6.622517   
-2                                 7.446809   
-3                                 6.516386   
-4                                 6.516386   
-
-   hf_cell_components_per_1k_ink_px_iqr  hf_cell_bbox_height_mean  \
-0                              0.581303                 11.085271   
-1                              3.167809                 24.230769   
-2                              0.000000                 33.000000   
-3                              1.982728                 25.642857   
-4                              1.982728                 25.642857   
-
-   hf_cell_bbox_height_std  hf_cell_bbox_height_median  \
-0                 3.391807                        10.0   
-1                 3.724221                        25.0   
-2                 0.000000                        33.0   
-3                 4.878629                        25.0   
-4                 4.878629                        25.0   
-
-   hf_cell_bbox_height_iqr  hf_cell_bbox_width_mean  hf_cell_bbox_width_std  \
-0                     2.00                33.565891                1.641728   
-1                     5.00                50.307692               14.719869   
-2                     0.00               139.000000                0.000000   
-3                     4.25                17.928571                3.788409   
-4                     4.25                17.928571                3.788409   
-
-   hf_cell_bbox_width_median  hf_cell_bbox_width_iqr  \
-0                       33.0                     2.0   
-1                       57.0                    22.0   
-2                      139.0                     0.0   
-3                       17.0                     4.0   
-4                       17.0                     4.0   
-
-   hf_cell_bbox_width_per_comp_mean  hf_cell_bbox_width_per_comp_std  \
-0                         31.878553                         4.947692   
-1                         21.516667                         9.224869   
-2                         19.857143                         0.000000   
-3                         16.226190                         4.149061   
-4                         16.226190                         4.149061   
-
-   hf_cell_bbox_width_per_comp_median  hf_cell_bbox_width_per_comp_iqr  \
-0                           33.000000                         2.000000   
-1                           20.000000                         7.166667   
-2                           19.857143                         0.000000   
-3                           16.500000                         2.500000   
-4                           16.500000                         2.500000   
-
-   hf_cell_bbox_aspect_mean  hf_cell_bbox_aspect_std  \
-0                  0.329123                 0.092186   
-1                  0.571865                 0.332593   
-2                  0.237410                 0.000000   
-3                  1.466075                 0.283381   
-4                  1.466075                 0.283381   
-
-   hf_cell_bbox_aspect_median  hf_cell_bbox_aspect_iqr  hf_cell_ink_area_mean  \
-0                    0.294118                 0.071023             284.046512   
-1                    0.406250                 0.280586             361.153846   
-2                    0.237410                 0.000000             940.000000   
-3                    1.466667                 0.243934             171.107143   
-4                    1.466667                 0.243934             171.107143   
-
-   hf_cell_ink_area_std  hf_cell_ink_area_median  hf_cell_ink_area_iqr  \
-0             45.627385                    274.0                 50.00   
-1             64.483565                    343.0                106.00   
-2              0.000000                    940.0                  0.00   
-3             42.629918                    167.0                 56.25   
-4             42.629918                    167.0                 56.25   
-
-   hf_cell_ink_area_per_comp_mean  hf_cell_ink_area_per_comp_std  \
-0                      269.153747                      54.169140   
-1                      165.369231                      82.172460   
-2                      134.285714                       0.000000   
-3                      154.744048                      41.679557   
-4                      154.744048                      41.679557   
-
-   hf_cell_ink_area_per_comp_median  hf_cell_ink_area_per_comp_iqr  \
-0                        270.000000                      44.000000   
-1                        151.000000                      49.583333   
-2                        134.285714                       0.000000   
-3                        153.500000                      50.250000   
-4                        153.500000                      50.250000   
-
-   hf_cell_fill_ratio_mean  hf_cell_fill_ratio_std  hf_cell_fill_ratio_median  \
-0                 0.796152                0.129631                   0.832386   
-1                 0.316758                0.053861                   0.326667   
-2                 0.204927                0.000000                   0.204927   
-3                 0.385079                0.085574                   0.371856   
-4                 0.385079                0.085574                   0.371856   
-
-   hf_cell_fill_ratio_iqr  hf_cell_sigma_x_mean  hf_cell_sigma_x_std  \
-0                0.143155              9.164558             0.421571   
-1                0.051197             14.385808             5.185932   
-2                0.000000             42.598518             0.000000   
-3                0.143355              4.563545             0.903713   
-4                0.143355              4.563545             0.903713   
-
-   hf_cell_sigma_x_median  hf_cell_sigma_x_iqr  hf_cell_sigma_y_mean  \
-0                9.116982             0.466361              2.653131   
-1               16.949266             8.728198              6.057068   
-2               42.598518             0.000000              6.786238   
-3                4.489280             0.597302              7.107951   
-4                4.489280             0.597302              7.107951   
-
-   hf_cell_sigma_y_std  hf_cell_sigma_y_median  hf_cell_sigma_y_iqr  \
-0             0.454660                2.524411             0.360529   
-1             1.128940                5.784138             0.911125   
-2             0.000000                6.786238             0.000000   
-3             1.822933                6.694420             1.725676   
-4             1.822933                6.694420             1.725676   
-
-   hf_cell_sigma_xy_mean  hf_cell_sigma_xy_std  hf_cell_sigma_xy_median  \
-0              -1.264409              1.687950                -1.071288   
-1               5.201815             17.841995                 1.135431   
-2             -27.999285              0.000000               -27.999285   
-3              -5.209911              5.978625                -5.157579   
-4              -5.209911              5.978625                -5.157579   
-
-   hf_cell_sigma_xy_iqr  hf_cell_moment_orientation_deg_mean  \
-0              1.933153                            -0.984826   
-1             26.420115                            11.432816   
-2              0.000000                            -0.906775   
-3              7.025182                           -58.601203   
-4              7.025182                           -58.601203   
-
-   hf_cell_moment_orientation_deg_std  hf_cell_moment_orientation_deg_median  \
-0                            1.340640                              -0.786662   
-1                           25.510487                               1.041115   
-2                            0.000000                              -0.906775   
-3                           45.931829                             -76.191903   
-4                           45.931829                             -76.191903   
-
-   hf_cell_moment_orientation_deg_iqr  hf_cell_sigma_x_per_comp_mean  \
-0                            1.484382                       8.691202   
-1                           16.411666                       4.876564   
-2                            0.000000                       3.361277   
-3                           17.112997                       4.122075   
-4                           17.112997                       4.122075   
-
-   hf_cell_sigma_x_per_comp_std  hf_cell_sigma_x_per_comp_median  \
-0                      1.434704                         9.073969   
-1                      2.332997                         4.103463   
-2                      0.000000                         3.361277   
-3                      0.782879                         4.312277   
-4                      0.782879                         4.312277   
-
-   hf_cell_sigma_x_per_comp_iqr  hf_cell_skeleton_length_mean  \
-0                      0.473553                     42.062016   
-1                      0.513036                     88.538462   
-2                      0.000000                    238.000000   
-3                      1.004795                     49.000000   
-4                      1.004795                     49.000000   
-
-   hf_cell_skeleton_length_std  hf_cell_skeleton_length_median  \
-0                    13.699857                            40.0   
-1                    14.430818                            84.0   
-2                     0.000000                           238.0   
-3                    17.614929                            47.0   
-4                    17.614929                            47.0   
-
-   hf_cell_skeleton_length_iqr  hf_cell_skeleton_len_per_ink_area_mean  \
-0                        16.00                                0.149906   
-1                        23.00                                0.246930   
-2                         0.00                                0.253191   
-3                        13.25                                0.284837   
-4                        13.25                                0.284837   
-
-   hf_cell_skeleton_len_per_ink_area_std  \
-0                               0.046277   
-1                               0.020547   
-2                               0.000000   
-3                               0.049494   
-4                               0.049494   
-
-   hf_cell_skeleton_len_per_ink_area_median  \
-0                                  0.140306   
-1                                  0.246883   
-2                                  0.253191   
-3                                  0.268468   
-4                                  0.268468   
-
-   hf_cell_skeleton_len_per_ink_area_iqr  hf_cell_stroke_width_mean_mean  \
-0                               0.064816                        7.644797   
-1                               0.014741                        3.916903   
-2                               0.000000                        3.762569   
-3                               0.032256                        3.575295   
-4                               0.032256                        3.575295   
-
-   hf_cell_stroke_width_mean_std  hf_cell_stroke_width_mean_median  \
-0                       2.948995                          6.870400   
-1                       0.279939                          3.916917   
-2                       0.000000                          3.762569   
-3                       0.445171                          3.651800   
-4                       0.445171                          3.651800   
-
-   hf_cell_stroke_width_mean_iqr  hf_cell_stroke_width_std_mean  \
-0                       2.627997                       3.191960   
-1                       0.302789                       0.888312   
-2                       0.000000                       0.816456   
-3                       0.488958                       0.837193   
-4                       0.488958                       0.837193   
-
-   hf_cell_stroke_width_std_std  hf_cell_stroke_width_std_median  \
-0                      2.020096                         2.842447   
-1                      0.175401                         0.898275   
-2                      0.000000                         0.816456   
-3                      0.195297                         0.873812   
-4                      0.195297                         0.873812   
-
-   hf_cell_stroke_width_std_iqr  hf_cell_stroke_width_cv_mean  \
-0                      1.263307                      0.429676   
-1                      0.322326                      0.227650   
-2                      0.000000                      0.216994   
-3                      0.193236                      0.239705   
-4                      0.193236                      0.239705   
-
-   hf_cell_stroke_width_cv_std  hf_cell_stroke_width_cv_median  \
-0                     0.179625                        0.452696   
-1                     0.045245                        0.237945   
-2                     0.000000                        0.216994   
-3                     0.065990                        0.242786   
-4                     0.065990                        0.242786   
-
-   hf_cell_stroke_width_cv_iqr  hf_cell_stroke_width_p10_mean  \
-0                     0.188118                       3.540924   
-1                     0.078154                       2.716439   
-2                     0.000000                       2.828427   
-3                     0.062607                       2.551994   
-4                     0.062607                       2.551994   
-
-   hf_cell_stroke_width_p10_std  hf_cell_stroke_width_p10_median  \
-0                      2.475047                         2.000000   
-1                      0.788009                         2.828427   
-2                      0.000000                         2.828427   
-3                      0.681384                         2.331371   
-4                      0.681384                         2.331371   
-
-   hf_cell_stroke_width_p10_iqr  hf_cell_stroke_width_p90_mean  \
-0                      2.000000                      11.557503   
-1                      0.828427                       4.740603   
-2                      0.000000                       4.472136   
-3                      0.828427                       4.406718   
-4                      0.828427                       4.406718   
-
-   hf_cell_stroke_width_p90_std  hf_cell_stroke_width_p90_median  \
-0                      5.435325                        10.000000   
-1                      0.596786                         4.472136   
-2                      0.000000                         4.472136   
-3                      0.381891                         4.472136   
-4                      0.381891                         4.472136   
-
-   hf_cell_stroke_width_p90_iqr  hf_cell_endpoints_per_100_skel_px_mean  \
-0                      3.066662                                6.445049   
-1                      0.000000                                6.530412   
-2                      0.000000                                4.621849   
-3                      0.472136                                4.961161   
-4                      0.472136                                4.961161   
-
-   hf_cell_endpoints_per_100_skel_px_std  \
-0                               4.015085   
-1                               2.802388   
-2                               0.000000   
-3                               3.646897   
-4                               3.646897   
-
-   hf_cell_endpoints_per_100_skel_px_median  \
-0                                  6.382979   
-1                                  6.329114   
-2                                  4.621849   
-3                                  5.418297   
-4                                  5.418297   
-
-   hf_cell_endpoints_per_100_skel_px_iqr  \
-0                               4.055944   
-1                               3.732554   
-2                               0.000000   
-3                               5.441509   
-4                               5.441509   
-
-   hf_cell_branchpoints_per_100_skel_px_mean  \
-0                                  11.079929   
-1                                   8.504284   
-2                                   6.302521   
-3                                   7.038643   
-4                                   7.038643   
-
-   hf_cell_branchpoints_per_100_skel_px_std  \
-0                                 10.421092   
-1                                  6.002574   
-2                                  0.000000   
-3                                  6.672092   
-4                                  6.672092   
-
-   hf_cell_branchpoints_per_100_skel_px_median  \
-0                                     9.523810   
-1                                     7.920792   
-2                                     6.302521   
-3                                     7.317073   
-4                                     7.317073   
-
-   hf_cell_branchpoints_per_100_skel_px_iqr  \
-0                                 16.981132   
-1                                  4.239034   
-2                                  0.000000   
-3                                 10.086207   
-4                                 10.086207   
-
-   hf_cell_ink_area_per_skel_px_mean  hf_cell_ink_area_per_skel_px_std  \
-0                           7.301363                          2.158693   
-1                           4.078932                          0.354269   
-2                           3.949580                          0.000000   
-3                           3.598197                          0.511275   
-4                           3.598197                          0.511275   
-
-   hf_cell_ink_area_per_skel_px_median  hf_cell_ink_area_per_skel_px_iqr  \
-0                             7.127273                          3.218790   
-1                             4.050505                          0.243010   
-2                             3.949580                          0.000000   
-3                             3.725000                          0.436607   
-4                             3.725000                          0.436607   
-
-   hf_cell_perimeter_mean  hf_cell_perimeter_std  hf_cell_perimeter_median  \
-0               94.428797              15.120241                 90.000000   
-1              219.592191              46.286343                202.828427   
-2              551.071068               0.000000                551.071068   
-3              100.411675              34.038721                 92.535534   
-4              100.411675              34.038721                 92.535534   
-
-   hf_cell_perimeter_iqr  hf_cell_compactness_mean  hf_cell_compactness_std  \
-0              13.792893                 31.938983                 8.094494   
-1              78.207107                134.054832                33.865069   
-2               0.000000                323.063108                 0.000000   
-3              34.637563                 59.956579                27.631979   
-4              34.637563                 59.956579                27.631979   
-
-   hf_cell_compactness_median  hf_cell_compactness_iqr  hf_cell_n_holes_mean  \
-0                   29.822581                 9.406772              1.007752   
-1                  123.178555                49.459147              1.000000   
-2                  323.063108                 0.000000              5.000000   
-3                   56.833293                30.240761              0.642857   
-4                   56.833293                30.240761              0.642857   
-
-   hf_cell_n_holes_std  hf_cell_n_holes_median  hf_cell_n_holes_iqr  \
-0             1.171338                     1.0                  1.0   
-1             1.109400                     1.0                  2.0   
-2             0.000000                     5.0                  0.0   
-3             0.610286                     1.0                  1.0   
-4             0.610286                     1.0                  1.0   
-
-   hf_cell_holes_per_comp_mean  hf_cell_holes_per_comp_std  \
-0                     0.971576                    1.113136   
-1                     0.515385                    0.803477   
-2                     0.714286                    0.000000   
-3                     0.625000                    0.606880   
-4                     0.625000                    0.606880   
-
-   hf_cell_holes_per_comp_median  hf_cell_holes_per_comp_iqr  \
-0                       1.000000                    1.000000   
-1                       0.200000                    0.666667   
-2                       0.714286                    0.000000   
-3                       1.000000                    1.000000   
-4                       1.000000                    1.000000   
-
-   hf_cell_curvature_mean_abs_mean  hf_cell_curvature_mean_abs_std  \
-0                         0.255318                        0.082891   
-1                         0.413295                        0.037468   
-2                         0.412658                        0.000000   
-3                         0.379065                        0.042219   
-4                         0.379065                        0.042219   
-
-   hf_cell_curvature_mean_abs_median  hf_cell_curvature_mean_abs_iqr  \
-0                           0.246806                        0.109647   
-1                           0.427712                        0.059112   
-2                           0.412658                        0.000000   
-3                           0.378616                        0.070611   
-4                           0.378616                        0.070611   
-
-   hf_cell_contour_reversals_per_px_mean  \
-0                               0.139349   
-1                               0.297533   
-2                               0.288462   
-3                               0.265947   
-4                               0.265947   
-
-   hf_cell_contour_reversals_per_px_std  \
-0                              0.054213   
-1                              0.044761   
-2                              0.000000   
-3                              0.051132   
-4                              0.051132   
-
-   hf_cell_contour_reversals_per_px_median  \
-0                                 0.136430   
-1                                 0.303038   
-2                                 0.288462   
-3                                 0.267853   
-4                                 0.267853   
-
-   hf_cell_contour_reversals_per_px_iqr  hf_cell_contour_jitter_rms_mean  \
-0                              0.078180                         0.347409   
-1                              0.081499                         0.377589   
-2                              0.000000                         0.367889   
-3                              0.058638                         0.355706   
-4                              0.058638                         0.355706   
-
-   hf_cell_contour_jitter_rms_std  hf_cell_contour_jitter_rms_median  \
-0                        0.051551                           0.346137   
-1                        0.020323                           0.372166   
-2                        0.000000                           0.367889   
-3                        0.038439                           0.359017   
-4                        0.038439                           0.359017   
-
-   hf_cell_contour_jitter_rms_iqr  hf_cell_contour_length_mean  \
-0                        0.077259                    92.556721   
-1                        0.036863                   216.337707   
-2                        0.000000                   582.399062   
-3                        0.042129                   116.960964   
-4                        0.042129                   116.960964   
-
-   hf_cell_contour_length_std  hf_cell_contour_length_median  \
-0                   17.008903                      86.384776   
-1                   35.734840                     207.338095   
-2                    0.000000                     582.399062   
-3                   38.584316                     111.225397   
-4                   38.584316                     111.225397   
-
-   hf_cell_contour_length_iqr  hf_cell_slant_deg_mean  hf_cell_slant_deg_std  \
-0                   12.142136               -6.232558               6.822798   
-1                   70.183766              -17.769231               6.386932   
-2                    0.000000              -12.000000               0.000000   
-3                   28.409903               -8.250000               6.191152   
-4                   28.409903               -8.250000               6.191152   
-
-   hf_cell_slant_deg_median  hf_cell_slant_deg_iqr  \
-0                      -6.0                    0.0   
-1                     -18.0                    9.0   
-2                     -12.0                    0.0   
-3                      -9.0                    6.0   
-4                      -9.0                    6.0   
-
-   hf_cell_ink_run_h_mean_mean  hf_cell_ink_run_h_mean_std  \
-0                    19.315975                    5.778270   
-1                     5.596502                    1.083499   
-2                     4.747475                    0.000000   
-3                     4.528295                    0.921503   
-4                     4.528295                    0.921503   
-
-   hf_cell_ink_run_h_mean_median  hf_cell_ink_run_h_mean_iqr  \
-0                      19.076923                    8.122807   
-1                       5.446429                    1.692157   
-2                       4.747475                    0.000000   
-3                       4.404435                    1.218723   
-4                       4.404435                    1.218723   
-
-   hf_cell_ink_run_h_std_mean  hf_cell_ink_run_h_std_std  \
-0                   12.323658                   2.431219   
-1                    3.862381                   1.694580   
-2                    2.591140                   0.000000   
-3                    2.390311                   0.944746   
-4                    2.390311                   0.944746   
-
-   hf_cell_ink_run_h_std_median  hf_cell_ink_run_h_std_iqr  \
-0                     12.845233                   1.854502   
-1                      3.139809                   2.666379   
-2                      2.591140                   0.000000   
-3                      2.283204                   1.350482   
-4                      2.283204                   1.350482   
-
-   hf_cell_gap_run_h_mean_mean  hf_cell_gap_run_h_mean_std  \
-0                     2.890088                    1.677683   
-1                     9.083042                    3.125141   
-2                    13.568862                    0.000000   
-3                     5.025969                    1.266257   
-4                     5.025969                    1.266257   
-
-   hf_cell_gap_run_h_mean_median  hf_cell_gap_run_h_mean_iqr  \
-0                       2.535714                    2.006250   
-1                       9.028571                    4.755771   
-2                      13.568862                    0.000000   
-3                       5.347222                    1.467666   
-4                       5.347222                    1.467666   
-
-   hf_cell_gap_run_h_std_mean  hf_cell_gap_run_h_std_std  \
-0                    1.892811                   2.013030   
-1                    5.361745                   1.996122   
-2                   14.487855                   0.000000   
-3                    2.146530                   0.857801   
-4                    2.146530                   0.857801   
-
-   hf_cell_gap_run_h_std_median  hf_cell_gap_run_h_std_iqr  \
-0                      1.246801                   2.376489   
-1                      5.208407                   2.718129   
-2                     14.487855                   0.000000   
-3                      2.117280                   1.106697   
-4                      2.117280                   1.106697   
-
-   hf_cell_ink_run_v_mean_mean  hf_cell_ink_run_v_mean_std  \
-0                     7.618813                    1.259921   
-1                     5.787082                    0.947443   
-2                     5.911950                    0.000000   
-3                     6.048958                    1.709325   
-4                     6.048958                    1.709325   
-
-   hf_cell_ink_run_v_mean_median  hf_cell_ink_run_v_mean_iqr  \
-0                       7.628571                    1.391482   
-1                       5.712500                    1.144567   
-2                       5.911950                    0.000000   
-3                       6.431818                    2.506052   
-4                       6.431818                    2.506052   
-
-   hf_cell_ink_run_v_std_mean  hf_cell_ink_run_v_std_std  \
-0                    2.399342                   0.911132   
-1                    3.174004                   0.751610   
-2                    3.843452                   0.000000   
-3                    4.052085                   1.599024   
-4                    4.052085                   1.599024   
-
-   hf_cell_ink_run_v_std_median  hf_cell_ink_run_v_std_iqr  \
-0                      2.510387                   1.102286   
-1                      3.111761                   0.870704   
-2                      3.843452                   0.000000   
-3                      4.104694                   2.524273   
-4                      4.104694                   2.524273   
-
-   hf_cell_gap_run_v_mean_mean  hf_cell_gap_run_v_mean_std  \
-0                     1.838246                    1.152359   
-1                     4.979740                    1.071558   
-2                     5.076923                    0.000000   
-3                     6.643079                    2.957838   
-4                     6.643079                    2.957838   
-
-   hf_cell_gap_run_v_mean_median  hf_cell_gap_run_v_mean_iqr  \
-0                       1.500000                    1.093750   
-1                       4.750000                    0.457500   
-2                       5.076923                    0.000000   
-3                       5.875000                    3.991071   
-4                       5.875000                    3.991071   
-
-   hf_cell_gap_run_v_std_mean  hf_cell_gap_run_v_std_std  \
-0                    0.703498                   1.021165   
-1                    2.622294                   0.674202   
-2                    2.915780                   0.000000   
-3                    3.059139                   2.007653   
-4                    3.059139                   2.007653   
-
-   hf_cell_gap_run_v_std_median  hf_cell_gap_run_v_std_iqr  \
-0                      0.471405                   0.948404   
-1                      2.701775                   1.066007   
-2                      2.915780                   0.000000   
-3                      2.682662                   1.600047   
-4                      2.682662                   1.600047   
-
-   hf_trend_bbox_height_slope_per_cell  hf_trend_bbox_height_slope_norm  \
-0                            -0.012904                        -0.001164   
-1                             0.366667                         0.015132   
-2                                  NaN                              NaN   
-3                             0.000000                         0.000000   
-4                             0.083333                         0.003250   
-
-   hf_trend_ink_area_slope_per_cell  hf_trend_ink_area_slope_norm  \
-0                         -0.511912                     -0.001802   
-1                         -0.675000                     -0.001869   
-2                               NaN                           NaN   
-3                          0.172697                      0.001009   
-4                          0.080128                      0.000468   
-
-   hf_trend_stroke_width_mean_slope_per_cell  \
-0                                  -0.002594   
-1                                   0.019403   
-2                                        NaN   
-3                                   0.032908   
-4                                   0.013661   
-
-   hf_trend_stroke_width_mean_slope_norm  hf_trend_fill_ratio_slope_per_cell  \
-0                              -0.000339                            0.000278   
-1                               0.004954                            0.001816   
-2                                    NaN                                 NaN   
-3                               0.009204                            0.003478   
-4                               0.003821                            0.000607   
-
-   hf_trend_fill_ratio_slope_norm hf_status  
-0                        0.000349        ok  
-1                        0.005734        ok  
-2                             NaN        ok  
-3                        0.009031        ok  
-4                        0.001576        ok  
+Experiment Parameters:
+problem: PD
+debug: False
+debugging_callbacks: True
+fast_dev_run: False
+pass_example_input_array: False
+grouped: False
+pre_training: False
+bce_aux_weight: 0.3
+synthetic: None
+synthetic_proportions: [0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333]
+selected_properties: []
+global_fusion: late
+merge_shards: False
+data_modality: ['X_window', 'X_window', 'X_window', 'digit_window', 'digit_window', 'text_window']
+num_tiles: 6
+use_grid: True
+label_smoothing: 0.0
+use_balanced_weights: True
+loss_name: standard
+loss_kwargs: {'pi': 0.03, 'learnable_pi': False}
+balancing_factor: 10
+balanced_data: False
+balance_validation: False
+majority_class_id: 0
+threshold_num: 1
+num_classes: 1
+filter_missing: all
+censor_time: pre_diagnosis
+filter_modality: digit
+model: convnext_tiny
+custom_pre_trained_weights: None
+load_full_model: False
+pretrained: True
+norm_mu: [0.459]
+norm_std: [0.226]
+model_structure: ModularModel
+val_check_interval: None
+align_train_metrics_to_val: False
+min_window_steps: 50
+model_parameters: {'use_view_groups': True, 'modalities': None, 'view_agg': 'attention', 'view_kwargs': {'intra': 'attention', 'inter': 'attention', 'modality_dropout': 0.1, 'view_dropout': 0.1, 'dropout_level': 'subject', 'view_pos': True, 'modality_emb': True, 'modality_norm': True}, 'd_model': 128, 'n_heads': 4, 'n_layers': 1, 'ff_mult': 2, 'dropout': 0.4, 'count_norm': 2, 'use_spread': False, 'use_count_feature': False, 'use_attention_pool': False, 'seq_model': 'gru', 'bidirectional': True}
+custom_transform: None
+input_size: 224
+apply_augmentation: None
+invert_color: True
+to_grayscale: True
+image_pixel_space_augmentations: None
+lora_tuning: False
+use_opt_groups: True
+lr_decay: 1.0
+lr_backbone: 5e-05
+lr_classifier_head: 0.0005
+lr_scheduling: two_stage
+stage1_fraction: 0.2
+stage1_lr_names: ['lr_head']
+batch_size: 16
+scale_lr_with_batch_size: False
+num_epochs: 60
+max_steps: -1
+patience: 20
+stopping_metric: val/pr_auc
+eta_min_cosine: 1e-06
+weight_decay: 0.01
+warmup_fraction: 0.05
+layers_to_unfreeze: ['classifier', 'vision_model.features.6', 'vision_model.features.7', 'vision_model.final_norm']
+seed: 42
+accumulate_grad_batches: 4
+precision: bf16-mixed
+gradient_clip_val: 1.0
+prefetch_factor: 4
+list_of_ids_paths: /home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_27/PD_training_set_20_07_26.parquet
+data_folder: /mnt/beegfs02/scratch/a_morelli/model_training/shards/PD/final_png_whitebg_21_07_26
+grid_dict_path: /home/a_morelli/datasets/id_lists/h5/PD_data_h5
+class_col: diag_park_final1_quest
+num_channels: 1
+huggingface_transform: False
+CHECKPOINT_PATH: /home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints
+OUTPUT_PATH: /home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results
+SOURCE_PATH: /home/a_morelli/models/model_training_logs/PD/
+timestamp: 2026-10-26 17:57:50
+best_epoch: 23
+best_val_loss: 1.1737624406814575
+best_val_acc: 0.8708738088607788
+best_train_acc: 0.732250452041626
+current_version: 27
+optimization_groups: [{'names': ['vision_model.features.0'], 'lr': 5e-05, 'lr_name': 'lr_stem'}, {'names': ['vision_model.features.1'], 'lr': 5e-05, 'lr_name': 'lr_1'}, {'names': ['vision_model.features.2', 'vision_model.features.3'], 'lr': 5e-05, 'lr_name': 'lr_2'}, {'names': ['vision_model.features.4', 'vision_model.features.5'], 'lr': 5e-05, 'lr_name': 'lr_3'}, {'names': ['vision_model.features.6', 'vision_model.features.7', 'vision_model.final_norm'], 'lr': 5e-05, 'lr_name': 'lr_4'}, {'names': ['classifier'], 'lr': 0.0005, 'lr_name': 'lr_head'}]
 
 ----------------------------------------------
 |                SLURM EPILOG                |
 ----------------------------------------------
-Job ID: 6511544
+Job ID: 6517863
 Cluster: flamingo
 User/Group: a_morelli/gs_hpc_u1018
-Nodelist: n32
+Nodelist: n03
 Nodes: 1
 Cores per node: 10
-Job started at: 2026-12-07 16:02:53
-Job ended at:   2026-12-07 16:04:14
-Job Wall-clock time: 00:01:21
-CPU Utilized: 00:00:22
-CPU Efficiency: 2.72% of 00:13:30 core-walltime
-Memory Utilized: 402.02 MB
-Memory Efficiency: 2.45% of 16.00 GB
+Job started at: 2026-12-08 22:50:07
+Job ended at:   2026-12-08 22:50:20
+Job Wall-clock time: 00:00:13
+CPU Utilized: 00:00:08
+CPU Efficiency: 6.15% of 00:02:10 core-walltime
+Memory Utilized: 556.72 MB
+Memory Efficiency: 3.40% of 16.00 GB

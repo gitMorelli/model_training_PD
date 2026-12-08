@@ -959,8 +959,9 @@ def inspect_statistics_PD():
         print(f"Column: {col}")   
 
 def open_exp_parameters():
-    path = "/home/a_morelli/models/model_training_logs/pre_trained_models/E3N/convnext_tiny_model_results/checkpoints/v_2/exp_params.pkl"
-    path = "/home/a_morelli/models/model_training_logs/PD/identity_model_results/checkpoints/v_4/exp_params.pkl"
+    #path = "/home/a_morelli/models/model_training_logs/pre_trained_models/E3N/convnext_tiny_model_results/checkpoints/v_2/exp_params.pkl"
+    path = "/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_27/exp_params.pkl"
+    #path = "/home/a_morelli/models/model_training_logs/PD/identity_model_results/checkpoints/v_4/exp_params.pkl"
     #path = "/home/a_morelli/models/model_training_logs/PD/representation_extraction/convnext_tiny/10112026_183319/metadata_PD.json"
     #load the exp_params.pkl file and print the keys and values
     with open(path, "rb") as f:
@@ -968,7 +969,7 @@ def open_exp_parameters():
     print("Experiment Parameters:")
     for key, value in exp_params.items():
         print(f"{key}: {value}")
-    assert 1==0
+    return
 
 def inspect_columns(): 
     load_path = "/home/a_morelli/datasets/id_lists/final_table_for_matching_splitted_13_7_26_pre_training.parquet" 
@@ -2319,6 +2320,27 @@ def prepare_case_dt_datasets():
     print(f"Dataframe with case_dt columns saved to {save_path}")
     return
 
+def prepare_age_datasets():
+    source_folder = "/home/a_morelli/datasets/id_lists/"
+    path_df_with_times = os.path.join(source_folder, "final_table_for_matching_splitted_13_7_26.csv")
+    df_w_times = pd.read_csv(path_df_with_times)
+    to_convert = [f'dateq{i}' for i in range(1, 14)]+['date_suivi_diag1_quest','birth_date']
+    #convert the columns in to_convert to datetime format
+    for col in to_convert:
+        df_w_times[col] = pd.to_datetime(df_w_times[col], errors='coerce', format='%Y-%m-%d')
+    #create a new column age_q{i} for i in 1..13 
+    for i in range(1, 14):
+        df_w_times[f'age_q{i}'] = (df_w_times[f'dateq{i}'] - df_w_times['birth_date']).dt.days / 365.25
+
+    #drop all columns apart from ident_projet, age_q{i} and birth_date
+    cols_to_keep = ['ident_projet', 'birth_date'] + [f'age_q{i}' for i in range(1, 14)]
+    df_w_times = df_w_times[cols_to_keep]
+
+    timestamp = pd.Timestamp.now().strftime("%d_%m_%y")
+    save_path = os.path.join(source_folder, "age_df", f"age_df_{timestamp}.parquet")
+    df_w_times.to_parquet(save_path, index=False)
+    print(f"Age dataframe saved to {save_path}")
+
 
 # MARK: estimate average number of frames per subject
 def estimate_average_frames_per_subject(batch_size=32, num_batches=10):
@@ -2486,4 +2508,6 @@ def check_label_match(df1,df2):
 
 if __name__ == "__main__":
     #inspect_questionnaire_pattern_file()
-    inspect_feature_extraction_results()
+    #inspect_feature_extraction_results()
+    #prepare_age_datasets()
+    open_exp_parameters()
