@@ -35,6 +35,12 @@ params = {
     #clip-vit-large-patch14-inter
     "seed": 42,
 
+    # ---- resume an interrupted run --------------------------------------------
+    # Run folder (…/trained_models/cv_<model>/v_N) of an interrupted "cv" run, or None.
+    # Every cv run saves a checkpoint there; with resume_dir (or --resume) the finished
+    # configurations are not run again. Settings, data and folds must be unchanged.
+    "resume_dir": "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/trained_models/cv_xgb/v_1", #path or none
+
     "class_col": "diag_park_final1_quest",
     "grouped": False,                     # kept for prepare_exclusion_sets_PD
     "filter_missing": "last_q",
@@ -56,7 +62,7 @@ params = {
 
     # ---- search -----------------------------------------------------------
     "mode": "cv",                         # "cv" | "holdout"
-    "selected_model": "logreg",              # fixed for the whole search; logreg, rf, xgb, lgbm, catboost, mlp
+    "selected_model": "xgb",              # fixed for the whole search; logreg, rf, xgb, lgbm, catboost, mlp
     "n_splits": 5,
     "n_repeats": 1,                       # >1 = repeated grouped k-fold, steadier ranking
     "select_by": "mean_pr_auc",           # "mean_pr_auc" | "pooled_pr_auc"
@@ -80,7 +86,7 @@ params = {
         "preprocessing": [
             {"impute": ["median",None], "use_pca": [False], "max_nan_frac": [0.95],
              "fit_preprocessing_on": ["all"]},     # "original": only with copies
-            {"impute": ["median"], "use_pca": [True], "n_components": [50],
+            {"impute": ["median"], "use_pca": [True], "n_components": [0.95], #N_components can also be int
              "max_nan_frac": [0.95], "fit_preprocessing_on": ["all"]},
         ],
         #fit_preprocessing_on -> "all": the preprocessing learns from the same rows as the model; "original": the preprocessing learns only from copy 0
@@ -94,7 +100,7 @@ params = {
         # train_on "copies": train on the sampled patterns (copies 1..k), copy 0 (own
         # pattern) only for out-of-fold / val scores; "all" also trains on copy 0
         "training": {"row_weighting": ["subject", "none"], "train_on": ["copies"]},
-        "aggregation": {"method": ["mean", "majority"], "threshold": [0.5]},
+        "aggregation": {"method": ["mean"], "threshold": [0.5]}, #mean,majority
     },
 
     # used when mode == "holdout" (missing keys take the package defaults)
@@ -109,12 +115,6 @@ params = {
     "importance": True,
     "importance_group_by": "prop",        # prop | key | column
     "importance_repeats": 10,
-
-    # ---- resume an interrupted run --------------------------------------------
-    # Run folder (…/trained_models/cv_<model>/v_N) of an interrupted "cv" run, or None.
-    # Every cv run saves a checkpoint there; with resume_dir (or --resume) the finished
-    # configurations are not run again. Settings, data and folds must be unchanged.
-    "resume_dir": None,
 
     # ---- quick test on the real data, without the full search ---------------
     # Runs the whole script (loading, masking, copies, CV, final fit, analysis) on a

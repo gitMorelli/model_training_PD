@@ -16,7 +16,7 @@ experiment:
   pre_training: false  # if true the model is pre-trained on a large dataset of images and the classification head is trained on the PD dataset, if false the model is trained from scratch on the PD dataset
   bce_aux_weight: 0.3  # weight for the BCE loss on the auxiliary output (the one that predicts the case-control group)
   synthetic: null  # ALL_SYNTHETIC_TRANSFORMS or null
-  selected_properties: [] #[etudegp, profq2, lateralite, relative_age, age_q*] #; null or [] means no conditioning on covariates
+  selected_properties: [etudegp, profq2, lateralite, relative_age, age_q*] #; null or [] means no conditioning on covariates
   #others: case_dt_dateq*
   global_fusion: late  # early, late
 
