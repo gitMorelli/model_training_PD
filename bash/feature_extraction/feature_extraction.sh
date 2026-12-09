@@ -42,7 +42,7 @@ $ENV_PYTHON -u -m src.scripts.feature_extraction_from_shard extract \
     --offsets-csv /home/a_morelli/datasets/id_lists/ids_to_shards/final_png_whitebg_21_07_26_id_to_shard_offsets.csv \
     --root        /mnt/beegfs02/scratch/a_morelli/model_training/shards/PD/final_png_whitebg_21_07_26 \
     --grid-path   /home/a_morelli/datasets/id_lists/h5/PD_data_h5 \
-    --out-dir     /home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards \
+    --out-dir     /home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26 \
     --chunk 200 \
     --num-tasks $NUM_TASKS \
     --workers 30 \

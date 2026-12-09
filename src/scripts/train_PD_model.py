@@ -466,9 +466,10 @@ def litmodel_initialization(model, counts,write_log, define_optimization_groups,
     else:
         write_log(f"Counts of samples per class, used in balancing: {counts}")
         total_units = sum(counts)  # total number of samples in all classes 
-
+        write_log(f"Total units in training set: {total_units}")
+        
         #update the count if i am not training on sequences but cross_sectionally
-        if exp_params.get('cross_sectional_steps_per_subject', None) is not None:
+        if exp_params.get('cross_sectional_train', False) and exp_params.get('cross_sectional_steps_per_subject', None) is not None:
             total_units *= exp_params['cross_sectional_steps_per_subject']
             write_log(f"Total units after cross-sectional steps per subject: {total_units}")
         
