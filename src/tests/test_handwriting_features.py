@@ -141,3 +141,14 @@ def test_polarity_independent():
                                  include=["basic_size", "lbp_pdf", "pd_pdad"])
     for k in a:
         assert a[k] == pytest.approx(b[k], nan_ok=True), k
+
+
+@pytest.mark.parametrize("bright", [True, False])
+def test_otsu_on_two_tone_images(bright):
+    """threshold_otsu returns the darker value on a 0/255 image: the ink mask
+    must still be the strokes, not the whole image."""
+    img, xs, ys = scenario("shapes", ink_bright=bright)
+    fixed = extract_image_properties(img, xs, ys, ink_is_bright=bright, include=["basic_size"])
+    otsu = extract_image_properties(img, xs, ys, ink_is_bright=bright, use_otsu=True,
+                                    include=["basic_size"])
+    assert otsu["cell_ink_area_mean"] == pytest.approx(fixed["cell_ink_area_mean"])
