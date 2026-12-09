@@ -27,5 +27,7 @@ for V in X number hand_sentences_full hand; do
         --variants "$V" \
         --n 400 \
         --dark-ink \
-        --out "$OUT/$V"
+        --out "$OUT/$V" \
+        --min-ink-pixels 56 \
+        --min-component-area 8 
 done

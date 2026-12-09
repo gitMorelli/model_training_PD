@@ -4,7 +4,7 @@
 #SBATCH --nodes=1                     # 1 node per array task
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=124G
-#SBATCH --time=03:00:00
+#SBATCH --time=06:00:00
 #SBATCH --partition=shortq
 #SBATCH --output=/home/a_morelli/vscode_projects/model_training/results/feature_extraction/hw_feat_%A_%a.out
 #SBATCH --error=/home/a_morelli/vscode_projects/model_training/results/feature_extraction/hw_feat_%A_%a.err

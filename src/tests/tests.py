@@ -1123,8 +1123,8 @@ def inspect_case_dt_file():
     _show_columns(case_dt_df)
 
 def inspect_feature_extraction_results():
-    #load_path = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/final_png_whitebg_21_07_26_pattern_info_features.csv"
-    load_path = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/17092026/statistics_PD.csv"
+    load_path = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/final_png_whitebg_21_07_26_pattern_info_features.csv"
+    #load_path = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/17092026/statistics_PD.csv"
     df = pd.read_csv(load_path)
     _show_columns(df)
 
@@ -2418,6 +2418,18 @@ def expected_steps_per_subject(sampler, chunk_lookup, filter_modality=None, spli
     s = pd.Series(steps, index=pd.Index(sampler.uids, name="unique_id"), name=f"expected_steps_{split}")
     return s if uids is None else s.loc[list(uids)]
 
+# MARK: tests feature extraction
+def check_extra_chunks_in_grids():
+    c = pd.read_csv("/home/a_morelli/vscode_projects/model_training/results/tests/check_thresholds/X/cells.csv")
+    n = c[c.ink >= 12].groupby("uid").size()
+    num = c.groupby("uid").num.first().reindex(n.index)
+    extra = n[n > num]
+    print(len(extra)); print((n - num)[n > num].head(20))
+    # if chunks fill the grid in row-major order, the unexpected cells are the ones at index >= num
+    print(c[c.uid.isin(extra.index) & (c.ink > 0) & (c.cell >= c.num)][["uid", "cell", "ink", "n_comp"]].head(20))
+
+    ids = ["A5J0X2H8_0375", "B0H3C1R2_0781", "D0F2V9L8_0598"]
+    print(c[c.uid.isin(ids)].groupby(["uid", "q"]).agg(num=("num", "first"), cells=("cell", "nunique")))
 
 # MARK: others
 import torch
