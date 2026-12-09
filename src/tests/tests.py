@@ -1123,8 +1123,8 @@ def inspect_case_dt_file():
     _show_columns(case_dt_df)
 
 def inspect_feature_extraction_results():
-    load_path = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/final_png_whitebg_21_07_26_pattern_info_features.csv"
-    #load_path = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/17092026/statistics_PD.csv"
+    #load_path = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/final_png_whitebg_21_07_26_pattern_info_features.csv"
+    load_path = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/17092026/statistics_PD.csv"
     df = pd.read_csv(load_path)
     _show_columns(df)
 
@@ -2543,4 +2543,4 @@ if __name__ == "__main__":
     #inspect_questionnaire_pattern_file()
     #inspect_feature_extraction_results()
     #prepare_age_datasets()
-    inspect_pattern_df_file()
+    inspect_feature_extraction_results()

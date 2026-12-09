@@ -23,6 +23,7 @@ src/tests/test_handwriting_features.py  ground-truth sanity tests
 ```python
 from src.utils.handwriting_features import (extract_image_properties,
     extract_generic_features, extract_pd_features, output_columns, list_features)
+    
 
 props = extract_image_properties(img, xs, ys)                 # all features (old args still work)
 props = extract_image_properties(img, xs, ys, groups=("pd",)) # one group

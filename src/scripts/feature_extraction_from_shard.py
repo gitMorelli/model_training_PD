@@ -55,8 +55,11 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from src.utils.handwriting_features.old import extract_image_properties
+#old function
+#from src.utils.handwriting_features.old import extract_image_properties
 #new function
+from src.utils.handwriting_features import (extract_image_properties,
+    extract_generic_features, extract_pd_features, output_columns, list_features)
 from src.utils.data_loading.grid_loading import load_grid_dict_from_path, grid_lookup
 
 KEY = ["unique_id", "ext", "shard"]   # identifies one image row in the CSV
@@ -64,14 +67,16 @@ FEAT_PREFIX = "hf_"                    # avoids clashes with existing CSV column
 
 # whitebg dataset -> ink is DARK on a light background.
 EXTRACT_KWARGS = dict(
-    threshold=128,
+    threshold=128, #ignored if otsu is used
     ink_is_bright=False,
-    use_otsu=False,
+    use_otsu=True,
     min_ink_pixels=12,
     min_component_area=8,
-    compute_slant=True,
     trend_keys=("bbox_height", "ink_area", "stroke_width_mean", "fill_ratio"),
-    reductions=("mean", "std", "median", "iqr"),
+    reductions=("mean", "std"), #"median", "iqr"
+    legacy_compat=False, 
+    exclude=["slant_shear"],
+    trend_min_points = 4
 )
 
 

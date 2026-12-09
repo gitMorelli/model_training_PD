@@ -45,4 +45,5 @@ $ENV_PYTHON -u -m src.scripts.feature_extraction_from_shard extract \
     --out-dir     /home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards \
     --chunk 200 \
     --num-tasks $NUM_TASKS \
-    --workers 30
+    --workers 30 \
+    --variants X number hand_sentences_full hand #i exclude the number_random modality because it is not relevant in feature extraction
