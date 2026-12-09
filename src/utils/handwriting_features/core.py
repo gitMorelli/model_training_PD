@@ -161,9 +161,15 @@ def ink_runs(mask_2d, axis=0):
 def binarize(gray_u8, threshold=128, ink_is_bright=True, use_otsu=False):
     """Boolean ink mask from a uint8 grayscale array."""
     if use_otsu:
+        # skimage's convention: foreground = image > threshold.  On an already
+        # two-tone image threshold_otsu returns the darker value, so ">=" would
+        # turn every pixel into ink when the ink is bright.
         from skimage.filters import threshold_otsu
         lo, hi = int(gray_u8.min()), int(gray_u8.max())
-        threshold = threshold_otsu(gray_u8) if hi > lo else (lo + 1 if ink_is_bright else lo - 1)
+        if hi == lo:
+            return np.zeros(gray_u8.shape, dtype=bool)
+        t = threshold_otsu(gray_u8)
+        return gray_u8 > t if ink_is_bright else gray_u8 <= t
     return gray_u8 >= threshold if ink_is_bright else gray_u8 <= threshold
 
 
