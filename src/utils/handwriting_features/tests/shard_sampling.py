@@ -38,7 +38,9 @@ def add_sampling_args(p):
 
 
 def shard_samples(a):
-    """Yield (info, PIL image, xs, ys) for a random sample of gridded images."""
+    """Yield (info, PIL image, xs, ys) for a random sample of gridded images.
+    ``info["sample"]`` identifies the sampled row: group by it, not by uid
+    (the same unique_id can appear in several rows, e.g. in two shards)."""
     import src.scripts.feature_extraction_from_shard as fes
     from PIL import Image
     df = fes.load_todo(a.pattern_csv, a.offsets_csv, a.variants, a.questions)
@@ -54,7 +56,7 @@ def shard_samples(a):
         return fh.read(int(size))
 
     try:
-        for r in df.to_dict("records"):
+        for i, r in enumerate(df.to_dict("records")):
             meta = {} if pd.isna(r["json_shard"]) else json.loads(
                 read(r["json_shard"], r["json_offset"], r["json_size"]))
             try:
@@ -69,7 +71,8 @@ def shard_samples(a):
             img.load()
             xs = [0] + sorted(grid[0, :].tolist()) + [img.width]
             ys = [0] + sorted(grid[1, :].tolist()) + [img.height]
-            yield dict(uid=r["unique_id"], q=r["q"], modality=r["modality"], num=num), img, xs, ys
+            yield (dict(sample=i, uid=r["unique_id"], ext=r["ext"], shard=r["shard"], q=r["q"],
+                        modality=r["modality"], num=num), img, xs, ys)
     finally:
         for fh in handles.values():
             fh.close()
@@ -78,11 +81,12 @@ def shard_samples(a):
 def local_samples(a):
     from PIL import Image
     from src.utils.handwriting_features.synthetic import auto_grid
-    for f in sorted(glob.glob(a.images)):
+    for i, f in enumerate(sorted(glob.glob(a.images))):
         img = Image.open(f)
         img.load()
         xs, ys = auto_grid(img) if a.auto_grid else ([0, img.width], [0, img.height])
-        yield dict(uid=Path(f).stem, q=-1, modality="local", num=np.nan), img, xs, ys
+        yield (dict(sample=i, uid=Path(f).stem, ext=Path(f).suffix.lstrip("."), shard="local",
+                    q=-1, modality="local", num=np.nan), img, xs, ys)
 
 
 def iter_samples(a):

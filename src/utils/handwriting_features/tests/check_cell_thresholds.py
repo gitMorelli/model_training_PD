@@ -100,8 +100,8 @@ def collect(samples, a):
             cells.append(dict(info, cell=idx, ink=n, n_comp=nc, cell_px=m.size,
                               largest_comp=int(sizes.max()) if nc else 0))
             for k, s in enumerate(sizes):
-                comps.append(dict(uid=info["uid"], modality=info["modality"], cell=idx,
-                                  size=int(s), cell_ink=n))
+                comps.append(dict(sample=info["sample"], uid=info["uid"],
+                                  modality=info["modality"], cell=idx, size=int(s), cell_ink=n))
                 if s < 3 * a.min_component_area and n >= a.min_ink_pixels:
                     small_comps.add((m, lab == k + 1, int(s), info["uid"], idx))
             if 0 < n < 4 * a.min_ink_pixels:
@@ -113,6 +113,10 @@ def summarise(cells, comps, a, out):
     lines = []
     pr = lambda s="": (print(s), lines.append(s))  # noqa: E731
     inked = cells[cells.ink > 0]
+    dup = cells.groupby("uid")["sample"].nunique()
+    if (dup > 1).any():
+        pr(f"NOTE: {(dup > 1).sum()} unique_id(s) were sampled in more than one row "
+           f"(same id with another ext / shard?): {list(dup[dup > 1].index[:10])}")
     pr(f"\n== cells: {len(cells)} ({(cells.ink == 0).mean():.1%} with no ink at all)")
     pr("ink px of cells with ink, percentiles: " + ", ".join(
         f"p{q}={np.percentile(inked.ink, q):.0f}" for q in (1, 5, 10, 25, 50)))
@@ -123,9 +127,9 @@ def summarise(cells, comps, a, out):
                "kept cells with no blob >= min_component_area":
                    (kept.largest_comp < a.min_component_area).mean() if len(kept) else np.nan}
         if cells.num.notna().any():
-            per_img = (cells[cells.ink >= t].groupby("uid").size()
-                       .reindex(cells.uid.unique(), fill_value=0))
-            num = cells.groupby("uid").num.first().reindex(per_img.index)
+            per_img = (cells[cells.ink >= t].groupby("sample").size()
+                       .reindex(cells["sample"].unique(), fill_value=0))
+            num = cells.groupby("sample").num.first().reindex(per_img.index)
             d = per_img - num
             row.update({"imgs n_nonempty == num": (d == 0).mean(),
                         "imgs > num (extra cells)": (d > 0).mean(),
@@ -144,7 +148,7 @@ def summarise(cells, comps, a, out):
     rows = []
     for t in COMP_THR:
         small = comps["size"] < t
-        per_cell = comps.assign(small=small).groupby(["uid", "cell"]).small.any()
+        per_cell = comps.assign(small=small).groupby(["sample", "cell"]).small.any()
         rows.append({"min_component_area": t, "blobs counted as fragments": small.mean(),
                      "ink in those blobs": comps["size"][small].sum() / tot,
                      "cells whose n_components changes": per_cell.mean()})
