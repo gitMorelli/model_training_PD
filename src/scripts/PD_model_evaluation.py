@@ -45,6 +45,10 @@ with open(params_path, 'rb') as f:
 exp_params['predict_on_train'] = False
 exp_params['balance_validation'] = False
 exp_params['batch_size'] = 64 if exp_params.get('cross_sectional_train') else 4
+# cross-sectional models only: what a per-step prediction means
+#   'step'       -> the model's output for that questionnaire alone
+#   'cumulative' -> aggregate of the subject's steps up to and including it (what a causal model sees)
+exp_params['cross_sectional_per_step'] = 'step'
 #'precision': "16-mixed",
 
 if exp_params['pre_training']:
@@ -173,6 +177,14 @@ def main(exp_params):
         results_df_pre_diagnosis = {
             g: aggregate_steps_per_subject(df[df['case_dt'].notna() & (df['case_dt'] < 0)], how=agg)
             for g, df in results_df_per_step.items()}
+        # after the subject-level tables, which need each step's own probability
+        per_step_mode = exp_params.get('cross_sectional_per_step', 'step')
+        if per_step_mode not in ('step', 'cumulative'):
+            raise ValueError(f"cross_sectional_per_step must be 'step' or 'cumulative', got {per_step_mode!r}")
+        print(f"[INFO] Per-step predictions of the cross-sectional model: {per_step_mode}", flush=True)
+        if per_step_mode == 'cumulative':
+            results_df_per_step = {g: cumulative_step_predictions(df, how=agg)
+                                   for g, df in results_df_per_step.items()}
     elif per_step:
         print("[INFO] Model has per_step predictions; evaluating per-step predictions")
         results_df_per_step = get_per_step_results_per_group(outputs, time_df, class_names=None)
@@ -226,19 +238,20 @@ def process_results_per_group(save_path,group_name,results, results_df_pre_diagn
         results_df, all_probs, all_preds, all_labels = results[group_name]
         analyze_results(all_probs, all_labels, results_df, split="validation",
                         pos_label=pos_label, threshold=threshold, strategy=strategy,
-                        target_recall=target_recall, plot=True, out_dir_path=save_path)
+                        target=target_recall, plot=True, out_dir_path=save_path)
 
         if exp_params.get('cross_sectional_train', False) and results_df_per_step is not None:
             steps = results_df_per_step[group_name]
             analyze_results(steps[['probability_0', 'probability_1']].values, steps['true_label'].values, steps,
-                            split="per_step_validation", pos_label=pos_label, threshold=threshold,
-                            strategy=strategy, target_recall=target_recall, plot=False, out_dir_path=save_path)
+                            split=f"per_step_{exp_params.get('cross_sectional_per_step', 'step')}_validation",
+                            pos_label=pos_label, threshold=threshold,
+                            strategy=strategy, target=target_recall, plot=False, out_dir_path=save_path)
         
         if exp_params['matched_validation']:
             results_df_matched, all_probs_matched, all_preds_matched, all_labels_matched = get_results_matched(results_df, exp_params)
             analyze_results(all_probs_matched, all_labels_matched, results_df_matched, split="matched_validation",
                             pos_label=pos_label, threshold=threshold, strategy=strategy,
-                            target_recall=target_recall, plot=False, out_dir_path=save_path)
+                            target=target_recall, plot=False, out_dir_path=save_path)
 
         #analysis on all pre_diagnosis
         if results_df_pre_diagnosis is not None:
@@ -255,12 +268,12 @@ def process_results_per_group(save_path,group_name,results, results_df_pre_diagn
         }
         analyze_results(all_probs_pre, all_labels_pre, results_df_pre, split="pre_diagnosis_validation",
                                     pos_label=pos_label, threshold=threshold, strategy=strategy,
-                                    target_recall=target_recall, plot=True, out_dir_path=save_path, superimpose_on=superimpose_on)
+                                    target=target_recall, plot=True, out_dir_path=save_path, superimpose_on=superimpose_on)
         if exp_params['matched_validation']:
             results_df_matched_pre, all_probs_matched_pre, all_preds_matched_pre, all_labels_matched_pre = get_results_matched(results_df_pre, exp_params)
             analyze_results(all_probs_matched_pre, all_labels_matched_pre, results_df_matched_pre, split="matched_pre_diagnosis_validation",
                             pos_label=pos_label, threshold=threshold, strategy=strategy,
-                            target_recall=target_recall, plot=False, out_dir_path=save_path)
+                            target=target_recall, plot=False, out_dir_path=save_path)
 
         #longitudinal analysis
         if results_df_per_step is not None: #the trained model returns predictions per step, i can aggregate those
@@ -498,27 +511,78 @@ def litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params):
     return lit_model
 
 # MARK: Helpers cross-sectional analysis
-def aggregate_steps_per_subject(step_df, how="mean_logit", threshold=0.5):
-    """One row per subject, same tuple as get_result_df: (df, probs (N,2), preds, labels)."""
-    if step_df["true_label"].groupby(step_df["unique_id"]).nunique().max() > 1:
+def _step_values(prob_1, how):
+    """Per-step values to aggregate: logits for mean_logit, probabilities otherwise."""
+    p = prob_1.clip(1e-6, 1 - 1e-6)
+    return np.log(p / (1 - p)) if how == "mean_logit" else p
+
+def _values_to_prob(x, how):
+    return 1 / (1 + np.exp(-x)) if how == "mean_logit" else x
+
+def _usable_steps(step_df, require_present):
+    """Steps that count in the aggregate. In a modality-subset group a step without data
+    for the subset only shows the model an imputed blank, so it is left out."""
+    if require_present and "has_modality_data" in step_df:
+        return step_df["has_modality_data"].astype(bool)
+    return pd.Series(True, index=step_df.index)
+
+def aggregate_steps_per_subject(step_df, how="mean_logit", threshold=0.5, require_present=True):
+    """One row per subject, same tuple as get_result_df: (df, probs (N,2), preds, labels).
+
+    With require_present, steps without modality data are left out; a subject with no
+    such step at all falls back to all its steps, so every group keeps the same subjects.
+    """
+    if how not in ("mean_logit", "mean_prob", "max_prob"):
+        raise ValueError(f"unknown aggregation {how!r}")
+    sid = step_df["unique_id"]
+    if step_df["true_label"].groupby(sid).nunique().max() > 1:
         raise ValueError("a subject has steps with different labels")
-    p = step_df["probability_1"].clip(1e-6, 1 - 1e-6)
-    v = np.log(p / (1 - p)) if how == "mean_logit" else p
-    g = step_df.assign(_v=v).groupby("unique_id")
-    if how == "max_prob":
-        p1 = g["_v"].max()
-    else:
-        p1 = g["_v"].mean()
-        if how == "mean_logit":
-            p1 = 1 / (1 + np.exp(-p1))
-    df = pd.DataFrame({"unique_id": p1.index, "true_label": g["true_label"].first().values,
+    use = _usable_steps(step_df, require_present)
+    keep = use | ~use.groupby(sid).transform("any")
+    v = _step_values(step_df["probability_1"], how).where(keep)     # NaN = left out
+    agg = v.groupby(sid).max() if how == "max_prob" else v.groupby(sid).mean()
+    p1 = _values_to_prob(agg, how)
+    df = pd.DataFrame({"unique_id": p1.index,
+                       "true_label": step_df["true_label"].groupby(sid).first().values,
                        "predicted_label": (p1.values > threshold).astype(float),
                        "probability_0": 1 - p1.values, "probability_1": p1.values,
-                       "n_steps": g.size().values})
+                       "n_steps": sid.groupby(sid).size().values,
+                       "n_steps_used": keep.groupby(sid).sum().values})
     if "has_modality_data" in step_df:
-        df["has_modality_data"] = g["has_modality_data"].any().values
+        df["has_modality_data"] = step_df["has_modality_data"].astype(bool).groupby(sid).any().values
     probs = df[["probability_0", "probability_1"]].values
     return df, probs, df["predicted_label"].values, df["true_label"].values
+
+def cumulative_step_predictions(step_df, how="mean_logit", threshold=0.5, require_present=True):
+    """Each step's prediction becomes the aggregate of the subject's steps up to and
+    including it, in questionnaire (slot) order: what a causal model would output there.
+    The step's own probability is kept in probability_1_step.
+
+    Same rule as aggregate_steps_per_subject: steps without modality data are left out
+    once the subject has a step with data; before that, all steps so far are used. So the
+    value at a subject's last pre-diagnosis step equals its pre-diagnosis aggregate.
+    """
+    if how not in ("mean_logit", "mean_prob", "max_prob"):
+        raise ValueError(f"unknown aggregation {how!r}")
+    df = step_df.sort_values(["unique_id", "slot"]).copy()
+    sid = df["unique_id"]
+    v = _step_values(df["probability_1"], how)
+
+    def running(mask):
+        if how == "max_prob":   # NaN until the first step in mask, then carried forward
+            return v.where(mask).groupby(sid).cummax().groupby(sid).ffill()
+        n = mask.astype(float).groupby(sid).cumsum()
+        return v.where(mask, 0.0).groupby(sid).cumsum() / n.replace(0, np.nan)
+
+    use = _usable_steps(df, require_present)
+    run = running(use).fillna(running(pd.Series(True, index=df.index)))
+    p1 = _values_to_prob(run, how)
+    df["probability_1_step"] = df["probability_1"]
+    df["probability_1"] = p1
+    df["probability_0"] = 1 - p1
+    df["predicted_label"] = (p1 > threshold).astype(float)
+    df["n_steps_seen"] = sid.groupby(sid).cumcount() + 1
+    return df
 
 # MARK: Tests
 def check_for_determinism(outputs, val_loader, lit_model, trainer, exp_params, save_path, VERBOSE, CLASS_COL, 
