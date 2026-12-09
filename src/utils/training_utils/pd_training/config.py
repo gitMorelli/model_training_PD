@@ -120,6 +120,10 @@ class EvalConfig:
     # AveragePrecision keeps every score in memory; skip it on train by default.
     # With windowing on, the buffer is much smaller, so False is often affordable.
     drop_train_pr_auc: bool = True
+    # Cross-sectional mode: each batch row is one step, so also log "val_subject/..."
+    # metrics after grouping a validation run's steps by subject (binary only).
+    subject_level_metrics: bool = False
+    subject_agg: str = "mean_logit"   # one of metrics.AGGREGATIONS
 
     @property
     def aligned(self) -> bool:

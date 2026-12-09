@@ -5,12 +5,14 @@ from typing import Optional, Sequence
 
 import torch.nn as nn
 import torch
+from torchmetrics.functional.classification import binary_average_precision
 
 from ..batch import PDBatch
 from ..config import DataShape, EvalConfig, LossConfig, OptimConfig, SchedulerConfig
 from ..losses import (ClassificationLoss,SilentPositiveLoss, binary_pos_weight, inverse_frequency_weights,
                       n_stat_classes, validate_class_counts)
-from ..metrics import build_score_metrics, logits_to_preds, probs_and_preds, scores_for_metrics
+from ..metrics import (SubjectAggregator, build_score_metrics, class_stats_payload, logits_to_preds,
+                       probs_and_preds, scores_for_metrics)
 from .base import PDModuleBase
 
 
@@ -81,6 +83,13 @@ class PDClassificationModule(PDModuleBase):
         self.train_metrics = build_score_metrics(k, "train/", include_pr_auc=not eval_cfg.drop_train_pr_auc)
         self.val_metrics = build_score_metrics(k, "val/")
 
+        # cross-sectional mode: regroup each validation run's steps by subject
+        self.subject_agg = None
+        if eval_cfg.subject_level_metrics:
+            if k != 2:
+                raise ValueError("subject_level_metrics supports binary problems only")
+            self.subject_agg = SubjectAggregator(eval_cfg.subject_agg)
+
     # ---- outputs -> loss inputs --------------------------------------------------------
     def _split_outputs(self, outputs, b: PDBatch):
         """-> (logits for the loss, targets for the loss, subject-level logits)."""
@@ -127,6 +136,8 @@ class PDClassificationModule(PDModuleBase):
         # underneath us. Val is always Lightning's (reset per val run).
         if stage == "val" or self.train_window_stats is None:
             self.log_dict(scores, on_step=False, on_epoch=True, batch_size=bsz)
+        if stage == "val" and self.subject_agg is not None:
+            self.subject_agg.update(b.subject_ids, scores_for_metrics(subject_logits, self.num_classes), labels)
 
         if stage == "train":
             self.train_samples_seen += bsz
@@ -206,6 +217,29 @@ class PDClassificationModule(PDModuleBase):
         # ModelCheckpoint / EarlyStopping monitors keep working.
         if "val/balanced_accuracy" in payload:
             self.log("val/balanced_acc", payload["val/balanced_accuracy"], prog_bar=True)
+
+    def on_validation_epoch_end(self):
+        super().on_validation_epoch_end()
+        if self.subject_agg is None:
+            return
+        if self.trainer.sanity_checking:
+            self.subject_agg.reset()
+            return
+        probs, labels, steps = self.subject_agg.compute()   # collective: every rank calls it
+        self.subject_agg.reset()
+        if labels.numel() == 0:
+            return
+        preds = (probs > 0.5).long()
+        n = torch.bincount(labels, minlength=2).tolist()
+        correct = torch.bincount(labels[preds == labels], minlength=2).tolist()
+        # per-class recall, subject counts and balanced accuracy, as for the step level
+        payload, _, _ = class_stats_payload(n, correct, "val_subject")
+        if min(n) > 0:
+            payload["val_subject/pr_auc"] = binary_average_precision(probs, labels).item()
+        payload["val_subject/mean_steps"] = steps.mean().item()
+        # identical on every rank after compute(), so no sync is needed
+        for name, v in payload.items():
+            self.log(name, v, prog_bar=(name == "val_subject/balanced_accuracy"))
 
     def describe(self):
         counts = ", ".join(f"Class {i}: {int(c)}" for i, c in enumerate(self.class_counts))

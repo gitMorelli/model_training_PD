@@ -475,7 +475,9 @@ def litmodel_initialization(model, counts,write_log, define_optimization_groups,
         shape = DataShape(total_units=total_units, batch_size=exp_params['batch_size'], world_size=1,
                   accumulate_grad_batches=exp_params['accumulate_grad_batches'], num_epochs=exp_params['num_epochs'])
         eval_cfg = EvalConfig(val_check_interval=exp_params['val_check_interval'], align_train_metrics_to_val=exp_params['align_train_metrics_to_val'],
-                              min_window_steps=exp_params['min_window_steps'])
+                              min_window_steps=exp_params['min_window_steps'],
+                              subject_level_metrics=exp_params.get('cross_sectional_train', False),
+                              subject_agg=exp_params.get('subject_agg', 'mean_logit'))
         sched = SchedulerConfig(kind=exp_params['lr_scheduling'], warmup_fraction=exp_params['warmup_fraction'], 
                                 eta_min=exp_params['eta_min_cosine'], stage1_fraction=exp_params['stage1_fraction'], stage1_lr_names=exp_params['stage1_lr_names'])
         loss_cfg = LossConfig(use_balanced_weights=exp_params['use_balanced_weights'], balanced_data=exp_params['balanced_data'], loss_name=exp_params['loss_name'], **exp_params['loss_kwargs'])
