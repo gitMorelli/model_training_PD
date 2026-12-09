@@ -44,7 +44,7 @@ with open(params_path, 'rb') as f:
 
 exp_params['predict_on_train'] = False
 exp_params['balance_validation'] = False
-exp_params['batch_size'] = 4
+exp_params['batch_size'] = 64 if exp_params.get('cross_sectional_train') else 4
 #'precision': "16-mixed",
 
 if exp_params['pre_training']:
@@ -140,11 +140,17 @@ def main(exp_params):
     has_causal = callable(getattr(lit_model.model, 'forward_prefixes_subsets', False))
     # a per-step model with a causal mixer already gives causal per-step outputs
     need_causal_pass = has_causal and not per_step 
+    cross_sectional = exp_params.get('cross_sectional_train', False)
+    if cross_sectional:
+        need_causal_pass = False                  # a one-step prefix is the step itself
+        lit_model.predict_cross_sectional = True
     if has_causal:
         print("[INFO] Model supports causal predictions", flush=True)
+    if cross_sectional:
+        print("[INFO] Model is trained on cross-sectional data", flush=True)
 
     time_df = None
-    if per_step or need_causal_pass:
+    if per_step or need_causal_pass or cross_sectional:
         time_df = pd.read_parquet(return_dt_path(exp_params['list_of_ids_paths']))
     
     lit_model.predict_causal = need_causal_pass
@@ -159,7 +165,15 @@ def main(exp_params):
     # model's own per-step outputs: causal only if the mixer is causal
     results_df_per_step = None
     results_df_pre_diagnosis = None
-    if per_step:
+    if cross_sectional:
+        print("[INFO] Cross-sectional model: aggregating per-step predictions per subject")
+        agg = exp_params.get('subject_agg', 'mean_logit')
+        results_df_per_step = get_per_step_results_per_group(outputs, time_df)
+        results = {g: aggregate_steps_per_subject(df, how=agg) for g, df in results_df_per_step.items()}
+        results_df_pre_diagnosis = {
+            g: aggregate_steps_per_subject(df[df['case_dt'].notna() & (df['case_dt'] < 0)], how=agg)
+            for g, df in results_df_per_step.items()}
+    elif per_step:
         print("[INFO] Model has per_step predictions; evaluating per-step predictions")
         results_df_per_step = get_per_step_results_per_group(outputs, time_df, class_names=None)
         # prefix predictions: each step sees only steps <= itself, for any mixer
@@ -213,6 +227,13 @@ def process_results_per_group(save_path,group_name,results, results_df_pre_diagn
         analyze_results(all_probs, all_labels, results_df, split="validation",
                         pos_label=pos_label, threshold=threshold, strategy=strategy,
                         target_recall=target_recall, plot=True, out_dir_path=save_path)
+
+        if exp_params.get('cross_sectional_train', False) and results_df_per_step is not None:
+            steps = results_df_per_step[group_name]
+            analyze_results(steps[['probability_0', 'probability_1']].values, steps['true_label'].values, steps,
+                            split="per_step_validation", pos_label=pos_label, threshold=threshold,
+                            strategy=strategy, target_recall=target_recall, plot=False, out_dir_path=save_path)
+        
         if exp_params['matched_validation']:
             results_df_matched, all_probs_matched, all_preds_matched, all_labels_matched = get_results_matched(results_df, exp_params)
             analyze_results(all_probs_matched, all_labels_matched, results_df_matched, split="matched_validation",
@@ -476,6 +497,28 @@ def litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params):
         load_legacy_state_dict(lit_model, ckpt["state_dict"])
     return lit_model
 
+# MARK: Helpers cross-sectional analysis
+def aggregate_steps_per_subject(step_df, how="mean_logit", threshold=0.5):
+    """One row per subject, same tuple as get_result_df: (df, probs (N,2), preds, labels)."""
+    if step_df["true_label"].groupby(step_df["unique_id"]).nunique().max() > 1:
+        raise ValueError("a subject has steps with different labels")
+    p = step_df["probability_1"].clip(1e-6, 1 - 1e-6)
+    v = np.log(p / (1 - p)) if how == "mean_logit" else p
+    g = step_df.assign(_v=v).groupby("unique_id")
+    if how == "max_prob":
+        p1 = g["_v"].max()
+    else:
+        p1 = g["_v"].mean()
+        if how == "mean_logit":
+            p1 = 1 / (1 + np.exp(-p1))
+    df = pd.DataFrame({"unique_id": p1.index, "true_label": g["true_label"].first().values,
+                       "predicted_label": (p1.values > threshold).astype(float),
+                       "probability_0": 1 - p1.values, "probability_1": p1.values,
+                       "n_steps": g.size().values})
+    if "has_modality_data" in step_df:
+        df["has_modality_data"] = g["has_modality_data"].any().values
+    probs = df[["probability_0", "probability_1"]].values
+    return df, probs, df["predicted_label"].values, df["true_label"].values
 
 # MARK: Tests
 def check_for_determinism(outputs, val_loader, lit_model, trainer, exp_params, save_path, VERBOSE, CLASS_COL, 

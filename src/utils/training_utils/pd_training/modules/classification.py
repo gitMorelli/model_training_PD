@@ -56,6 +56,7 @@ class PDClassificationModule(PDModuleBase):
                          example_input_array=example_input_array)
         self.predict_subsets = None #on which subsets to compute predictions
         self.predict_causal = False # predict_causal          # bool, default False
+        self.predict_cross_sectional = False # predict_cross_sectional  # bool, default False
         self.causal_max_cost = 200_000 #causal_max_cost        # e.g. 200_000; lower it if you hit OOM
         self.save_hyperparameters(ignore=["model", "example_input_array"])
 
@@ -152,7 +153,16 @@ class PDClassificationModule(PDModuleBase):
                 and getattr(self.model.classifier, 'modality_aware', False))
 
     def _pack(self, outputs, b, present=None, tok_present=None, causal=False):
+        
         token_logits, subject_logits = outputs if (self.per_step or causal) else (None, outputs)
+        if token_logits is None and self.predict_cross_sectional:
+            if not bool((b.lengths == 1).all()):
+                raise ValueError("predict_cross_sectional needs one-step sequences "
+                                "(load the data with exp_params['cross_sectional_train'] = True)")
+            token_logits = subject_logits
+            if tok_present is None:
+                tok_present = present
+
         probs, preds = probs_and_preds(subject_logits, self.num_classes)
         out = {"probs": probs.detach().cpu(),
                "preds": preds.detach().cpu(),
