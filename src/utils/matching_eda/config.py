@@ -16,11 +16,8 @@ DEFAULT_PATHS = {
     "pattern": "/home/a_morelli/datasets/id_lists/pattern_dfs/pattern_df_20261204_115429.csv",
     # ---- all subjects / subjects not selected in matching ----
     "unmatched": "/home/a_morelli/datasets/id_lists/final_table_for_matching_splitted_13_7_26_pre_training.parquet",
-    # age_q1..13 plus relative_age and birth_date for every subject (matched + unmatched)
+    # age_q1..13 plus relative_age, birth_date and follow_up_time for every subject (matched + unmatched)
     "age": "/home/a_morelli/datasets/id_lists/age_df_08_12_26.parquet",
-    # used ONLY to compute follow_up_time (from date_suivi_diag1_quest) for the subjects above;
-    # subjects that are in neither the training nor the unmatched file are ignored. None = skip.
-    "all_info": "/home/a_morelli/datasets/id_lists/final_table_with_all_info_8_7_26.csv",
 }
 
 # ---- id columns ----
@@ -60,14 +57,7 @@ AGREEMENT_INFO_VARIABLES = ["lateralite"]                   # not matched on; ag
 RELATIVE_AGE_TOLERANCE = 1.0
 
 # covariates read from the age file (fill the pre-matching pool, checked against the training file)
-AGE_FILE_COVARIATES = ["relative_age", "birth_date"]
-
-# follow_up_time = (FOLLOW_UP_END - start) in years. The start is calibrated on the training
-# subjects (which already have follow_up_time): either a per-subject date column among
-# FOLLOW_UP_START_CANDIDATES, or one fixed origin date, whichever reproduces the stored values best.
-FOLLOW_UP_END = "date_suivi_diag1_quest"
-FOLLOW_UP_START_CANDIDATES = ["dateq1", "date_inclusion", "date_entree"]
-FOLLOW_UP_TOLERANCE_YEARS = 0.1      # p95 calibration error above this -> warning in the report
+AGE_FILE_COVARIATES = ["relative_age", "birth_date", "follow_up_time"]
 
 # ---- analysis settings ----
 SMD_THRESHOLD = 0.1

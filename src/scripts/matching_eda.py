@@ -19,10 +19,8 @@ PATHS = {
     "dt": os.path.join(ID_LISTS, "dt_19_11_26.parquet"),
     "pattern": os.path.join(ID_LISTS, "pattern_dfs/pattern_df_20261204_115429.csv"),
     "unmatched": os.path.join(ID_LISTS, "final_table_for_matching_splitted_13_7_26_pre_training.parquet"),
-    # age_q1..13 + relative_age + birth_date for all subjects
+    # age_q1..13 + relative_age + birth_date + follow_up_time for all subjects
     "age": os.path.join(ID_LISTS, "age_df_08_12_26.parquet"),
-    # only used to compute follow_up_time from date_suivi_diag1_quest (None = skip)
-    "all_info": os.path.join(ID_LISTS, "final_table_with_all_info_8_7_26.csv"),
 }
 
 OUT_DIR = os.path.join("/home/a_morelli/models/model_training_logs/PD/matching_eda",

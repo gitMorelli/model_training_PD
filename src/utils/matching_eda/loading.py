@@ -108,12 +108,6 @@ def load_inputs(paths=None, notes=None):
     for k in ["training", "dt", "pattern", "unmatched", "age"]:
         raw[k] = _read(paths[k])
         notes.add(f"loaded {k}: {raw[k].shape[0]} rows x {raw[k].shape[1]} cols ({os.path.basename(paths[k])})")
-    raw["all_info"] = None
-    if paths.get("all_info"):
-        wanted = {C.PID, C.UID, C.FOLLOW_UP_END, *C.FOLLOW_UP_START_CANDIDATES}
-        raw["all_info"] = _read(paths["all_info"], usecols=lambda c: c in wanted)
-        notes.add(f"loaded all_info: {raw['all_info'].shape[0]} rows, columns {list(raw['all_info'].columns)} "
-                  "(used only to compute follow_up_time)")
     return raw, notes
 
 
@@ -127,66 +121,6 @@ def _fill(df, src, cols):
             df[c] = np.nan if c != "birth_date" else pd.NaT
         df[c] = df[c].combine_first(src[c].reindex(df.index))
     return df.reset_index()
-
-
-def compute_follow_up(ai, tr, notes):
-    """follow_up_time (years) for every ident_projet of all_info: (FOLLOW_UP_END - start) / 365.25.
-
-    The start is chosen to reproduce the follow_up_time already stored in the training file:
-    each candidate per-subject start column and one fixed origin date (the median implied origin)
-    are tried, and the one with the smallest median absolute error is kept."""
-    if ai is None:
-        return None
-    ai = ai.copy()
-    if C.PID not in ai.columns and C.UID in ai.columns:
-        ai[C.PID], _ = split_uid(ai[C.UID])
-    if C.FOLLOW_UP_END not in ai.columns:
-        notes.add(f"all_info has no {C.FOLLOW_UP_END}; follow_up_time not computed", "warning")
-        return None
-    ai = ai.drop_duplicates(C.PID).set_index(C.PID)
-    end = pd.to_datetime(ai[C.FOLLOW_UP_END], errors="coerce")
-    years = lambda td: td.dt.days / 365.25  # noqa: E731
-
-    options = {}
-    for c in C.FOLLOW_UP_START_CANDIDATES:
-        if c in ai.columns:
-            options[f"{C.FOLLOW_UP_END} - {c}"] = years(end - pd.to_datetime(ai[c], errors="coerce"))
-    ref = None
-    if "follow_up_time" in tr.columns:
-        per = tr.groupby(C.PID)["follow_up_time"]
-        n_var = int((per.nunique() > 1).sum())
-        if n_var:
-            notes.add(f"follow_up_time differs between the matched sets of {n_var} subjects; "
-                      "calibration uses each subject's first value", "warning")
-        ref = pd.to_numeric(per.first(), errors="coerce").dropna()
-        common = ref.index.intersection(end.dropna().index)
-        if len(common):
-            implied = end[common] - pd.to_timedelta(ref[common] * 365.25, unit="D")
-            origin = implied.median()
-            options[f"{C.FOLLOW_UP_END} - fixed origin {origin:%Y-%m-%d}"] = years(end - origin)
-    if not options:
-        notes.add("no way to compute follow_up_time from all_info (no start column, no stored values)",
-                  "warning")
-        return None
-    if ref is None or ref.empty:
-        name = next(iter(options))
-        notes.add(f"follow_up_time computed as {name} (not validated: no stored values to compare with)",
-                  "warning")
-        return options[name].rename("follow_up_time")
-    errs = {}
-    for name, v in options.items():
-        e = (v.reindex(ref.index) - ref).abs().dropna()
-        errs[name] = (e.median(), e.quantile(0.95), len(e)) if len(e) else (np.inf, np.inf, 0)
-    best = min(errs, key=lambda k: errs[k][0])
-    med, p95, n = errs[best]
-    lvl = "info" if p95 <= C.FOLLOW_UP_TOLERANCE_YEARS else "warning"
-    notes.add(f"follow_up_time computed as {best}; against the stored values of {n} training subjects: "
-              f"median |error| = {med:.3f} y, p95 = {p95:.3f} y"
-              + ("" if lvl == "info" else " (larger than expected: check the definition)"), lvl)
-    for name, (m_, p_, _) in errs.items():
-        if name != best:
-            notes.add(f"  alternative {name}: median |error| = {m_:.3f} y, p95 = {p_:.3f} y")
-    return options[best].rename("follow_up_time")
 
 
 def build_tables(raw, notes):
@@ -231,7 +165,7 @@ def build_tables(raw, notes):
     if age_cov:
         notes.add(f"age file provides {age_cov} for {age_extra.index.size} subjects")
     else:
-        notes.add("age file has no relative_age / birth_date columns", "warning")
+        notes.add(f"age file has none of {C.AGE_FILE_COVARIATES}", "warning")
     # consistency with the training file
     for c in age_cov:
         if c in tr.columns:
@@ -241,7 +175,7 @@ def build_tables(raw, notes):
                 a = pd.to_datetime(a, errors="coerce")
                 diff = (a - b).abs().dt.days > 1
             else:
-                diff = (pd.to_numeric(a, errors="coerce") - pd.to_numeric(b, errors="coerce")).abs() > 1e-6
+                diff = (pd.to_numeric(a, errors="coerce") - pd.to_numeric(b, errors="coerce")).abs() > 1e-3
             both = a.notna() & b.notna()
             n_bad = int((diff & both).sum())
             notes.add(f"{c}: training file vs age file differ for {n_bad} of {int(both.sum())} subjects",
@@ -318,9 +252,6 @@ def build_tables(raw, notes):
     obs["tbd"] = -obs["case_dt"]                              # years before diagnosis (own date)
 
     # ---------------- pool (pre-matching) table ----------------
-    # follow-up time from all_info (needs the training values for calibration)
-    fu = compute_follow_up(raw.get("all_info"), tr, notes)
-
     subj = _first_non_null(tr, C.PID, [c for c in covs if c in tr.columns])
     subj[C.PD] = tr.groupby(C.PID)[C.PD].max()
     subj["is_case"] = tr.groupby(C.PID)[C.CASE].max()
@@ -342,9 +273,6 @@ def build_tables(raw, notes):
         um = um[~overlap]
     um = recode_missing(um, notes)
     um = _fill(um, age_extra, age_cov)
-    if fu is not None:
-        um = _fill(um, fu.to_frame(), ["follow_up_time"])
-        subj = _fill(subj, fu.to_frame(), ["follow_up_time"])
     um = add_birth_year(um, notes)
     um[C.PD] = 0
     um["is_case"] = 0
