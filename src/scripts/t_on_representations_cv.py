@@ -69,7 +69,9 @@ params = {
     "n_splits": 5,
     "n_repeats": 1,                       # >1 = repeated grouped k-fold, steadier ranking
     "select_by": "mean_pr_auc",           # "mean_pr_auc" | "pooled_pr_auc"
-    "n_jobs": 4,                          # parallel (config, fold) fits; match --cpus-per-task
+    "n_jobs": 4,                          # CV: parallel (config, fold) fits, 1 thread each;
+                                          # final / holdout fit and importance: n_jobs threads
+                                          # / workers. Match --cpus-per-task
     "person_sep": "_",                    # XXX_YY -> XXX (split on the last separator)
     # Augmented copies: column in the long df, 0 = original missing pattern, 1..k = copies
     # with the same subject_id. Used for training at the subject level only; every score
@@ -203,8 +205,11 @@ def main():
         else:
             raise ValueError(f"unknown mode {params['mode']!r}")
 
+        # model_n_jobs: the single final fit uses n_jobs threads (xgb would otherwise
+        # follow OMP_NUM_THREADS=1 from the launcher and train on one thread)
         final = fit_and_evaluate(df, config, layout=layout, prop_names=prop_names,
-                                 copy_col=params["copy_col"], verbose=VERBOSE, **common)
+                                 copy_col=params["copy_col"], model_n_jobs=params["n_jobs"],
+                                 verbose=VERBOSE, **common)
         print(f"\nFinal config: {describe(final.config)}")
         with open(os.path.join(save_dir, "best_config.json"), "w") as f:
             json.dump(final.config, f, indent=2, default=str)
