@@ -39,6 +39,18 @@ def return_dt_path(input_path):
         raise ValueError(f"dt_path not found for input_path: {input_path}")
     return dt_path
 
+def return_censoring_dt_path(input_path):
+    #get the filename without extension of input_path
+    name = os.path.splitext(os.path.basename(input_path))[0]
+    map_names = {
+        'PD_training_set_20_07_26': "/home/a_morelli/datasets/id_lists/censoring_dt_df/censoring_dt_10_12_26.parquet",
+        #old one with mistake "/home/a_morelli/datasets/id_lists/censoring_dt_19_10_26.parquet",
+    }
+    censoring_dt_path = map_names.get(name, None)
+    if censoring_dt_path is None:
+        raise ValueError(f"censoring_dt_path not found for input_path: {input_path}")
+    return censoring_dt_path
+
 def return_age_path(input_path):
     #get the filename without extension of input_path
     name = os.path.splitext(os.path.basename(input_path))[0]

@@ -17,7 +17,7 @@ from src.utils.data_loading import prepare_exclusion_sets_PD, load_grid_dict, pr
 from src.utils.data_loading import build_pattern_sampler
 from src.utils.image_processing import  get_mu_std
 from src.utils.training_utils import PDClassificationModule, load_legacy_state_dict
-from src.scripts.train_PD_model import model_initialization
+from src.scripts.train_PD_model import model_initialization, load_and_modify_train_df
 from src.utils.tabular_data_utils import preprocess_PD_csv
 from src.utils.evaluation import analyze_results, plot_probability_trajectories
 from src.utils.file_utils import tee_stdout, get_last_best_checkpoint
@@ -113,11 +113,7 @@ def main(exp_params):
     #transform = get_transforms(exp_params, transform)
     model, transform = model_initialization(None,exp_params,verbose=VERBOSE,val=True, **exp_params['model_parameters'])
     
-    train_df = pd.read_parquet(exp_params['list_of_ids_paths'])
-    val_exclusion_set = override_val_exclusion(train_df, val_exclusion_set, exp_params) #only for pre_training==True
-    covariate_cols = exp_params.get('selected_properties', [])+exp_params.get('risk_columns', [])
-    train_df, *_ = preprocess_PD_csv(train_df, covariate_cols, split_col='split', 
-                                     train_df_path=exp_params['list_of_ids_paths'])
+    train_df, exclusion_set, val_exclusion_set = load_and_modify_train_df(exp_params, exclusion_set, val_exclusion_set)
 
     train_loader,val_loader,_,_= prepare_loaders_PD(worker,prefetch_factor,exp_params,exclusion_set,val_exclusion_set, grid_dict, transform, 
                                                     SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val, train_df=train_df,

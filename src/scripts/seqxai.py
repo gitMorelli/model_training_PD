@@ -18,7 +18,7 @@ from src.utils.data_loading import prepare_exclusion_sets_PD, load_grid_dict, bu
 from src.utils.image_processing import  get_mu_std
 from src.utils.seqxai.seqxai import STAGES, Config, Pipeline, SelectionRule, SequenceSample, TorchDatasetAdapter
 from src.utils.file_utils import get_last_best_checkpoint
-from src.scripts.train_PD_model import model_initialization
+from src.scripts.train_PD_model import model_initialization, load_and_modify_train_df
 from src.scripts.PD_model_evaluation import litmodel_initialization_from_checkpoint
 from src.utils.data_loading.map_style_dataset.pd_indexed import build_pd_dataset, make_pd_collate, make_seqxai_adapter
 from src.utils.evaluation.analysis import get_threshold_from_results_df
@@ -67,11 +67,11 @@ def main():
     grid_dict = load_grid_dict(exp_params)
     #load pattern sampler
     pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, chunk_lookup)
-    csv_data = pd.read_parquet(exp_params['list_of_ids_paths']) #if dataset is synthetic the list_of_ids_paths
+
     exp_params['norm_mu'],exp_params['norm_std'] = get_mu_std(exp_params, verbose=VERBOSE)
-    covariate_cols = exp_params.get('selected_properties', [])+exp_params.get('risk_columns', [])
-    csv_data, *_ = preprocess_PD_csv(csv_data, covariate_cols, split_col='split', 
-                                         train_df_path=exp_params['list_of_ids_paths'])
+
+    val_exclusion_set, exclusion_set = set(), set()
+    csv_data, exclusion_set, val_exclusion_set = load_and_modify_train_df(exp_params, exclusion_set, val_exclusion_set)
 
     model, transform = model_initialization(None,exp_params,verbose=VERBOSE,val=True, **exp_params['model_parameters'])
 

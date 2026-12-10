@@ -3,16 +3,18 @@ import pandas as pd
 import warnings
 
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
-from src.utils.data_loading import return_dt_path, return_age_path
+from src.utils.data_loading import return_dt_path, return_age_path, return_censoring_dt_path
 
 _MAP_COLUMNS = {
     'etudegp': 'one_hot',
     'profq2': 'one_hot',
     'lateralite': 'one_hot',
     'relative_age': 'normalize',
-    'case_dt_dateq*': 'no_transform',
+    'case_dt_dateq*': 'normalize',
     'age_q*': 'normalize',
     'diag_park_final1_quest': 'no_transform',
+
+    'censoring_dt_dateq*': 'no_transform',
 }
 
 def _force_dt_values(df_source,df_path):
@@ -44,6 +46,18 @@ def _force_age_values(df_source,df_path):
     
     return df
 
+def _force_censoring_dt_values(df_source, df_path):
+    df = df_source.copy()
+    load_age_path = return_censoring_dt_path(df_path)
+    dt_df = pd.read_parquet(load_age_path)
+    censoring_cols = [f'censoring_dt_dateq{i}' for i in range(1,14)]
+    dt_df = dt_df[['unique_id'] + censoring_cols]
+    
+    df = df.drop(columns=censoring_cols, errors='ignore')
+    df = df.merge(dt_df, on='unique_id', how='left', validate='many_to_one')
+    
+    return df
+
 def preprocess_PD_csv(df, columns, split_col='split', train_df_path=None, verbose=False):
     '''
     take col names with the naming convention used for the model conditioning
@@ -62,6 +76,9 @@ def preprocess_PD_csv(df, columns, split_col='split', train_df_path=None, verbos
 
         df = _force_age_values(df, train_df_path)
         print(f"[DEBUG] forced age values from {train_df_path}", flush=True)
+
+        df = _force_censoring_dt_values(df, train_df_path)
+        print(f"[DEBUG] forced censoring_dt values from {train_df_path}", flush=True)
 
     ohe_cols = []
     num_cols = []
@@ -122,3 +139,40 @@ def preprocess_PD_csv(df, columns, split_col='split', train_df_path=None, verbos
 
     df = pd.concat([df, ohe_df, num_df, raw_df], axis=1)
     return df, ohe, scaler, ohe_mapping
+
+def _manage_cases_selected_as_controls(df_source, exp_params, train_exclusion_set, val_exclusion_set, verbose=False):
+    '''
+    if a subject is selected as a control in the training set but is actually a case depending on the flag we remove it from the training set, keep it 
+    or change its label
+    '''
+
+    flag = exp_params.get('manage_cases_selected_as_controls', None)
+    class_col = exp_params.get('class_column', 'diag_park_final1_quest')
+
+    if flag is None :
+        return df_source, train_exclusion_set, val_exclusion_set
+    elif flag == 'remove':
+        #get the list of unique_ids of subjects that are cases and have case_control==0 and are in the training set
+        cases_as_controls_train = df_source[(df_source['split'] == 'train') & (df_source[class_col] == 1) & (df_source['case_control'] == 0)]['unique_id'].unique()
+        if verbose:
+            print(f"[INFO] Found {len(cases_as_controls_train)} subjects that are cases but are in the training set as controls; adding to exclusion set", flush=True)
+        #remove these subjects from the training set
+        train_exclusion_set = train_exclusion_set.union(cases_as_controls_train)
+        cases_as_controls_val = df_source[(df_source['split'] == 'val') & (df_source[class_col] == 1) & (df_source['case_control'] == 0)]['unique_id'].unique()
+        if verbose:
+            print(f"[INFO] Found {len(cases_as_controls_val)} subjects that are cases but are in the validation set as controls; adding to exclusion set", flush=True)
+        val_exclusion_set = val_exclusion_set.union(cases_as_controls_val)
+        return df_source, train_exclusion_set, val_exclusion_set
+    elif flag == 'convert':
+        #set the label of subjects that are cases and have case_control==0 and are in the training set to 0
+        df = df_source.copy()
+        df.loc[(df['split'] == 'train') & (df[class_col] == 1) & (df['case_control'] == 0), class_col] = 0
+        df.loc[(df['split'] == 'val') & (df[class_col] == 1) & (df['case_control'] == 0), class_col] = 0
+        if verbose:
+            num_converted_train = ((df_source['split'] == 'train') & (df_source[class_col] == 1) & (df_source['case_control'] == 0)).sum()
+            num_converted_val = ((df_source['split'] == 'val') & (df_source[class_col] == 1) & (df_source['case_control'] == 0)).sum()
+            print(f"[INFO] Converted {num_converted_train} subjects that are cases but are in the training set as controls to label 0", flush=True)
+            print(f"[INFO] Converted {num_converted_val} subjects that are cases but are in the validation set as controls to label 0", flush=True)
+        return df, train_exclusion_set, val_exclusion_set
+    else:
+        raise ValueError(f"Invalid value for manage_cases_selected_as_controls: {flag}. Must be one of [None, 'remove', 'convert']")

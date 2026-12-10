@@ -2288,7 +2288,7 @@ def prepare_handedness_datasets():
     print(f"Dataframe with lateralite column saved to {save_path}")
 
 def prepare_case_dt_datasets():
-    source_folder = "/home/a_morelli/datasets/id_lists/"
+    source_folder = "/home/a_morelli/datasets/id_lists/case_dt_df"
     path_training_set = os.path.join(source_folder, "PD_training_set_20_07_26.parquet")
     path_df_with_times = os.path.join(source_folder, "final_table_for_matching_splitted_13_7_26.csv")
     df_w_times = pd.read_csv(path_df_with_times)
@@ -2354,6 +2354,65 @@ def prepare_case_dt_datasets():
     df.to_parquet(save_path, index=False)
     print(f"Dataframe with case_dt columns saved to {save_path}")
     return
+
+def prepare_censoring_dt_datasets():
+    '''
+    like case_dt but uses the time of diagnosis of the case for computing the time for the controls questionnaires
+    '''
+    source_folder = "/home/a_morelli/datasets/id_lists/censoring_dt_df"
+    os.makedirs(source_folder, exist_ok=True)
+
+    path_training_set = os.path.join(source_folder, "PD_training_set_20_07_26.parquet")
+    path_df_with_times = os.path.join(source_folder, "final_table_for_matching_splitted_13_7_26.csv")
+    df_w_times = pd.read_csv(path_df_with_times)
+    df = pd.read_parquet(path_training_set)
+    '''columns = df_w_times.columns
+    for col in columns:
+        print(f"Column: {col}")
+    with pd.option_context('display.max_rows', None, 'display.max_columns', None):
+        print(df_w_times.head())'''
+    to_convert = [f'dateq{i}' for i in range(1, 14)]+['date_suivi_diag1_quest','birth_date']
+    #convert the columns in to_convert to datetime format
+    for col in to_convert:
+        df_w_times[col] = pd.to_datetime(df_w_times[col], errors='coerce', format='%Y-%m-%d')
+    
+
+    #keep only these columns in df: unique_id,case_control
+    df = df[['unique_id', 'case_control','diag_park_final1_quest']]
+    #add the group column to df
+    df['group'] = df['unique_id'].str.split('_').str[1]
+    df['ident_projet'] = df['unique_id'].str.split('_').str[0]
+    #sort the df dataframe by group and then by case_control (case_control==1 first)
+    #df = df.sort_values(by=['group', 'case_control'], ascending=[True, False])
+    #create a case_id column by associating all rows in the same group with the same ident_projet (that of the first row in the group with case_control==1)
+    df['case_id'] = df.groupby('group')['ident_projet'].transform(lambda x: x.iloc[0] if (df.loc[x.index, 'case_control'] == 1).any() else x.iloc[0])
+    #get the date of diagnosis column value from df_w_times and add it to the corresponding rows in df based on the 'case_id' and 'ident_projet' columns
+    df = df.merge(
+        df_w_times[['ident_projet', 'date_suivi_diag1_quest']].rename(columns={'ident_projet': 'case_id'}),
+        on='case_id', how='left'
+    )
+    #add the columns censoring_dt_dateq{i} for i in 1..13 from df_w_times: case_dt_dateq{i}='date_suivi_diag1_quest'-'dateq{i}' for the corresponding ident_projet
+    for i in range(1, 14):
+        df = df.merge(df_w_times[['ident_projet', f'dateq{i}']], 
+                      on='ident_projet', how='left')
+        df[f'censoring_dt_dateq{i}'] = (df[f'date_suivi_diag1_quest'] - df[f'dateq{i}']).dt.days / 365.25
+        df = df.drop(columns=[f'dateq{i}'])
+        
+
+    
+    columns = df.columns
+    for col in columns:
+        print(f"Column: {col}")
+    with pd.option_context('display.max_rows', None, 'display.max_columns', None):
+        print(df.head(30))
+
+    #save the df dataframe to a parquet file
+    timestamp = pd.Timestamp.now().strftime("%d_%m_%y")
+    save_path = os.path.join(source_folder, f"dt_{timestamp}.parquet")
+    df.to_parquet(save_path, index=False)
+    print(f"Dataframe with case_dt columns saved to {save_path}")
+    return
+
 
 def prepare_age_datasets():
     source_folder = "/home/a_morelli/datasets/id_lists/"
@@ -2611,4 +2670,4 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    inspect_feature_extraction_results()
+    prepare_censoring_dt_datasets()

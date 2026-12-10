@@ -41,7 +41,7 @@ from src.utils.models import get_model, test_output, unfreeze_layers
 from src.utils.visualization import debug_images_PD, debug_print_batch_meta
 from src.utils.image_processing import ResizeLongestSide, PadToSquare, get_augmentation_transform, get_transforms,get_mu_std, ALL_SYNTHETIC_TRANSFORMS
 from src.utils.image_processing import ALL,NO_AUG,PHOTO_ONLY,GEOM_ONLY
-from src.utils.tabular_data_utils import preprocess_PD_csv
+from src.utils.tabular_data_utils import preprocess_PD_csv, _manage_cases_selected_as_controls
 from src.utils.training_utils import get_input_modality
 
 from src.utils.training_utils import (DataShape, EvalConfig, LossConfig, OptimConfig, SchedulerConfig,
@@ -121,10 +121,7 @@ def main():
     write_log, current_version = logging_initialization(CHECKPOINT_PATH,OUTPUT_PATH) 
     print(f"current_version: {current_version}", flush=True)
 
-    train_df = pd.read_parquet(exp_params['list_of_ids_paths'])
-    covariate_cols = exp_params.get('selected_properties', [])+exp_params.get('risk_column', [])
-    train_df, *_ = preprocess_PD_csv(train_df, covariate_cols, split_col='split',
-                                     train_df_path=exp_params['list_of_ids_paths'])
+    train_df, exclusion_set, val_exclusion_set = load_and_modify_train_df(exp_params, exclusion_set, val_exclusion_set)
 
     #print the value counts for each unique value of the split column
     print(f"[DEBUG] train_df split value counts:\n{train_df['split'].value_counts()}", flush=True)
@@ -198,6 +195,14 @@ def main():
 
 
 #### HELPER FUCNTIONS #### 
+def load_and_modify_train_df(exp_params, exclusion_set, val_exclusion_set):
+    train_df = pd.read_parquet(exp_params['list_of_ids_paths'])
+    covariate_cols = exp_params.get('selected_properties', [])+exp_params.get('risk_column', [])
+    train_df, *_ = preprocess_PD_csv(train_df, covariate_cols, split_col='split',
+                                        train_df_path=exp_params['list_of_ids_paths'])
+    train_df, exclusion_set, val_exclusion_set = _manage_cases_selected_as_controls(train_df, exp_params, exclusion_set, val_exclusion_set, verbose=VERBOSE)
+    return train_df, exclusion_set, val_exclusion_set
+
 def get_source_path(exp_params=None):
     if exp_params['problem'] == 'PD' and not exp_params['pre_training']:
         return "/home/a_morelli/models/model_training_logs/PD/"

@@ -59,7 +59,8 @@ experiment:
   
   #risk-model parameters
   risk_model: true  # if true the model is trained to predict the risk of developing
-  risk_columns: [case_dt_q*]
+  risk_columns: [censoring_dt_dateq*]
+  manage_cases_selected_as_controls: convert #null (consider them cases), convert (set label as 0), remove (drop its from the dataset)
 
   # model definition
   model: convnext_tiny  # convnext_tiny, resnet18, clip-vit-large-patch14, clip-vit-large-patch14-inter
