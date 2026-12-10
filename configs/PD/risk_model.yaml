@@ -59,8 +59,15 @@ experiment:
   
   #risk-model parameters
   risk_model: true  # if true the model is trained to predict the risk of developing
-  risk_columns: [censoring_dt_dateq*]
+  risk_columns: [censoring_dt_dateq*]  # first column = years from the questionnaire to diagnosis/censoring (loss target, never a model input)
   manage_cases_selected_as_controls: convert #null (consider them cases), convert (set label as 0), remove (drop its from the dataset)
+                                             # the risk model needs convert or remove
+  # interval edges in years before diagnosis; the head gets len(cuts)+1 outputs:
+  # [2, 5, 10, 20] -> [0,2), [2,5), [5,10), [10,20), [20,inf)   PLACEHOLDER: set from the time distribution
+  risk_interval_cuts: [2, 5, 10, 20]
+  risk_horizon: 10  # years (must be a cut): val/ metrics, val_subject/ metrics and predictions use the risk of diagnosis within it
+  risk_eval_horizons: [5, 10]  # each must be a cut: logs val_h5/roc_auc, val_h5/pr_auc, val_h10/... with time-aware labels
+                               # (stopping_metric can be e.g. val_h10/roc_auc)
 
   # model definition
   model: convnext_tiny  # convnext_tiny, resnet18, clip-vit-large-patch14, clip-vit-large-patch14-inter

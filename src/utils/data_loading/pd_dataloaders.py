@@ -41,7 +41,8 @@ from src.utils.data_loading.grouped.datasets import collate_groups_PD, create_se
 OPTIONAL_FIELD_SPECS = {
     "global_properties": (6, lambda vals: torch.stack(vals, dim=0)),   # (N, m1)
     "local_properties":  (7, lambda vals: torch.cat(vals, dim=0)),     # (sum T_i, m2)
-    "view_mask":         (8, lambda vals: torch.cat(vals, dim=0)),   # (sum T_i, k)
+    "risk_properties":   (8, lambda vals: torch.cat(vals, dim=0)),     # (sum T_i, n_risk); loss targets, not model inputs
+    "view_mask":         (9, lambda vals: torch.cat(vals, dim=0)),   # (sum T_i, k)
 }
 modalities_map = {
         'X': 'X',
@@ -109,14 +110,17 @@ def _get_unsupervised_batch(sequence, questionnaires, modalities, n,replace=Fals
 
 def _split_cross_sectional(result):
     """Turn one subject's (T_i, ...) result into T_i one-step results."""
-    sequence, qs, mods, resized, gprops, lprops, vmask = result
-    # local_properties is (T_i, m2), or an empty 1-D tensor when no per-step props are used
-    per_step = lprops is not None and lprops.ndim == 2 and lprops.shape[0] == len(qs)
+    sequence, qs, mods, resized, gprops, lprops, rprops, vmask = result
+    # local/risk properties are (T_i, m), or an empty 1-D tensor / None when not used
+    def _is_per_step(x):
+        return x is not None and x.ndim == 2 and x.shape[0] == len(qs)
+    lp_per_step, rp_per_step = _is_per_step(lprops), _is_per_step(rprops)
     for t, q in enumerate(qs):
         yield (sequence[t:t+1],          # (1, n_views, C, H, W); also works on the debug list
                [q], [mods[t]], [resized[t]],
                gprops,                   # subject-level, so repeated for each step
-               lprops[t:t+1] if per_step else lprops,
+               lprops[t:t+1] if lp_per_step else lprops,
+               rprops[t:t+1] if rp_per_step else rprops,
                vmask[t:t+1])
 
 # MARK: Dataset for time series stream

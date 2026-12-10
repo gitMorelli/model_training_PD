@@ -87,6 +87,36 @@ class SchedulerConfig:
 
 
 @dataclass(frozen=True)
+class RiskConfig:
+    """Discrete-time hazard model (see losses/risk.py).
+
+    interval_cuts: interval edges in years before diagnosis, e.g. (2, 5, 10, 20)
+        -> intervals [0,2), [2,5), [5,10), [10,20), [20,inf); the head has
+        len(interval_cuts) + 1 outputs.
+    horizon: years; the score used by the val/ metrics, val_subject/ metrics and
+        predictions is the risk of diagnosis within this many years. Must be a cut.
+    eval_horizons: horizons (each a cut) for the val_h{H}/ metrics, whose labels use
+        the time to diagnosis. Empty -> just `horizon`.
+    """
+    interval_cuts: Sequence[float] = ()
+    horizon: float = 10.0
+    eval_horizons: Sequence[float] = ()
+
+    def __post_init__(self):
+        from .losses.risk import horizon_index, validate_cuts
+        cuts = tuple(validate_cuts(self.interval_cuts))
+        object.__setattr__(self, "interval_cuts", cuts)
+        horizons = tuple(float(h) for h in (self.eval_horizons or (self.horizon,)))
+        object.__setattr__(self, "eval_horizons", horizons)
+        for h in (self.horizon,) + horizons:
+            horizon_index(cuts, h)          # raises if h is not a cut
+
+    @property
+    def num_intervals(self) -> int:
+        return len(self.interval_cuts) + 1
+
+
+@dataclass(frozen=True)
 class LossConfig:
     loss_name: str = "standard"  # standard | silent
     use_balanced_weights: bool = True
