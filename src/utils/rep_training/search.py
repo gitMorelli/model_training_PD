@@ -64,6 +64,7 @@ scores cannot reveal).
 """
 import copy
 import itertools
+from contextlib import nullcontext as _nullcontext
 import json
 import time
 from dataclasses import dataclass, field
@@ -75,9 +76,11 @@ from joblib import Parallel, delayed, effective_n_jobs
 from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.model_selection import ParameterGrid
 from sklearn.pipeline import Pipeline
+from threadpoolctl import threadpool_limits
 
 from .aggregation import AGG_METHODS, aggregate_to_subject
-from .pipeline import (DEFAULT_FILL_VALUE, MODEL_STEP, build_pipeline, predict_positive_proba,
+from .pipeline import (DEFAULT_FILL_VALUE, MODEL_STEP, build_pipeline, make_model,
+                       predict_positive_proba,
                        preprocessing_is_valid)
 from .rows import (COPY_COL, RowLayout, RowSet, build_rows, canonical_combine, check_copies,
                    copy_numbers, originals, subject_table)
@@ -650,10 +653,19 @@ def fit_and_evaluate(
     rows_ev = build_rows(eval_df, layout, d["row_level"], d["combine"], d["add_context"], **kw)
 
     t0 = time.time()
-    pipe = fit_pipeline(rows_tr.X, rows_tr.y, rows_tr.uid, model, config, seed,
-                        model_factory, model_n_jobs, is_original=rows_tr.is_original,
-                        copy_rows=rows_tr.copy_rows)
-    p = predict_positive_proba(pipe, rows_ev.X)
+    # The single final fit may use model_n_jobs threads. OpenMP models (xgb, lgbm) also
+    # obey OMP_NUM_THREADS, which the launcher sets to 1 for the parallel CV workers and
+    # which caps them even with an explicit n_jobs, so the OpenMP limit is raised here,
+    # for this fit only. threadpoolctl only acts on libraries already loaded, so the
+    # model is built once first to load its library (and OpenMP runtime).
+    if model_n_jobs:
+        make_model(model, config["model_params"], model_factory)
+    with threadpool_limits(limits=model_n_jobs, user_api="openmp") if model_n_jobs \
+            else _nullcontext():
+        pipe = fit_pipeline(rows_tr.X, rows_tr.y, rows_tr.uid, model, config, seed,
+                            model_factory, model_n_jobs, is_original=rows_tr.is_original,
+                            copy_rows=rows_tr.copy_rows)
+        p = predict_positive_proba(pipe, rows_ev.X)
     if verbose:
         print(f"[final] fitted on {rows_tr.n_rows} rows in {time.time() - t0:.1f}s, "
               f"predicting {rows_ev.n_rows} rows")
