@@ -11,20 +11,21 @@ import datetime
 import os
 
 from src.utils.matching_eda import run_matching_eda
+from src.utils.data_loading import return_age_path,return_dt_path, return_pattern_df_path
 
 ID_LISTS = "/home/a_morelli/datasets/id_lists"
 
 PATHS = {
     "training": os.path.join(ID_LISTS, "PD_training_set_20_07_26.parquet"),
-    "dt": os.path.join(ID_LISTS, "dt_19_11_26.parquet"),
-    "pattern": os.path.join(ID_LISTS, "pattern_dfs/pattern_df_20261204_115429.csv"),
     "unmatched": os.path.join(ID_LISTS, "final_table_for_matching_splitted_13_7_26_pre_training.parquet"),
-    # age_q1..13 + relative_age + birth_date + follow_up_time for all subjects
-    "age": os.path.join(ID_LISTS, "age_df_08_12_26.parquet"),
 }
 
-OUT_DIR = os.path.join("/home/a_morelli/models/model_training_logs/PD/matching_eda",
-                       datetime.datetime.now().strftime("%Y%m%d_%H%M"))
+PATHS["dt"] = return_dt_path(PATHS["training"])
+PATHS["age"] = return_age_path(PATHS["training"])
+PATHS["pattern"] = return_pattern_df_path(PATHS["training"])
+
+OUT_DIR = os.path.join("/home/a_morelli/vscode_projects/model_training/results/eda")
+os.makedirs(OUT_DIR, exist_ok=True)
 
 if __name__ == "__main__":
     run_matching_eda(OUT_DIR, PATHS)

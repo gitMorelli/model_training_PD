@@ -43,7 +43,7 @@ def return_age_path(input_path):
     #get the filename without extension of input_path
     name = os.path.splitext(os.path.basename(input_path))[0]
     map_names = {
-        'PD_training_set_20_07_26': "/home/a_morelli/datasets/id_lists/age_df/age_df_08_12_26.parquet",
+        'PD_training_set_20_07_26': "/home/a_morelli/datasets/id_lists/age_df/age_df_10_12_26.parquet",
         #old one with mistake "/home/a_morelli/datasets/id_lists/age_19_10_26.parquet",
     }
     age_path = map_names.get(name, None)
@@ -110,12 +110,16 @@ def pre_trained_weights(name):
     return out_path
 
 def load_FE_files(type_of_repr, model_name):
+    '''
+    type_of_repr: str, either "representation" or "feature"
+    model_name: str, name of the model used for feature extraction. For "feature" -> "shards", "dataloader"
+    '''
     if type_of_repr == "representation":
         representation_file_path = get_representation_file_path(model_name)
         return representation_file_path
     elif type_of_repr == "feature":
         if model_name == "shards":
-            return "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/final_png_whitebg_21_07_26_pattern_info_features.csv"
+            return "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26/final_png_whitebg_21_07_26_pattern_info_features.csv"
         elif model_name == "dataloader":
             return "/home/a_morelli/models/model_training_logs/PD/feature_extraction/statistics_PD.csv"
         else:

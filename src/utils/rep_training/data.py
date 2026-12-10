@@ -39,6 +39,21 @@ def load_file(params):
         raise ValueError(f"unknown file extension {ext!r} for input_file_path {input_path!r}")
     return df
 
+def _drop_aggregate_cols(df_source, params):
+    """Drop columns that are aggregates of the features, e.g. median, mean, std."""
+    df = df_source.copy()
+    drop_cols = params.get("drop_cols")
+    if drop_cols is None or not isinstance(drop_cols, list) or drop_cols == []:
+        return df
+    all_cols = set(df.columns)
+    to_drop = []
+    for c in drop_cols:
+        #check which cols end with _{c} and drop them
+        to_drop.extend([col for col in all_cols if col.endswith(f"_{c}")])
+    to_drop = list(set(to_drop))
+    print(f"[drop_aggregate_cols] dropping {len(to_drop)} aggregate columns: {drop_cols}")
+    df = df.drop(columns=to_drop)
+    return df
 
 def balance_data(df, params, verbose=True, column="subject_id"):
     from src.utils.data_loading import prepare_exclusion_sets_PD
@@ -295,6 +310,7 @@ def prepare_long_df(params, verbose=True):
     check_available_subjects(reference_df, params["class_col"], column="unique_id")
 
     df = load_file(params)
+    df = _drop_aggregate_cols(df, params) #drop aggregate columns with the names specified in params["drop_cols"]
     df = _add_split_col_and_rename_id_col(reference_df, df) #add split and rename the id col of the input file to subject_id
     df = balance_data(df, params, verbose)
 

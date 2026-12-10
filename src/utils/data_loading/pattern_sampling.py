@@ -15,6 +15,8 @@ def build_pattern_sampler(params):
         'text': 'hand',
         'X': 'X',
         'digit': 'number_random',
+        'digit_ordered': 'number',
+        'hand_sentences_full': 'hand_sentences_full',
     }
     #if any of the above parameters is None the pattern sampler cannot be built, return None
     if any(x is None for x in [time_axis, years_before_diagnosis, case_pattern_matching, filter_modality]):

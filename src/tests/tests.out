@@ -1,889 +1,1291 @@
-Column: unique_id
-Column: ext
-Column: shard
-Column: offset
-Column: size
-Column: q
-Column: modality
-Column: avail
-Column: rempli_avail
-Column: grid_avail
-Column: num_chunks
-Column: decode_error
-Column: decode_msg
-Column: hf_is_uniform
-Column: hf_grid_rows
-Column: hf_grid_cols
-Column: hf_n_cells_total
-Column: hf_n_cells_nonempty
-Column: hf_nonempty_cell_fraction
-Column: hf_cell_n_components_mean
-Column: hf_cell_n_components_std
-Column: hf_cell_n_components_median
-Column: hf_cell_n_components_iqr
-Column: hf_cell_n_components_raw_mean
-Column: hf_cell_n_components_raw_std
-Column: hf_cell_n_components_raw_median
-Column: hf_cell_n_components_raw_iqr
-Column: hf_cell_frag_ratio_mean
-Column: hf_cell_frag_ratio_std
-Column: hf_cell_frag_ratio_median
-Column: hf_cell_frag_ratio_iqr
-Column: hf_cell_components_per_1k_ink_px_mean
-Column: hf_cell_components_per_1k_ink_px_std
-Column: hf_cell_components_per_1k_ink_px_median
-Column: hf_cell_components_per_1k_ink_px_iqr
-Column: hf_cell_bbox_height_mean
-Column: hf_cell_bbox_height_std
-Column: hf_cell_bbox_height_median
-Column: hf_cell_bbox_height_iqr
-Column: hf_cell_bbox_width_mean
-Column: hf_cell_bbox_width_std
-Column: hf_cell_bbox_width_median
-Column: hf_cell_bbox_width_iqr
-Column: hf_cell_bbox_width_per_comp_mean
-Column: hf_cell_bbox_width_per_comp_std
-Column: hf_cell_bbox_width_per_comp_median
-Column: hf_cell_bbox_width_per_comp_iqr
-Column: hf_cell_bbox_aspect_mean
-Column: hf_cell_bbox_aspect_std
-Column: hf_cell_bbox_aspect_median
-Column: hf_cell_bbox_aspect_iqr
-Column: hf_cell_ink_area_mean
-Column: hf_cell_ink_area_std
-Column: hf_cell_ink_area_median
-Column: hf_cell_ink_area_iqr
-Column: hf_cell_ink_area_per_comp_mean
-Column: hf_cell_ink_area_per_comp_std
-Column: hf_cell_ink_area_per_comp_median
-Column: hf_cell_ink_area_per_comp_iqr
-Column: hf_cell_fill_ratio_mean
-Column: hf_cell_fill_ratio_std
-Column: hf_cell_fill_ratio_median
-Column: hf_cell_fill_ratio_iqr
-Column: hf_cell_sigma_x_mean
-Column: hf_cell_sigma_x_std
-Column: hf_cell_sigma_x_median
-Column: hf_cell_sigma_x_iqr
-Column: hf_cell_sigma_y_mean
-Column: hf_cell_sigma_y_std
-Column: hf_cell_sigma_y_median
-Column: hf_cell_sigma_y_iqr
-Column: hf_cell_sigma_xy_mean
-Column: hf_cell_sigma_xy_std
-Column: hf_cell_sigma_xy_median
-Column: hf_cell_sigma_xy_iqr
-Column: hf_cell_moment_orientation_deg_mean
-Column: hf_cell_moment_orientation_deg_std
-Column: hf_cell_moment_orientation_deg_median
-Column: hf_cell_moment_orientation_deg_iqr
-Column: hf_cell_sigma_x_per_comp_mean
-Column: hf_cell_sigma_x_per_comp_std
-Column: hf_cell_sigma_x_per_comp_median
-Column: hf_cell_sigma_x_per_comp_iqr
-Column: hf_cell_skeleton_length_mean
-Column: hf_cell_skeleton_length_std
-Column: hf_cell_skeleton_length_median
-Column: hf_cell_skeleton_length_iqr
-Column: hf_cell_skeleton_len_per_ink_area_mean
-Column: hf_cell_skeleton_len_per_ink_area_std
-Column: hf_cell_skeleton_len_per_ink_area_median
-Column: hf_cell_skeleton_len_per_ink_area_iqr
-Column: hf_cell_stroke_width_mean_mean
-Column: hf_cell_stroke_width_mean_std
-Column: hf_cell_stroke_width_mean_median
-Column: hf_cell_stroke_width_mean_iqr
-Column: hf_cell_stroke_width_std_mean
-Column: hf_cell_stroke_width_std_std
-Column: hf_cell_stroke_width_std_median
-Column: hf_cell_stroke_width_std_iqr
-Column: hf_cell_stroke_width_cv_mean
-Column: hf_cell_stroke_width_cv_std
-Column: hf_cell_stroke_width_cv_median
-Column: hf_cell_stroke_width_cv_iqr
-Column: hf_cell_stroke_width_p10_mean
-Column: hf_cell_stroke_width_p10_std
-Column: hf_cell_stroke_width_p10_median
-Column: hf_cell_stroke_width_p10_iqr
-Column: hf_cell_stroke_width_p90_mean
-Column: hf_cell_stroke_width_p90_std
-Column: hf_cell_stroke_width_p90_median
-Column: hf_cell_stroke_width_p90_iqr
-Column: hf_cell_endpoints_per_100_skel_px_mean
-Column: hf_cell_endpoints_per_100_skel_px_std
-Column: hf_cell_endpoints_per_100_skel_px_median
-Column: hf_cell_endpoints_per_100_skel_px_iqr
-Column: hf_cell_branchpoints_per_100_skel_px_mean
-Column: hf_cell_branchpoints_per_100_skel_px_std
-Column: hf_cell_branchpoints_per_100_skel_px_median
-Column: hf_cell_branchpoints_per_100_skel_px_iqr
-Column: hf_cell_ink_area_per_skel_px_mean
-Column: hf_cell_ink_area_per_skel_px_std
-Column: hf_cell_ink_area_per_skel_px_median
-Column: hf_cell_ink_area_per_skel_px_iqr
-Column: hf_cell_perimeter_mean
-Column: hf_cell_perimeter_std
-Column: hf_cell_perimeter_median
-Column: hf_cell_perimeter_iqr
-Column: hf_cell_compactness_mean
-Column: hf_cell_compactness_std
-Column: hf_cell_compactness_median
-Column: hf_cell_compactness_iqr
-Column: hf_cell_n_holes_mean
-Column: hf_cell_n_holes_std
-Column: hf_cell_n_holes_median
-Column: hf_cell_n_holes_iqr
-Column: hf_cell_holes_per_comp_mean
-Column: hf_cell_holes_per_comp_std
-Column: hf_cell_holes_per_comp_median
-Column: hf_cell_holes_per_comp_iqr
-Column: hf_cell_curvature_mean_abs_mean
-Column: hf_cell_curvature_mean_abs_std
-Column: hf_cell_curvature_mean_abs_median
-Column: hf_cell_curvature_mean_abs_iqr
-Column: hf_cell_contour_reversals_per_px_mean
-Column: hf_cell_contour_reversals_per_px_std
-Column: hf_cell_contour_reversals_per_px_median
-Column: hf_cell_contour_reversals_per_px_iqr
-Column: hf_cell_contour_jitter_rms_mean
-Column: hf_cell_contour_jitter_rms_std
-Column: hf_cell_contour_jitter_rms_median
-Column: hf_cell_contour_jitter_rms_iqr
-Column: hf_cell_contour_length_mean
-Column: hf_cell_contour_length_std
-Column: hf_cell_contour_length_median
-Column: hf_cell_contour_length_iqr
-Column: hf_cell_slant_deg_mean
-Column: hf_cell_slant_deg_std
-Column: hf_cell_slant_deg_median
-Column: hf_cell_slant_deg_iqr
-Column: hf_cell_ink_run_h_mean_mean
-Column: hf_cell_ink_run_h_mean_std
-Column: hf_cell_ink_run_h_mean_median
-Column: hf_cell_ink_run_h_mean_iqr
-Column: hf_cell_ink_run_h_std_mean
-Column: hf_cell_ink_run_h_std_std
-Column: hf_cell_ink_run_h_std_median
-Column: hf_cell_ink_run_h_std_iqr
-Column: hf_cell_gap_run_h_mean_mean
-Column: hf_cell_gap_run_h_mean_std
-Column: hf_cell_gap_run_h_mean_median
-Column: hf_cell_gap_run_h_mean_iqr
-Column: hf_cell_gap_run_h_std_mean
-Column: hf_cell_gap_run_h_std_std
-Column: hf_cell_gap_run_h_std_median
-Column: hf_cell_gap_run_h_std_iqr
-Column: hf_cell_ink_run_v_mean_mean
-Column: hf_cell_ink_run_v_mean_std
-Column: hf_cell_ink_run_v_mean_median
-Column: hf_cell_ink_run_v_mean_iqr
-Column: hf_cell_ink_run_v_std_mean
-Column: hf_cell_ink_run_v_std_std
-Column: hf_cell_ink_run_v_std_median
-Column: hf_cell_ink_run_v_std_iqr
-Column: hf_cell_gap_run_v_mean_mean
-Column: hf_cell_gap_run_v_mean_std
-Column: hf_cell_gap_run_v_mean_median
-Column: hf_cell_gap_run_v_mean_iqr
-Column: hf_cell_gap_run_v_std_mean
-Column: hf_cell_gap_run_v_std_std
-Column: hf_cell_gap_run_v_std_median
-Column: hf_cell_gap_run_v_std_iqr
-Column: hf_trend_bbox_height_slope_per_cell
-Column: hf_trend_bbox_height_slope_norm
-Column: hf_trend_ink_area_slope_per_cell
-Column: hf_trend_ink_area_slope_norm
-Column: hf_trend_stroke_width_mean_slope_per_cell
-Column: hf_trend_stroke_width_mean_slope_norm
-Column: hf_trend_fill_ratio_slope_per_cell
-Column: hf_trend_fill_ratio_slope_norm
-Column: hf_status
-Dataframe head:
-       unique_id                         ext                           shard  \
-0  A9D7X6B3_0271                    q1.X.png  test/worker11_shard-000000.tar   
-1  A9D7X6B3_0271                 q1.hand.png  test/worker11_shard-000000.tar   
-2  A9D7X6B3_0271  q1.hand_sentences_full.png  test/worker11_shard-000000.tar   
-3  A9D7X6B3_0271               q1.number.png  test/worker11_shard-000000.tar   
-4  A9D7X6B3_0271        q1.number_random.png  test/worker11_shard-000000.tar   
-
-   offset   size  q             modality  avail  rempli_avail  grid_avail  \
-0    4608  10501  1                    X   True          True        True   
-1   16896   4304  1                 hand   True          True        True   
-2   23040   1059  1  hand_sentences_full   True          True        True   
-3   26112   5259  1               number   True          True        True   
-4   33280   5273  1        number_random   True          True        True   
-
-   num_chunks  decode_error  decode_msg hf_is_uniform  hf_grid_rows  \
-0         129         False         NaN         False          12.0   
-1          13         False         NaN         False           4.0   
-2           1         False         NaN         False           1.0   
-3          28         False         NaN         False           6.0   
-4          28         False         NaN         False           6.0   
-
-   hf_grid_cols  hf_n_cells_total  hf_n_cells_nonempty  \
-0          12.0             144.0                129.0   
-1           4.0              16.0                 13.0   
-2           1.0               1.0                  1.0   
-3           6.0              36.0                 28.0   
-4           6.0              36.0                 28.0   
-
-   hf_nonempty_cell_fraction  hf_cell_n_components_mean  \
-0                   0.895833                   1.100775   
-1                   0.812500                   2.692308   
-2                   1.000000                   7.000000   
-3                   0.777778                   1.250000   
-4                   0.777778                   1.250000   
-
-   hf_cell_n_components_std  hf_cell_n_components_median  \
-0                  0.325766                          1.0   
-1                  1.201577                          3.0   
-2                  0.000000                          7.0   
-3                  0.829156                          1.0   
-4                  0.829156                          1.0   
-
-   hf_cell_n_components_iqr  hf_cell_n_components_raw_mean  \
-0                       0.0                       1.550388   
-1                       1.0                       2.846154   
-2                       0.0                       9.000000   
-3                       0.0                       1.357143   
-4                       0.0                       1.357143   
-
-   hf_cell_n_components_raw_std  hf_cell_n_components_raw_median  \
-0                      1.127261                              1.0   
-1                      1.349995                              3.0   
-2                      0.000000                              9.0   
-3                      0.854161                              1.0   
-4                      0.854161                              1.0   
-
-   hf_cell_n_components_raw_iqr  hf_cell_frag_ratio_mean  \
-0                           1.0                 0.135197   
-1                           2.0                 0.030769   
-2                           0.0                 0.222222   
-3                           0.0                 0.053571   
-4                           0.0                 0.053571   
-
-   hf_cell_frag_ratio_std  hf_cell_frag_ratio_median  hf_cell_frag_ratio_iqr  \
-0                0.248862                   0.000000                     0.0   
-1                0.106588                   0.000000                     0.0   
-2                0.000000                   0.222222                     0.0   
-3                0.154647                   0.000000                     0.0   
-4                0.154647                   0.000000                     0.0   
-
-   hf_cell_components_per_1k_ink_px_mean  \
-0                               3.950914   
-1                               7.273431   
-2                               7.446809   
-3                               7.313662   
-4                               7.313662   
-
-   hf_cell_components_per_1k_ink_px_std  \
-0                              1.270357   
-1                              2.673803   
-2                              0.000000   
-3                              3.596165   
-4                              3.596165   
-
-   hf_cell_components_per_1k_ink_px_median  \
-0                                 3.703704   
-1                                 6.622517   
-2                                 7.446809   
-3                                 6.516386   
-4                                 6.516386   
-
-   hf_cell_components_per_1k_ink_px_iqr  hf_cell_bbox_height_mean  \
-0                              0.581303                 11.085271   
-1                              3.167809                 24.230769   
-2                              0.000000                 33.000000   
-3                              1.982728                 25.642857   
-4                              1.982728                 25.642857   
-
-   hf_cell_bbox_height_std  hf_cell_bbox_height_median  \
-0                 3.391807                        10.0   
-1                 3.724221                        25.0   
-2                 0.000000                        33.0   
-3                 4.878629                        25.0   
-4                 4.878629                        25.0   
-
-   hf_cell_bbox_height_iqr  hf_cell_bbox_width_mean  hf_cell_bbox_width_std  \
-0                     2.00                33.565891                1.641728   
-1                     5.00                50.307692               14.719869   
-2                     0.00               139.000000                0.000000   
-3                     4.25                17.928571                3.788409   
-4                     4.25                17.928571                3.788409   
-
-   hf_cell_bbox_width_median  hf_cell_bbox_width_iqr  \
-0                       33.0                     2.0   
-1                       57.0                    22.0   
-2                      139.0                     0.0   
-3                       17.0                     4.0   
-4                       17.0                     4.0   
-
-   hf_cell_bbox_width_per_comp_mean  hf_cell_bbox_width_per_comp_std  \
-0                         31.878553                         4.947692   
-1                         21.516667                         9.224869   
-2                         19.857143                         0.000000   
-3                         16.226190                         4.149061   
-4                         16.226190                         4.149061   
-
-   hf_cell_bbox_width_per_comp_median  hf_cell_bbox_width_per_comp_iqr  \
-0                           33.000000                         2.000000   
-1                           20.000000                         7.166667   
-2                           19.857143                         0.000000   
-3                           16.500000                         2.500000   
-4                           16.500000                         2.500000   
-
-   hf_cell_bbox_aspect_mean  hf_cell_bbox_aspect_std  \
-0                  0.329123                 0.092186   
-1                  0.571865                 0.332593   
-2                  0.237410                 0.000000   
-3                  1.466075                 0.283381   
-4                  1.466075                 0.283381   
-
-   hf_cell_bbox_aspect_median  hf_cell_bbox_aspect_iqr  hf_cell_ink_area_mean  \
-0                    0.294118                 0.071023             284.046512   
-1                    0.406250                 0.280586             361.153846   
-2                    0.237410                 0.000000             940.000000   
-3                    1.466667                 0.243934             171.107143   
-4                    1.466667                 0.243934             171.107143   
-
-   hf_cell_ink_area_std  hf_cell_ink_area_median  hf_cell_ink_area_iqr  \
-0             45.627385                    274.0                 50.00   
-1             64.483565                    343.0                106.00   
-2              0.000000                    940.0                  0.00   
-3             42.629918                    167.0                 56.25   
-4             42.629918                    167.0                 56.25   
-
-   hf_cell_ink_area_per_comp_mean  hf_cell_ink_area_per_comp_std  \
-0                      269.153747                      54.169140   
-1                      165.369231                      82.172460   
-2                      134.285714                       0.000000   
-3                      154.744048                      41.679557   
-4                      154.744048                      41.679557   
-
-   hf_cell_ink_area_per_comp_median  hf_cell_ink_area_per_comp_iqr  \
-0                        270.000000                      44.000000   
-1                        151.000000                      49.583333   
-2                        134.285714                       0.000000   
-3                        153.500000                      50.250000   
-4                        153.500000                      50.250000   
-
-   hf_cell_fill_ratio_mean  hf_cell_fill_ratio_std  hf_cell_fill_ratio_median  \
-0                 0.796152                0.129631                   0.832386   
-1                 0.316758                0.053861                   0.326667   
-2                 0.204927                0.000000                   0.204927   
-3                 0.385079                0.085574                   0.371856   
-4                 0.385079                0.085574                   0.371856   
-
-   hf_cell_fill_ratio_iqr  hf_cell_sigma_x_mean  hf_cell_sigma_x_std  \
-0                0.143155              9.164558             0.421571   
-1                0.051197             14.385808             5.185932   
-2                0.000000             42.598518             0.000000   
-3                0.143355              4.563545             0.903713   
-4                0.143355              4.563545             0.903713   
-
-   hf_cell_sigma_x_median  hf_cell_sigma_x_iqr  hf_cell_sigma_y_mean  \
-0                9.116982             0.466361              2.653131   
-1               16.949266             8.728198              6.057068   
-2               42.598518             0.000000              6.786238   
-3                4.489280             0.597302              7.107951   
-4                4.489280             0.597302              7.107951   
-
-   hf_cell_sigma_y_std  hf_cell_sigma_y_median  hf_cell_sigma_y_iqr  \
-0             0.454660                2.524411             0.360529   
-1             1.128940                5.784138             0.911125   
-2             0.000000                6.786238             0.000000   
-3             1.822933                6.694420             1.725676   
-4             1.822933                6.694420             1.725676   
-
-   hf_cell_sigma_xy_mean  hf_cell_sigma_xy_std  hf_cell_sigma_xy_median  \
-0              -1.264409              1.687950                -1.071288   
-1               5.201815             17.841995                 1.135431   
-2             -27.999285              0.000000               -27.999285   
-3              -5.209911              5.978625                -5.157579   
-4              -5.209911              5.978625                -5.157579   
-
-   hf_cell_sigma_xy_iqr  hf_cell_moment_orientation_deg_mean  \
-0              1.933153                            -0.984826   
-1             26.420115                            11.432816   
-2              0.000000                            -0.906775   
-3              7.025182                           -58.601203   
-4              7.025182                           -58.601203   
-
-   hf_cell_moment_orientation_deg_std  hf_cell_moment_orientation_deg_median  \
-0                            1.340640                              -0.786662   
-1                           25.510487                               1.041115   
-2                            0.000000                              -0.906775   
-3                           45.931829                             -76.191903   
-4                           45.931829                             -76.191903   
-
-   hf_cell_moment_orientation_deg_iqr  hf_cell_sigma_x_per_comp_mean  \
-0                            1.484382                       8.691202   
-1                           16.411666                       4.876564   
-2                            0.000000                       3.361277   
-3                           17.112997                       4.122075   
-4                           17.112997                       4.122075   
-
-   hf_cell_sigma_x_per_comp_std  hf_cell_sigma_x_per_comp_median  \
-0                      1.434704                         9.073969   
-1                      2.332997                         4.103463   
-2                      0.000000                         3.361277   
-3                      0.782879                         4.312277   
-4                      0.782879                         4.312277   
-
-   hf_cell_sigma_x_per_comp_iqr  hf_cell_skeleton_length_mean  \
-0                      0.473553                     42.062016   
-1                      0.513036                     88.538462   
-2                      0.000000                    238.000000   
-3                      1.004795                     49.000000   
-4                      1.004795                     49.000000   
-
-   hf_cell_skeleton_length_std  hf_cell_skeleton_length_median  \
-0                    13.699857                            40.0   
-1                    14.430818                            84.0   
-2                     0.000000                           238.0   
-3                    17.614929                            47.0   
-4                    17.614929                            47.0   
-
-   hf_cell_skeleton_length_iqr  hf_cell_skeleton_len_per_ink_area_mean  \
-0                        16.00                                0.149906   
-1                        23.00                                0.246930   
-2                         0.00                                0.253191   
-3                        13.25                                0.284837   
-4                        13.25                                0.284837   
-
-   hf_cell_skeleton_len_per_ink_area_std  \
-0                               0.046277   
-1                               0.020547   
-2                               0.000000   
-3                               0.049494   
-4                               0.049494   
-
-   hf_cell_skeleton_len_per_ink_area_median  \
-0                                  0.140306   
-1                                  0.246883   
-2                                  0.253191   
-3                                  0.268468   
-4                                  0.268468   
-
-   hf_cell_skeleton_len_per_ink_area_iqr  hf_cell_stroke_width_mean_mean  \
-0                               0.064816                        7.644797   
-1                               0.014741                        3.916903   
-2                               0.000000                        3.762569   
-3                               0.032256                        3.575295   
-4                               0.032256                        3.575295   
-
-   hf_cell_stroke_width_mean_std  hf_cell_stroke_width_mean_median  \
-0                       2.948995                          6.870400   
-1                       0.279939                          3.916917   
-2                       0.000000                          3.762569   
-3                       0.445171                          3.651800   
-4                       0.445171                          3.651800   
-
-   hf_cell_stroke_width_mean_iqr  hf_cell_stroke_width_std_mean  \
-0                       2.627997                       3.191960   
-1                       0.302789                       0.888312   
-2                       0.000000                       0.816456   
-3                       0.488958                       0.837193   
-4                       0.488958                       0.837193   
-
-   hf_cell_stroke_width_std_std  hf_cell_stroke_width_std_median  \
-0                      2.020096                         2.842447   
-1                      0.175401                         0.898275   
-2                      0.000000                         0.816456   
-3                      0.195297                         0.873812   
-4                      0.195297                         0.873812   
-
-   hf_cell_stroke_width_std_iqr  hf_cell_stroke_width_cv_mean  \
-0                      1.263307                      0.429676   
-1                      0.322326                      0.227650   
-2                      0.000000                      0.216994   
-3                      0.193236                      0.239705   
-4                      0.193236                      0.239705   
-
-   hf_cell_stroke_width_cv_std  hf_cell_stroke_width_cv_median  \
-0                     0.179625                        0.452696   
-1                     0.045245                        0.237945   
-2                     0.000000                        0.216994   
-3                     0.065990                        0.242786   
-4                     0.065990                        0.242786   
-
-   hf_cell_stroke_width_cv_iqr  hf_cell_stroke_width_p10_mean  \
-0                     0.188118                       3.540924   
-1                     0.078154                       2.716439   
-2                     0.000000                       2.828427   
-3                     0.062607                       2.551994   
-4                     0.062607                       2.551994   
-
-   hf_cell_stroke_width_p10_std  hf_cell_stroke_width_p10_median  \
-0                      2.475047                         2.000000   
-1                      0.788009                         2.828427   
-2                      0.000000                         2.828427   
-3                      0.681384                         2.331371   
-4                      0.681384                         2.331371   
-
-   hf_cell_stroke_width_p10_iqr  hf_cell_stroke_width_p90_mean  \
-0                      2.000000                      11.557503   
-1                      0.828427                       4.740603   
-2                      0.000000                       4.472136   
-3                      0.828427                       4.406718   
-4                      0.828427                       4.406718   
-
-   hf_cell_stroke_width_p90_std  hf_cell_stroke_width_p90_median  \
-0                      5.435325                        10.000000   
-1                      0.596786                         4.472136   
-2                      0.000000                         4.472136   
-3                      0.381891                         4.472136   
-4                      0.381891                         4.472136   
-
-   hf_cell_stroke_width_p90_iqr  hf_cell_endpoints_per_100_skel_px_mean  \
-0                      3.066662                                6.445049   
-1                      0.000000                                6.530412   
-2                      0.000000                                4.621849   
-3                      0.472136                                4.961161   
-4                      0.472136                                4.961161   
-
-   hf_cell_endpoints_per_100_skel_px_std  \
-0                               4.015085   
-1                               2.802388   
-2                               0.000000   
-3                               3.646897   
-4                               3.646897   
-
-   hf_cell_endpoints_per_100_skel_px_median  \
-0                                  6.382979   
-1                                  6.329114   
-2                                  4.621849   
-3                                  5.418297   
-4                                  5.418297   
-
-   hf_cell_endpoints_per_100_skel_px_iqr  \
-0                               4.055944   
-1                               3.732554   
-2                               0.000000   
-3                               5.441509   
-4                               5.441509   
-
-   hf_cell_branchpoints_per_100_skel_px_mean  \
-0                                  11.079929   
-1                                   8.504284   
-2                                   6.302521   
-3                                   7.038643   
-4                                   7.038643   
-
-   hf_cell_branchpoints_per_100_skel_px_std  \
-0                                 10.421092   
-1                                  6.002574   
-2                                  0.000000   
-3                                  6.672092   
-4                                  6.672092   
-
-   hf_cell_branchpoints_per_100_skel_px_median  \
-0                                     9.523810   
-1                                     7.920792   
-2                                     6.302521   
-3                                     7.317073   
-4                                     7.317073   
-
-   hf_cell_branchpoints_per_100_skel_px_iqr  \
-0                                 16.981132   
-1                                  4.239034   
-2                                  0.000000   
-3                                 10.086207   
-4                                 10.086207   
-
-   hf_cell_ink_area_per_skel_px_mean  hf_cell_ink_area_per_skel_px_std  \
-0                           7.301363                          2.158693   
-1                           4.078932                          0.354269   
-2                           3.949580                          0.000000   
-3                           3.598197                          0.511275   
-4                           3.598197                          0.511275   
-
-   hf_cell_ink_area_per_skel_px_median  hf_cell_ink_area_per_skel_px_iqr  \
-0                             7.127273                          3.218790   
-1                             4.050505                          0.243010   
-2                             3.949580                          0.000000   
-3                             3.725000                          0.436607   
-4                             3.725000                          0.436607   
-
-   hf_cell_perimeter_mean  hf_cell_perimeter_std  hf_cell_perimeter_median  \
-0               94.428797              15.120241                 90.000000   
-1              219.592191              46.286343                202.828427   
-2              551.071068               0.000000                551.071068   
-3              100.411675              34.038721                 92.535534   
-4              100.411675              34.038721                 92.535534   
-
-   hf_cell_perimeter_iqr  hf_cell_compactness_mean  hf_cell_compactness_std  \
-0              13.792893                 31.938983                 8.094494   
-1              78.207107                134.054832                33.865069   
-2               0.000000                323.063108                 0.000000   
-3              34.637563                 59.956579                27.631979   
-4              34.637563                 59.956579                27.631979   
-
-   hf_cell_compactness_median  hf_cell_compactness_iqr  hf_cell_n_holes_mean  \
-0                   29.822581                 9.406772              1.007752   
-1                  123.178555                49.459147              1.000000   
-2                  323.063108                 0.000000              5.000000   
-3                   56.833293                30.240761              0.642857   
-4                   56.833293                30.240761              0.642857   
-
-   hf_cell_n_holes_std  hf_cell_n_holes_median  hf_cell_n_holes_iqr  \
-0             1.171338                     1.0                  1.0   
-1             1.109400                     1.0                  2.0   
-2             0.000000                     5.0                  0.0   
-3             0.610286                     1.0                  1.0   
-4             0.610286                     1.0                  1.0   
-
-   hf_cell_holes_per_comp_mean  hf_cell_holes_per_comp_std  \
-0                     0.971576                    1.113136   
-1                     0.515385                    0.803477   
-2                     0.714286                    0.000000   
-3                     0.625000                    0.606880   
-4                     0.625000                    0.606880   
-
-   hf_cell_holes_per_comp_median  hf_cell_holes_per_comp_iqr  \
-0                       1.000000                    1.000000   
-1                       0.200000                    0.666667   
-2                       0.714286                    0.000000   
-3                       1.000000                    1.000000   
-4                       1.000000                    1.000000   
-
-   hf_cell_curvature_mean_abs_mean  hf_cell_curvature_mean_abs_std  \
-0                         0.255318                        0.082891   
-1                         0.413295                        0.037468   
-2                         0.412658                        0.000000   
-3                         0.379065                        0.042219   
-4                         0.379065                        0.042219   
-
-   hf_cell_curvature_mean_abs_median  hf_cell_curvature_mean_abs_iqr  \
-0                           0.246806                        0.109647   
-1                           0.427712                        0.059112   
-2                           0.412658                        0.000000   
-3                           0.378616                        0.070611   
-4                           0.378616                        0.070611   
-
-   hf_cell_contour_reversals_per_px_mean  \
-0                               0.139349   
-1                               0.297533   
-2                               0.288462   
-3                               0.265947   
-4                               0.265947   
-
-   hf_cell_contour_reversals_per_px_std  \
-0                              0.054213   
-1                              0.044761   
-2                              0.000000   
-3                              0.051132   
-4                              0.051132   
-
-   hf_cell_contour_reversals_per_px_median  \
-0                                 0.136430   
-1                                 0.303038   
-2                                 0.288462   
-3                                 0.267853   
-4                                 0.267853   
-
-   hf_cell_contour_reversals_per_px_iqr  hf_cell_contour_jitter_rms_mean  \
-0                              0.078180                         0.347409   
-1                              0.081499                         0.377589   
-2                              0.000000                         0.367889   
-3                              0.058638                         0.355706   
-4                              0.058638                         0.355706   
-
-   hf_cell_contour_jitter_rms_std  hf_cell_contour_jitter_rms_median  \
-0                        0.051551                           0.346137   
-1                        0.020323                           0.372166   
-2                        0.000000                           0.367889   
-3                        0.038439                           0.359017   
-4                        0.038439                           0.359017   
-
-   hf_cell_contour_jitter_rms_iqr  hf_cell_contour_length_mean  \
-0                        0.077259                    92.556721   
-1                        0.036863                   216.337707   
-2                        0.000000                   582.399062   
-3                        0.042129                   116.960964   
-4                        0.042129                   116.960964   
-
-   hf_cell_contour_length_std  hf_cell_contour_length_median  \
-0                   17.008903                      86.384776   
-1                   35.734840                     207.338095   
-2                    0.000000                     582.399062   
-3                   38.584316                     111.225397   
-4                   38.584316                     111.225397   
-
-   hf_cell_contour_length_iqr  hf_cell_slant_deg_mean  hf_cell_slant_deg_std  \
-0                   12.142136               -6.232558               6.822798   
-1                   70.183766              -17.769231               6.386932   
-2                    0.000000              -12.000000               0.000000   
-3                   28.409903               -8.250000               6.191152   
-4                   28.409903               -8.250000               6.191152   
-
-   hf_cell_slant_deg_median  hf_cell_slant_deg_iqr  \
-0                      -6.0                    0.0   
-1                     -18.0                    9.0   
-2                     -12.0                    0.0   
-3                      -9.0                    6.0   
-4                      -9.0                    6.0   
-
-   hf_cell_ink_run_h_mean_mean  hf_cell_ink_run_h_mean_std  \
-0                    19.315975                    5.778270   
-1                     5.596502                    1.083499   
-2                     4.747475                    0.000000   
-3                     4.528295                    0.921503   
-4                     4.528295                    0.921503   
-
-   hf_cell_ink_run_h_mean_median  hf_cell_ink_run_h_mean_iqr  \
-0                      19.076923                    8.122807   
-1                       5.446429                    1.692157   
-2                       4.747475                    0.000000   
-3                       4.404435                    1.218723   
-4                       4.404435                    1.218723   
-
-   hf_cell_ink_run_h_std_mean  hf_cell_ink_run_h_std_std  \
-0                   12.323658                   2.431219   
-1                    3.862381                   1.694580   
-2                    2.591140                   0.000000   
-3                    2.390311                   0.944746   
-4                    2.390311                   0.944746   
-
-   hf_cell_ink_run_h_std_median  hf_cell_ink_run_h_std_iqr  \
-0                     12.845233                   1.854502   
-1                      3.139809                   2.666379   
-2                      2.591140                   0.000000   
-3                      2.283204                   1.350482   
-4                      2.283204                   1.350482   
-
-   hf_cell_gap_run_h_mean_mean  hf_cell_gap_run_h_mean_std  \
-0                     2.890088                    1.677683   
-1                     9.083042                    3.125141   
-2                    13.568862                    0.000000   
-3                     5.025969                    1.266257   
-4                     5.025969                    1.266257   
-
-   hf_cell_gap_run_h_mean_median  hf_cell_gap_run_h_mean_iqr  \
-0                       2.535714                    2.006250   
-1                       9.028571                    4.755771   
-2                      13.568862                    0.000000   
-3                       5.347222                    1.467666   
-4                       5.347222                    1.467666   
-
-   hf_cell_gap_run_h_std_mean  hf_cell_gap_run_h_std_std  \
-0                    1.892811                   2.013030   
-1                    5.361745                   1.996122   
-2                   14.487855                   0.000000   
-3                    2.146530                   0.857801   
-4                    2.146530                   0.857801   
-
-   hf_cell_gap_run_h_std_median  hf_cell_gap_run_h_std_iqr  \
-0                      1.246801                   2.376489   
-1                      5.208407                   2.718129   
-2                     14.487855                   0.000000   
-3                      2.117280                   1.106697   
-4                      2.117280                   1.106697   
-
-   hf_cell_ink_run_v_mean_mean  hf_cell_ink_run_v_mean_std  \
-0                     7.618813                    1.259921   
-1                     5.787082                    0.947443   
-2                     5.911950                    0.000000   
-3                     6.048958                    1.709325   
-4                     6.048958                    1.709325   
-
-   hf_cell_ink_run_v_mean_median  hf_cell_ink_run_v_mean_iqr  \
-0                       7.628571                    1.391482   
-1                       5.712500                    1.144567   
-2                       5.911950                    0.000000   
-3                       6.431818                    2.506052   
-4                       6.431818                    2.506052   
-
-   hf_cell_ink_run_v_std_mean  hf_cell_ink_run_v_std_std  \
-0                    2.399342                   0.911132   
-1                    3.174004                   0.751610   
-2                    3.843452                   0.000000   
-3                    4.052085                   1.599024   
-4                    4.052085                   1.599024   
-
-   hf_cell_ink_run_v_std_median  hf_cell_ink_run_v_std_iqr  \
-0                      2.510387                   1.102286   
-1                      3.111761                   0.870704   
-2                      3.843452                   0.000000   
-3                      4.104694                   2.524273   
-4                      4.104694                   2.524273   
-
-   hf_cell_gap_run_v_mean_mean  hf_cell_gap_run_v_mean_std  \
-0                     1.838246                    1.152359   
-1                     4.979740                    1.071558   
-2                     5.076923                    0.000000   
-3                     6.643079                    2.957838   
-4                     6.643079                    2.957838   
-
-   hf_cell_gap_run_v_mean_median  hf_cell_gap_run_v_mean_iqr  \
-0                       1.500000                    1.093750   
-1                       4.750000                    0.457500   
-2                       5.076923                    0.000000   
-3                       5.875000                    3.991071   
-4                       5.875000                    3.991071   
-
-   hf_cell_gap_run_v_std_mean  hf_cell_gap_run_v_std_std  \
-0                    0.703498                   1.021165   
-1                    2.622294                   0.674202   
-2                    2.915780                   0.000000   
-3                    3.059139                   2.007653   
-4                    3.059139                   2.007653   
-
-   hf_cell_gap_run_v_std_median  hf_cell_gap_run_v_std_iqr  \
-0                      0.471405                   0.948404   
-1                      2.701775                   1.066007   
-2                      2.915780                   0.000000   
-3                      2.682662                   1.600047   
-4                      2.682662                   1.600047   
-
-   hf_trend_bbox_height_slope_per_cell  hf_trend_bbox_height_slope_norm  \
-0                            -0.012904                        -0.001164   
-1                             0.366667                         0.015132   
-2                                  NaN                              NaN   
-3                             0.000000                         0.000000   
-4                             0.083333                         0.003250   
-
-   hf_trend_ink_area_slope_per_cell  hf_trend_ink_area_slope_norm  \
-0                         -0.511912                     -0.001802   
-1                         -0.675000                     -0.001869   
-2                               NaN                           NaN   
-3                          0.172697                      0.001009   
-4                          0.080128                      0.000468   
-
-   hf_trend_stroke_width_mean_slope_per_cell  \
-0                                  -0.002594   
-1                                   0.019403   
-2                                        NaN   
-3                                   0.032908   
-4                                   0.013661   
-
-   hf_trend_stroke_width_mean_slope_norm  hf_trend_fill_ratio_slope_per_cell  \
-0                              -0.000339                            0.000278   
-1                               0.004954                            0.001816   
-2                                    NaN                                 NaN   
-3                               0.009204                            0.003478   
-4                               0.003821                            0.000607   
-
-   hf_trend_fill_ratio_slope_norm hf_status  
-0                        0.000349        ok  
-1                        0.005734        ok  
-2                             NaN        ok  
-3                        0.009031        ok  
-4                        0.001576        ok  
+Column: unique_id, Example value: A9D7X6B3_0271, Unique values: 12033, Null values: 0
+Column: ext, Example value: q1.X.png, Unique values: 52, Null values: 0
+Column: shard, Example value: test/worker11_shard-000000.tar, Unique values: 144, Null values: 0
+Column: offset, Example value: 4608, Unique values: 291339, Null values: 0
+Column: size, Example value: 10501, Unique values: 78961, Null values: 0
+Column: q, Example value: 1, Unique values: 13, Null values: 0
+Column: modality, Example value: X, Unique values: 4, Null values: 0
+Column: avail, Example value: True, Unique values: 2, Null values: 0
+Column: rempli_avail, Example value: True, Unique values: 2, Null values: 0
+Column: grid_avail, Example value: True, Unique values: 1, Null values: 0
+Column: num_chunks, Example value: 129, Unique values: 677, Null values: 0
+Column: decode_error, Example value: False, Unique values: 1, Null values: 0
+Column: decode_msg, Example value: None, Unique values: 0, Null values: 511048
+Column: hf_is_uniform, Example value: False, Unique values: 1, Null values: 35751
+Column: hf_grid_rows, Example value: 12.0, Unique values: 29, Null values: 35751
+Column: hf_grid_cols, Example value: 12.0, Unique values: 29, Null values: 35751
+Column: hf_n_cells_total, Example value: 144.0, Unique values: 29, Null values: 35751
+Column: hf_n_cells_nonempty, Example value: 129.0, Unique values: 671, Null values: 35751
+Column: hf_nonempty_cell_fraction, Example value: 0.8958333333333334, Unique values: 824, Null values: 35751
+Column: hf_cell_vpp_gap_count_mean, Example value: 0.1162790697674418, Unique values: 25635, Null values: 35844
+Column: hf_cell_vpp_gap_count_median, Example value: 0.0, Unique values: 172, Null values: 35844
+Column: hf_cell_vpp_gap_count_std, Example value: 0.3438926048499043, Unique values: 96776, Null values: 35844
+Column: hf_cell_vpp_gap_max_mean, Example value: 0.1550387596899224, Unique values: 40131, Null values: 35844
+Column: hf_cell_vpp_gap_max_median, Example value: 0.0, Unique values: 371, Null values: 35844
+Column: hf_cell_vpp_gap_max_std, Example value: 0.4894168718655689, Unique values: 177772, Null values: 35844
+Column: hf_cell_vpp_gap_mean_mean, Example value: 1.4285714285714286, Unique values: 111186, Null values: 93703
+Column: hf_cell_vpp_gap_mean_median, Example value: 1.0, Unique values: 22577, Null values: 93703
+Column: hf_cell_vpp_gap_mean_std, Example value: 0.6226998490772391, Unique values: 177089, Null values: 93703
+Column: hf_cell_vpp_gap_std_mean, Example value: 0.0, Unique values: 166470, Null values: 93703
+Column: hf_cell_vpp_gap_std_median, Example value: 0.0, Unique values: 60456, Null values: 93703
+Column: hf_cell_vpp_gap_std_std, Example value: 0.0, Unique values: 169900, Null values: 93703
+Column: hf_cell_hpp_cv_mean, Example value: 0.346357745604303, Unique values: 432860, Null values: 35844
+Column: hf_cell_hpp_cv_median, Example value: 0.3174424666810773, Unique values: 422205, Null values: 35844
+Column: hf_cell_hpp_cv_std, Example value: 0.2068133099300896, Unique values: 414031, Null values: 35844
+Column: hf_cell_hpp_entropy_mean, Example value: 0.9571447619955746, Unique values: 435197, Null values: 35845
+Column: hf_cell_hpp_entropy_median, Example value: 0.9676663825950952, Unique values: 436338, Null values: 35845
+Column: hf_cell_hpp_entropy_std, Example value: 0.0397372465949518, Unique values: 416658, Null values: 35845
+Column: hf_cell_vpp_cv_mean, Example value: 0.1894118856723029, Unique values: 432862, Null values: 35844
+Column: hf_cell_vpp_cv_median, Example value: 0.1766966195169372, Unique values: 425246, Null values: 35844
+Column: hf_cell_vpp_cv_std, Example value: 0.0802715759227409, Unique values: 414029, Null values: 35844
+Column: hf_cell_vpp_entropy_mean, Example value: 0.992087215331262, Unique values: 435142, Null values: 35844
+Column: hf_cell_vpp_entropy_median, Example value: 0.9944977742825524, Unique values: 436177, Null values: 35844
+Column: hf_cell_vpp_entropy_std, Example value: 0.0072321215250788, Unique values: 416565, Null values: 35844
+Column: hf_cell_baseline_skew_deg_mean, Example value: 0.4773724813887874, Unique values: 402443, Null values: 35844
+Column: hf_cell_baseline_skew_deg_median, Example value: 0.0, Unique values: 60272, Null values: 35844
+Column: hf_cell_baseline_skew_deg_std, Example value: 1.3609559730879708, Unique values: 395101, Null values: 35844
+Column: hf_cell_baseline_resid_std_mean, Example value: 0.7684658321819307, Unique values: 432797, Null values: 35844
+Column: hf_cell_baseline_resid_std_median, Example value: 0.6343057228182637, Unique values: 413840, Null values: 35844
+Column: hf_cell_baseline_resid_std_std, Example value: 0.5320866002877717, Unique values: 413991, Null values: 35844
+Column: hf_cell_slant_entropy_deg_mean, Example value: 5.395348837209302, Unique values: 58086, Null values: 35859
+Column: hf_cell_slant_entropy_deg_median, Example value: 6.0, Unique values: 61, Null values: 35859
+Column: hf_cell_slant_entropy_deg_std, Example value: 6.050714103094145, Unique values: 234027, Null values: 35859
+Column: hf_cell_slant_entropy_min_mean, Example value: 3.483680222727229, Unique values: 437614, Null values: 35859
+Column: hf_cell_slant_entropy_min_median, Example value: 3.4824899420720428, Unique values: 436122, Null values: 35859
+Column: hf_cell_slant_entropy_min_std, Example value: 0.0440852986024174, Unique values: 421203, Null values: 35859
+Column: hf_cell_slant_entropy_gain_mean, Example value: 0.0007647030920846, Unique values: 429953, Null values: 35859
+Column: hf_cell_slant_entropy_gain_median, Example value: 0.0, Unique values: 363820, Null values: 35859
+Column: hf_cell_slant_entropy_gain_std, Example value: 0.001910103531904, Unique values: 416193, Null values: 35859
+Column: hf_cell_slant_contour_deg_mean, Example value: 0.2087955603055253, Unique values: 447602, Null values: 35890
+Column: hf_cell_slant_contour_deg_median, Example value: 0.6236514250110048, Unique values: 441343, Null values: 35890
+Column: hf_cell_slant_contour_deg_std, Example value: 4.671971643908608, Unique values: 428517, Null values: 35890
+Column: hf_cell_near_vertical_frac_mean, Example value: 0.2378224004240684, Unique values: 445477, Null values: 35890
+Column: hf_cell_near_vertical_frac_median, Example value: 0.2135922330097087, Unique values: 254299, Null values: 35890
+Column: hf_cell_near_vertical_frac_std, Example value: 0.0693232793220444, Unique values: 427870, Null values: 35890
+Column: hf_cell_slant_cc_deg_mean, Example value: -4.0272941131202735, Unique values: 417013, Null values: 56223
+Column: hf_cell_slant_cc_deg_median, Example value: 0.0, Unique values: 396137, Null values: 56223
+Column: hf_cell_slant_cc_deg_std, Example value: 11.971540441217284, Unique values: 386371, Null values: 56223
+Column: hf_cell_slant_cc_std_mean, Example value: 0.2064506663569226, Unique values: 342688, Null values: 56223
+Column: hf_cell_slant_cc_std_median, Example value: 0.0, Unique values: 168074, Null values: 56223
+Column: hf_cell_slant_cc_std_std, Example value: 0.652854330147372, Unique values: 332752, Null values: 56223
+Column: hf_cell_curvature_mean_abs_mean, Example value: 0.2553182162748736, Unique values: 432785, Null values: 35890
+Column: hf_cell_curvature_mean_abs_median, Example value: 0.2468056199889801, Unique values: 389076, Null values: 35890
+Column: hf_cell_curvature_mean_abs_std, Example value: 0.0828908221801299, Unique values: 413926, Null values: 35890
+Column: hf_cell_contour_reversals_per_px_mean, Example value: 0.1393492583498926, Unique values: 432748, Null values: 35890
+Column: hf_cell_contour_reversals_per_px_median, Example value: 0.1364300185912816, Unique values: 375833, Null values: 35890
+Column: hf_cell_contour_reversals_per_px_std, Example value: 0.0542131785095778, Unique values: 413925, Null values: 35890
+Column: hf_cell_contour_length_mean, Example value: 92.5567205557436, Unique values: 431268, Null values: 35890
+Column: hf_cell_contour_length_median, Example value: 86.38477631085024, Unique values: 183806, Null values: 35890
+Column: hf_cell_contour_length_std, Example value: 17.0089028193332, Unique values: 413506, Null values: 35890
+Column: hf_cell_poly_vertices_per_100px_mean, Example value: 12.787220909478885, Unique values: 442977, Null values: 35844
+Column: hf_cell_poly_vertices_per_100px_median, Example value: 12.483201939790176, Unique values: 435134, Null values: 35844
+Column: hf_cell_poly_vertices_per_100px_std, Example value: 3.3803304444753444, Unique values: 424000, Null values: 35844
+Column: hf_cell_poly_seg_len_mean_mean, Example value: 8.376344432916362, Unique values: 442977, Null values: 35844
+Column: hf_cell_poly_seg_len_mean_median, Example value: 8.010765225326544, Unique values: 435134, Null values: 35844
+Column: hf_cell_poly_seg_len_mean_std, Example value: 2.2229575982270857, Unique values: 423999, Null values: 35844
+Column: hf_cell_poly_seg_len_std_mean, Example value: 7.917147178730959, Unique values: 442978, Null values: 35844
+Column: hf_cell_poly_seg_len_std_median, Example value: 8.348523855488201, Unique values: 435267, Null values: 35844
+Column: hf_cell_poly_seg_len_std_std, Example value: 2.405763869042626, Unique values: 423997, Null values: 35844
+Column: hf_cell_poly_turn_angle_mean_mean, Example value: 73.12350567357544, Unique values: 442987, Null values: 35844
+Column: hf_cell_poly_turn_angle_mean_median, Example value: 72.0, Unique values: 426721, Null values: 35844
+Column: hf_cell_poly_turn_angle_mean_std, Example value: 19.48688403953759, Unique values: 426148, Null values: 35844
+Column: hf_cell_tort_len_mean_mean, Example value: 29.008326293535347, Unique values: 432866, Null values: 35844
+Column: hf_cell_tort_len_mean_median, Example value: 29.47194195690021, Unique values: 432705, Null values: 35844
+Column: hf_cell_tort_len_mean_std, Example value: 2.5958874072115035, Unique values: 414032, Null values: 35844
+Column: hf_cell_tort_len_std_mean, Example value: 5.493136282038037, Unique values: 432868, Null values: 35844
+Column: hf_cell_tort_len_std_median, Example value: 5.491515675497128, Unique values: 432740, Null values: 35844
+Column: hf_cell_tort_len_std_std, Example value: 1.6933823326857196, Unique values: 414032, Null values: 35844
+Column: hf_cell_tort_len_p90_mean, Example value: 32.8062015503876, Unique values: 351417, Null values: 35844
+Column: hf_cell_tort_len_p90_median, Example value: 33.0, Unique values: 11875, Null values: 35844
+Column: hf_cell_tort_len_p90_std, Example value: 1.666251976532938, Unique values: 382399, Null values: 35844
+Column: hf_cell_tort_dir_h_mean, Example value: 0.927453494123068, Unique values: 432164, Null values: 35844
+Column: hf_cell_tort_dir_h_median, Example value: 0.9427312775330396, Unique values: 296838, Null values: 35844
+Column: hf_cell_tort_dir_h_std, Example value: 0.0585057069487328, Unique values: 414010, Null values: 35844
+Column: hf_cell_tort_dir_v_mean, Example value: 0.0123080290157177, Unique values: 432157, Null values: 35844
+Column: hf_cell_tort_dir_v_median, Example value: 0.0034602076124567, Unique values: 293019, Null values: 35844
+Column: hf_cell_tort_dir_v_std, Example value: 0.0207517062186634, Unique values: 413979, Null values: 35844
+Column: hf_cell_tort_dir_d1_mean, Example value: 0.0437765985564492, Unique values: 432123, Null values: 35844
+Column: hf_cell_tort_dir_d1_median, Example value: 0.0396825396825396, Unique values: 295212, Null values: 35844
+Column: hf_cell_tort_dir_d1_std, Example value: 0.03298180475676, Unique values: 414028, Null values: 35844
+Column: hf_cell_tort_dir_d2_mean, Example value: 0.016461878304765, Unique values: 431827, Null values: 35844
+Column: hf_cell_tort_dir_d2_median, Example value: 0.0103806228373702, Unique values: 291553, Null values: 35844
+Column: hf_cell_tort_dir_d2_std, Example value: 0.0185319337952022, Unique values: 414010, Null values: 35844
+Column: hf_cell_ink_run_h_mean_mean, Example value: 19.315974999237344, Unique values: 431805, Null values: 35844
+Column: hf_cell_ink_run_h_mean_median, Example value: 19.07692307692308, Unique values: 262644, Null values: 35844
+Column: hf_cell_ink_run_h_mean_std, Example value: 5.778269651932521, Unique values: 414004, Null values: 35844
+Column: hf_cell_ink_run_h_std_mean, Example value: 12.323657965068932, Unique values: 432811, Null values: 35844
+Column: hf_cell_ink_run_h_std_median, Example value: 12.84523257866513, Unique values: 418394, Null values: 35844
+Column: hf_cell_ink_run_h_std_std, Example value: 2.4312190943248693, Unique values: 414012, Null values: 35844
+Column: hf_cell_gap_run_h_mean_mean, Example value: 2.8900876189458, Unique values: 432087, Null values: 35965
+Column: hf_cell_gap_run_h_mean_median, Example value: 2.5357142857142856, Unique values: 231367, Null values: 35965
+Column: hf_cell_gap_run_h_mean_std, Example value: 1.6776833841172143, Unique values: 413844, Null values: 35965
+Column: hf_cell_gap_run_h_std_mean, Example value: 1.8928107937427316, Unique values: 432711, Null values: 35965
+Column: hf_cell_gap_run_h_std_median, Example value: 1.2468013127182704, Unique values: 371846, Null values: 35965
+Column: hf_cell_gap_run_h_std_std, Example value: 2.013029780883264, Unique values: 413867, Null values: 35965
+Column: hf_cell_ink_run_v_mean_mean, Example value: 7.618813093144335, Unique values: 431782, Null values: 35844
+Column: hf_cell_ink_run_v_mean_median, Example value: 7.628571428571429, Unique values: 257761, Null values: 35844
+Column: hf_cell_ink_run_v_mean_std, Example value: 1.2599211551439362, Unique values: 414021, Null values: 35844
+Column: hf_cell_ink_run_v_std_mean, Example value: 2.399342351652992, Unique values: 432855, Null values: 35844
+Column: hf_cell_ink_run_v_std_median, Example value: 2.5103865870272912, Unique values: 416862, Null values: 35844
+Column: hf_cell_ink_run_v_std_std, Example value: 0.9111317738677353, Unique values: 414030, Null values: 35844
+Column: hf_cell_gap_run_v_mean_mean, Example value: 1.8382464485405663, Unique values: 429375, Null values: 35901
+Column: hf_cell_gap_run_v_mean_median, Example value: 1.5, Unique values: 206416, Null values: 35901
+Column: hf_cell_gap_run_v_mean_std, Example value: 1.1523590620588855, Unique values: 413579, Null values: 35901
+Column: hf_cell_gap_run_v_std_mean, Example value: 0.7034978504858639, Unique values: 432561, Null values: 35901
+Column: hf_cell_gap_run_v_std_median, Example value: 0.4714045207910317, Unique values: 369140, Null values: 35901
+Column: hf_cell_gap_run_v_std_std, Example value: 1.0211645103110047, Unique values: 413628, Null values: 35901
+Column: hf_cell_glcm_contrast_d1_mean, Example value: 6.956155064489951, Unique values: 432854, Null values: 35844
+Column: hf_cell_glcm_contrast_d1_median, Example value: 6.804645992145992, Unique values: 429154, Null values: 35844
+Column: hf_cell_glcm_contrast_d1_std, Example value: 1.1769664790970389, Unique values: 414111, Null values: 35844
+Column: hf_cell_glcm_dissimilarity_d1_mean, Example value: 0.9937364377842788, Unique values: 432848, Null values: 35844
+Column: hf_cell_glcm_dissimilarity_d1_median, Example value: 0.9720922845922846, Unique values: 429146, Null values: 35844
+Column: hf_cell_glcm_dissimilarity_d1_std, Example value: 0.1681380684424341, Unique values: 414110, Null values: 35844
+Column: hf_cell_glcm_homogeneity_d1_mean, Example value: 0.8608768987102009, Unique values: 432852, Null values: 35844
+Column: hf_cell_glcm_homogeneity_d1_median, Example value: 0.8639070801570802, Unique values: 429444, Null values: 35844
+Column: hf_cell_glcm_homogeneity_d1_std, Example value: 0.0235393295819407, Unique values: 414110, Null values: 35844
+Column: hf_cell_glcm_energy_d1_mean, Example value: 0.6290566943162075, Unique values: 432886, Null values: 35844
+Column: hf_cell_glcm_energy_d1_median, Example value: 0.6295242276777792, Unique values: 432761, Null values: 35844
+Column: hf_cell_glcm_energy_d1_std, Example value: 0.0144562812568211, Unique values: 414110, Null values: 35844
+Column: hf_cell_glcm_correlation_d1_mean, Example value: 0.7058868201090027, Unique values: 432887, Null values: 35844
+Column: hf_cell_glcm_correlation_d1_median, Example value: 0.7140403178571878, Unique values: 432730, Null values: 35844
+Column: hf_cell_glcm_correlation_d1_std, Example value: 0.050959648548701, Unique values: 414110, Null values: 35844
+Column: hf_cell_glcm_contrast_d2_mean, Example value: 9.284137962373476, Unique values: 432860, Null values: 35844
+Column: hf_cell_glcm_contrast_d2_median, Example value: 9.24890533015533, Unique values: 430243, Null values: 35844
+Column: hf_cell_glcm_contrast_d2_std, Example value: 1.3435763026409198, Unique values: 414111, Null values: 35844
+Column: hf_cell_glcm_dissimilarity_d2_mean, Example value: 1.3263054231962113, Unique values: 432861, Null values: 35844
+Column: hf_cell_glcm_dissimilarity_d2_median, Example value: 1.32127219002219, Unique values: 430211, Null values: 35844
+Column: hf_cell_glcm_dissimilarity_d2_std, Example value: 0.1919394718058456, Unique values: 414110, Null values: 35844
+Column: hf_cell_glcm_homogeneity_d2_mean, Example value: 0.8143172407525305, Unique values: 432864, Null values: 35844
+Column: hf_cell_glcm_homogeneity_d2_median, Example value: 0.8150218933968933, Unique values: 430575, Null values: 35844
+Column: hf_cell_glcm_homogeneity_d2_std, Example value: 0.0268715260528183, Unique values: 414110, Null values: 35844
+Column: hf_cell_glcm_energy_d2_mean, Example value: 0.609382795682911, Unique values: 432885, Null values: 35844
+Column: hf_cell_glcm_energy_d2_median, Example value: 0.6100814062202905, Unique values: 432785, Null values: 35844
+Column: hf_cell_glcm_energy_d2_std, Example value: 0.0144495764430165, Unique values: 414110, Null values: 35844
+Column: hf_cell_glcm_correlation_d2_mean, Example value: 0.6018189359116809, Unique values: 432881, Null values: 35844
+Column: hf_cell_glcm_correlation_d2_median, Example value: 0.6009481000087263, Unique values: 432739, Null values: 35844
+Column: hf_cell_glcm_correlation_d2_std, Example value: 0.0625608657682736, Unique values: 414110, Null values: 35844
+Column: hf_cell_local_std_mean_mean, Example value: 0.3112833322051048, Unique values: 432887, Null values: 35844
+Column: hf_cell_local_std_mean_median, Example value: 0.3091953563879833, Unique values: 432763, Null values: 35844
+Column: hf_cell_local_std_mean_std, Example value: 0.0251488924831696, Unique values: 414110, Null values: 35844
+Column: hf_cell_local_range_mean_mean, Example value: 0.7103283441568118, Unique values: 413559, Null values: 35844
+Column: hf_cell_local_range_mean_median, Example value: 0.708092485549133, Unique values: 216522, Null values: 35844
+Column: hf_cell_local_range_mean_std, Example value: 0.0647735330405406, Unique values: 401458, Null values: 35844
+Column: hf_cell_local_entropy_mean_mean, Example value: 0.5974100617277796, Unique values: 432897, Null values: 35844
+Column: hf_cell_local_entropy_mean_median, Example value: 0.5975974780662829, Unique values: 432786, Null values: 35844
+Column: hf_cell_local_entropy_mean_std, Example value: 0.0474487342677876, Unique values: 414110, Null values: 35844
+Column: hf_cell_ink_gray_mean_mean, Example value: 1.0, Unique values: 4288, Null values: 35844
+Column: hf_cell_ink_gray_mean_median, Example value: 1.0, Unique values: 4284, Null values: 35844
+Column: hf_cell_ink_gray_mean_std, Example value: 0.0, Unique values: 4137, Null values: 35844
+Column: hf_cell_ink_gray_std_mean, Example value: 0.0, Unique values: 4288, Null values: 35844
+Column: hf_cell_ink_gray_std_median, Example value: 0.0, Unique values: 4288, Null values: 35844
+Column: hf_cell_ink_gray_std_std, Example value: 0.0, Unique values: 4137, Null values: 35844
+Column: hf_cell_ink_gray_skew_mean, Example value: -3.897288358415489, Unique values: 4287, Null values: 506386
+Column: hf_cell_ink_gray_skew_median, Example value: -3.948049493623357, Unique values: 4287, Null values: 506386
+Column: hf_cell_ink_gray_skew_std, Example value: 0.9081851617950648, Unique values: 4137, Null values: 506386
+Column: hf_cell_gabor_f0_o0_mean, Example value: 0.046533608983642, Unique values: 432898, Null values: 35844
+Column: hf_cell_gabor_f0_o0_median, Example value: 0.0417125498044936, Unique values: 432746, Null values: 35844
+Column: hf_cell_gabor_f0_o0_std, Example value: 0.0208168907983115, Unique values: 414110, Null values: 35844
+Column: hf_cell_gabor_f0_o1_mean, Example value: 0.0322166021454746, Unique values: 432899, Null values: 35844
+Column: hf_cell_gabor_f0_o1_median, Example value: 0.0260772133410335, Unique values: 432771, Null values: 35844
+Column: hf_cell_gabor_f0_o1_std, Example value: 0.0157770407071404, Unique values: 414110, Null values: 35844
+Column: hf_cell_gabor_f0_o2_mean, Example value: 0.4102395782506871, Unique values: 432898, Null values: 35844
+Column: hf_cell_gabor_f0_o2_median, Example value: 0.4218088751124698, Unique values: 432787, Null values: 35844
+Column: hf_cell_gabor_f0_o2_std, Example value: 0.0705980994508254, Unique values: 414110, Null values: 35844
+Column: hf_cell_gabor_f0_o3_mean, Example value: 0.029319101923327, Unique values: 432899, Null values: 35844
+Column: hf_cell_gabor_f0_o3_median, Example value: 0.0247643014418944, Unique values: 432769, Null values: 35844
+Column: hf_cell_gabor_f0_o3_std, Example value: 0.0166156974596008, Unique values: 414110, Null values: 35844
+Column: hf_cell_gabor_f1_o0_mean, Example value: 0.0766951040806795, Unique values: 432902, Null values: 35844
+Column: hf_cell_gabor_f1_o0_median, Example value: 0.0696635232301086, Unique values: 432773, Null values: 35844
+Column: hf_cell_gabor_f1_o0_std, Example value: 0.0319717494658774, Unique values: 414110, Null values: 35844
+Column: hf_cell_gabor_f1_o1_mean, Example value: 0.0230952417627425, Unique values: 432899, Null values: 35844
+Column: hf_cell_gabor_f1_o1_median, Example value: 0.0186724010256434, Unique values: 432783, Null values: 35844
+Column: hf_cell_gabor_f1_o1_std, Example value: 0.0139637757984603, Unique values: 414110, Null values: 35844
+Column: hf_cell_gabor_f1_o2_mean, Example value: 0.3580926936407898, Unique values: 432900, Null values: 35844
+Column: hf_cell_gabor_f1_o2_median, Example value: 0.3770688220390025, Unique values: 432785, Null values: 35844
+Column: hf_cell_gabor_f1_o2_std, Example value: 0.0680819757508296, Unique values: 414110, Null values: 35844
+Column: hf_cell_gabor_f1_o3_mean, Example value: 0.0238080692126573, Unique values: 432898, Null values: 35844
+Column: hf_cell_gabor_f1_o3_median, Example value: 0.0195958305755437, Unique values: 432779, Null values: 35844
+Column: hf_cell_gabor_f1_o3_std, Example value: 0.0135467920915784, Unique values: 414110, Null values: 35844
+Column: hf_cell_fft_ring_0_mean, Example value: 0.1883375979651417, Unique values: 432899, Null values: 35844
+Column: hf_cell_fft_ring_0_median, Example value: 0.1488624619207162, Unique values: 432823, Null values: 35844
+Column: hf_cell_fft_ring_0_std, Example value: 0.098394383685618, Unique values: 414110, Null values: 35844
+Column: hf_cell_fft_ring_1_mean, Example value: 0.3897035123784467, Unique values: 432901, Null values: 35844
+Column: hf_cell_fft_ring_1_median, Example value: 0.3964407305285843, Unique values: 432813, Null values: 35844
+Column: hf_cell_fft_ring_1_std, Example value: 0.0586605891648529, Unique values: 414110, Null values: 35844
+Column: hf_cell_fft_ring_2_mean, Example value: 0.2428505706307749, Unique values: 432900, Null values: 35844
+Column: hf_cell_fft_ring_2_median, Example value: 0.2529190107050545, Unique values: 432833, Null values: 35844
+Column: hf_cell_fft_ring_2_std, Example value: 0.048318758931539, Unique values: 414110, Null values: 35844
+Column: hf_cell_fft_ring_3_mean, Example value: 0.1791083190256366, Unique values: 432899, Null values: 35844
+Column: hf_cell_fft_ring_3_median, Example value: 0.1744990409811396, Unique values: 432825, Null values: 35844
+Column: hf_cell_fft_ring_3_std, Example value: 0.0423916560151251, Unique values: 414110, Null values: 35844
+Column: hf_cell_fft_sector_0_mean, Example value: 0.1426534739995439, Unique values: 432900, Null values: 35844
+Column: hf_cell_fft_sector_0_median, Example value: 0.1410085694040317, Unique values: 432766, Null values: 35844
+Column: hf_cell_fft_sector_0_std, Example value: 0.0197254835723134, Unique values: 414110, Null values: 35844
+Column: hf_cell_fft_sector_1_mean, Example value: 0.0811648406748493, Unique values: 432898, Null values: 35844
+Column: hf_cell_fft_sector_1_median, Example value: 0.0774133000952152, Unique values: 432781, Null values: 35844
+Column: hf_cell_fft_sector_1_std, Example value: 0.0202724976344539, Unique values: 414110, Null values: 35844
+Column: hf_cell_fft_sector_2_mean, Example value: 0.684000760522611, Unique values: 432900, Null values: 35844
+Column: hf_cell_fft_sector_2_median, Example value: 0.6914613962841846, Unique values: 432814, Null values: 35844
+Column: hf_cell_fft_sector_2_std, Example value: 0.047659397983238, Unique values: 414110, Null values: 35844
+Column: hf_cell_fft_sector_3_mean, Example value: 0.0921809248029956, Unique values: 432899, Null values: 35844
+Column: hf_cell_fft_sector_3_median, Example value: 0.085989980009179, Unique values: 432785, Null values: 35844
+Column: hf_cell_fft_sector_3_std, Example value: 0.0253496528111306, Unique values: 414110, Null values: 35844
+Column: hf_cell_wav_l1_lh_mean, Example value: 0.0812213664329575, Unique values: 432446, Null values: 35844
+Column: hf_cell_wav_l1_lh_median, Example value: 0.0753424657534246, Unique values: 304738, Null values: 35844
+Column: hf_cell_wav_l1_lh_std, Example value: 0.047366520580156, Unique values: 414030, Null values: 35844
+Column: hf_cell_wav_l1_hl_mean, Example value: 0.2604296353702913, Unique values: 432492, Null values: 35844
+Column: hf_cell_wav_l1_hl_median, Example value: 0.2635135135135135, Unique values: 306931, Null values: 35844
+Column: hf_cell_wav_l1_hl_std, Example value: 0.1433870404747827, Unique values: 414029, Null values: 35844
+Column: hf_cell_wav_l1_hh_mean, Example value: 0.0339974403408838, Unique values: 431901, Null values: 35844
+Column: hf_cell_wav_l1_hh_median, Example value: 0.0339393939393939, Unique values: 278087, Null values: 35844
+Column: hf_cell_wav_l1_hh_std, Example value: 0.016409435763304, Unique values: 414030, Null values: 35844
+Column: hf_cell_wav_l2_lh_mean, Example value: 0.133875536884399, Unique values: 432698, Null values: 35844
+Column: hf_cell_wav_l2_lh_median, Example value: 0.1285714285714285, Unique values: 341834, Null values: 35844
+Column: hf_cell_wav_l2_lh_std, Example value: 0.055182970022117, Unique values: 414030, Null values: 35844
+Column: hf_cell_wav_l2_hl_mean, Example value: 0.4592655653115117, Unique values: 432673, Null values: 35844
+Column: hf_cell_wav_l2_hl_median, Example value: 0.4163014899211218, Unique values: 341462, Null values: 35844
+Column: hf_cell_wav_l2_hl_std, Example value: 0.1737106121641469, Unique values: 414030, Null values: 35844
+Column: hf_cell_wav_l2_hh_mean, Example value: 0.0312104556599567, Unique values: 432325, Null values: 35844
+Column: hf_cell_wav_l2_hh_median, Example value: 0.0277185501066098, Unique values: 304127, Null values: 35844
+Column: hf_cell_wav_l2_hh_std, Example value: 0.0164274770927544, Unique values: 414030, Null values: 35844
+Column: hf_cell_fractal_dim_ink_mean, Example value: 1.674046759062455, Unique values: 445024, Null values: 35862
+Column: hf_cell_fractal_dim_ink_median, Example value: 1.655928638145112, Unique values: 418435, Null values: 35862
+Column: hf_cell_fractal_dim_ink_std, Example value: 0.0890109682766043, Unique values: 425374, Null values: 35862
+Column: hf_cell_fractal_dim_contour_mean, Example value: 1.1715549183055576, Unique values: 445141, Null values: 35862
+Column: hf_cell_fractal_dim_contour_median, Example value: 1.1585170240805995, Unique values: 403824, Null values: 35862
+Column: hf_cell_fractal_dim_contour_std, Example value: 0.1059646735818537, Unique values: 424910, Null values: 35862
+Column: hf_cell_bbox_height_mean, Example value: 11.085271317829458, Unique values: 114556, Null values: 35844
+Column: hf_cell_bbox_height_median, Example value: 10.0, Unique values: 358, Null values: 35844
+Column: hf_cell_bbox_height_std, Example value: 3.391807292481749, Unique values: 301107, Null values: 35844
+Column: hf_cell_bbox_width_mean, Example value: 33.565891472868216, Unique values: 146451, Null values: 35844
+Column: hf_cell_bbox_width_median, Example value: 33.0, Unique values: 3505, Null values: 35844
+Column: hf_cell_bbox_width_std, Example value: 1.6417279667789155, Unique values: 353947, Null values: 35844
+Column: hf_cell_bbox_width_per_comp_mean, Example value: 31.878552971576227, Unique values: 293212, Null values: 35844
+Column: hf_cell_bbox_width_per_comp_median, Example value: 33.0, Unique values: 45553, Null values: 35844
+Column: hf_cell_bbox_width_per_comp_std, Example value: 4.9476915826887735, Unique values: 398455, Null values: 35844
+Column: hf_cell_bbox_aspect_mean, Example value: 0.329122754230434, Unique values: 424876, Null values: 35844
+Column: hf_cell_bbox_aspect_median, Example value: 0.2941176470588235, Unique values: 120393, Null values: 35844
+Column: hf_cell_bbox_aspect_std, Example value: 0.0921863330483099, Unique values: 413809, Null values: 35844
+Column: hf_cell_ink_area_mean, Example value: 284.04651162790697, Unique values: 288716, Null values: 35844
+Column: hf_cell_ink_area_median, Example value: 274.0, Unique values: 19335, Null values: 35844
+Column: hf_cell_ink_area_std, Example value: 45.6273854366514, Unique values: 400508, Null values: 35844
+Column: hf_cell_ink_area_per_comp_mean, Example value: 269.1537467700258, Unique values: 382414, Null values: 35844
+Column: hf_cell_ink_area_per_comp_median, Example value: 270.0, Unique values: 81840, Null values: 35844
+Column: hf_cell_ink_area_per_comp_std, Example value: 54.16913972650245, Unique values: 412206, Null values: 35844
+Column: hf_cell_fill_ratio_mean, Example value: 0.7961524622837466, Unique values: 432516, Null values: 35844
+Column: hf_cell_fill_ratio_median, Example value: 0.8323863636363636, Unique values: 321496, Null values: 35844
+Column: hf_cell_fill_ratio_std, Example value: 0.1296308323631258, Unique values: 414028, Null values: 35844
+Column: hf_cell_sigma_x_mean, Example value: 9.164558123779615, Unique values: 432868, Null values: 35844
+Column: hf_cell_sigma_x_median, Example value: 9.116981667080196, Unique values: 432783, Null values: 35844
+Column: hf_cell_sigma_x_std, Example value: 0.421571385960412, Unique values: 414033, Null values: 35844
+Column: hf_cell_sigma_y_mean, Example value: 2.653130509317784, Unique values: 432874, Null values: 35844
+Column: hf_cell_sigma_y_median, Example value: 2.524411428674908, Unique values: 432709, Null values: 35844
+Column: hf_cell_sigma_y_std, Example value: 0.4546601904046897, Unique values: 414033, Null values: 35844
+Column: hf_cell_sigma_xy_mean, Example value: -1.2644086390202505, Unique values: 432880, Null values: 35844
+Column: hf_cell_sigma_xy_median, Example value: -1.0712879590909612, Unique values: 432725, Null values: 35844
+Column: hf_cell_sigma_xy_std, Example value: 1.6879497664298455, Unique values: 414036, Null values: 35844
+Column: hf_cell_moment_orientation_deg_mean, Example value: -0.9848255391730988, Unique values: 438435, Null values: 35844
+Column: hf_cell_moment_orientation_deg_median, Example value: -0.7866624008834411, Unique values: 436128, Null values: 35844
+Column: hf_cell_moment_orientation_deg_std, Example value: 1.3406404393619742, Unique values: 417805, Null values: 35844
+Column: hf_cell_sigma_x_per_comp_mean, Example value: 8.69120168896448, Unique values: 432710, Null values: 35890
+Column: hf_cell_sigma_x_per_comp_median, Example value: 9.073968696844434, Unique values: 432525, Null values: 35890
+Column: hf_cell_sigma_x_per_comp_std, Example value: 1.4347044155842676, Unique values: 413919, Null values: 35890
+Column: hf_cell_skeleton_length_mean, Example value: 42.06201550387597, Unique values: 203704, Null values: 35844
+Column: hf_cell_skeleton_length_median, Example value: 40.0, Unique values: 6330, Null values: 35844
+Column: hf_cell_skeleton_length_std, Example value: 13.69985680793413, Unique values: 390116, Null values: 35844
+Column: hf_cell_skeleton_len_per_ink_area_mean, Example value: 0.1499056085640795, Unique values: 431989, Null values: 35844
+Column: hf_cell_skeleton_len_per_ink_area_median, Example value: 0.1403061224489795, Unique values: 282530, Null values: 35844
+Column: hf_cell_skeleton_len_per_ink_area_std, Example value: 0.046277414083644, Unique values: 414009, Null values: 35844
+Column: hf_cell_stroke_width_mean_mean, Example value: 6.667179025672552, Unique values: 432730, Null values: 35844
+Column: hf_cell_stroke_width_mean_median, Example value: 6.461345500126118, Unique values: 429627, Null values: 35844
+Column: hf_cell_stroke_width_mean_std, Example value: 1.4297260271557202, Unique values: 413980, Null values: 35844
+Column: hf_cell_stroke_width_std_mean, Example value: 2.404091313732508, Unique values: 432736, Null values: 35844
+Column: hf_cell_stroke_width_std_median, Example value: 2.5118100369930167, Unique values: 430129, Null values: 35844
+Column: hf_cell_stroke_width_std_std, Example value: 0.8896586631767066, Unique values: 413979, Null values: 35844
+Column: hf_cell_stroke_width_cv_mean, Example value: 0.3865973288100772, Unique values: 432740, Null values: 35844
+Column: hf_cell_stroke_width_cv_median, Example value: 0.4286054790977078, Unique values: 428377, Null values: 35844
+Column: hf_cell_stroke_width_cv_std, Example value: 0.1627163285503758, Unique values: 413979, Null values: 35844
+Column: hf_cell_stroke_width_p10_mean, Example value: 3.4208797572732315, Unique values: 184558, Null values: 35844
+Column: hf_cell_stroke_width_p10_median, Example value: 2.0, Unique values: 1880, Null values: 35844
+Column: hf_cell_stroke_width_p10_std, Example value: 2.25110188886374, Unique values: 204639, Null values: 35844
+Column: hf_cell_stroke_width_p90_mean, Example value: 9.25123191171102, Unique values: 307379, Null values: 35844
+Column: hf_cell_stroke_width_p90_median, Example value: 10.0, Unique values: 3873, Null values: 35844
+Column: hf_cell_stroke_width_p90_std, Example value: 1.2602313741083642, Unique values: 314597, Null values: 35844
+Column: hf_cell_ink_area_per_skel_px_mean, Example value: 7.301362921312567, Unique values: 431964, Null values: 35844
+Column: hf_cell_ink_area_per_skel_px_median, Example value: 7.127272727272727, Unique values: 276447, Null values: 35844
+Column: hf_cell_ink_area_per_skel_px_std, Example value: 2.1586934508459827, Unique values: 414003, Null values: 35844
+Column: hf_cell_perimeter_mean, Example value: 94.42879654666288, Unique values: 429282, Null values: 35844
+Column: hf_cell_perimeter_median, Example value: 90.0, Unique values: 121960, Null values: 35844
+Column: hf_cell_perimeter_std, Example value: 15.120241159039365, Unique values: 414223, Null values: 35844
+Column: hf_cell_compactness_mean, Example value: 31.93898262507305, Unique values: 433818, Null values: 35844
+Column: hf_cell_compactness_median, Example value: 29.82258064516129, Unique values: 402079, Null values: 35844
+Column: hf_cell_compactness_std, Example value: 8.094494403517535, Unique values: 416356, Null values: 35844
+Column: hf_cell_cc_major_axis_mean, Example value: 36.23772632293503, Unique values: 436432, Null values: 35890
+Column: hf_cell_cc_major_axis_median, Example value: 36.33961348175931, Unique values: 437987, Null values: 35890
+Column: hf_cell_cc_major_axis_std, Example value: 1.9517153905048383, Unique values: 421940, Null values: 35890
+Column: hf_cell_cc_minor_axis_mean, Example value: 10.394310662863324, Unique values: 437813, Null values: 35890
+Column: hf_cell_cc_minor_axis_median, Example value: 10.009571967242987, Unique values: 439902, Null values: 35890
+Column: hf_cell_cc_minor_axis_std, Example value: 1.624886617292334, Unique values: 423658, Null values: 35890
+Column: hf_cell_cc_eccentricity_mean, Example value: 0.9563963620741904, Unique values: 436772, Null values: 35890
+Column: hf_cell_cc_eccentricity_median, Example value: 0.9611241074626824, Unique values: 438463, Null values: 35890
+Column: hf_cell_cc_eccentricity_std, Example value: 0.0160198856924673, Unique values: 418132, Null values: 35890
+Column: hf_cell_cc_equiv_diameter_mean, Example value: 18.80617683713042, Unique values: 432691, Null values: 35890
+Column: hf_cell_cc_equiv_diameter_median, Example value: 18.67799869518773, Unique values: 243879, Null values: 35890
+Column: hf_cell_cc_equiv_diameter_std, Example value: 1.453503222538833, Unique values: 413917, Null values: 35890
+Column: hf_cell_cc_extent_mean, Example value: 0.8195729241382492, Unique values: 432780, Null values: 35890
+Column: hf_cell_cc_extent_median, Example value: 0.8484848484848485, Unique values: 366239, Null values: 35890
+Column: hf_cell_cc_extent_std, Example value: 0.1048824374234253, Unique values: 413916, Null values: 35890
+Column: hf_cell_cc_solidity_mean, Example value: 0.8992781140033654, Unique values: 432786, Null values: 35890
+Column: hf_cell_cc_solidity_median, Example value: 0.9126637554585154, Unique values: 390358, Null values: 35890
+Column: hf_cell_cc_solidity_std, Example value: 0.0585698185142377, Unique values: 413920, Null values: 35890
+Column: hf_cell_hull_solidity_mean, Example value: 0.8720932521022129, Unique values: 432796, Null values: 35844
+Column: hf_cell_hull_solidity_median, Example value: 0.9052287581699346, Unique values: 369816, Null values: 35844
+Column: hf_cell_hull_solidity_std, Example value: 0.0934936882069846, Unique values: 414029, Null values: 35844
+Column: hf_cell_hu_1_mean, Example value: -0.4889738215949413, Unique values: 434069, Null values: 35844
+Column: hf_cell_hu_1_median, Example value: -0.4825370619155071, Unique values: 434201, Null values: 35844
+Column: hf_cell_hu_1_std, Example value: 0.0497511916161824, Unique values: 414849, Null values: 35844
+Column: hf_cell_hu_2_mean, Example value: -1.1272396446573596, Unique values: 434040, Null values: 35844
+Column: hf_cell_hu_2_median, Example value: -1.1043327320940497, Unique values: 434092, Null values: 35844
+Column: hf_cell_hu_2_std, Example value: 0.1503000942708746, Unique values: 415773, Null values: 35844
+Column: hf_cell_hu_3_mean, Example value: -4.065171539068823, Unique values: 434000, Null values: 35844
+Column: hf_cell_hu_3_median, Example value: -3.947634120929101, Unique values: 434045, Null values: 35844
+Column: hf_cell_hu_3_std, Example value: 0.6176544543057269, Unique values: 416081, Null values: 35844
+Column: hf_cell_hu_4_mean, Example value: -4.548632118186847, Unique values: 433925, Null values: 35844
+Column: hf_cell_hu_4_median, Example value: -4.431944927010947, Unique values: 433951, Null values: 35844
+Column: hf_cell_hu_4_std, Example value: 0.8406944363208556, Unique values: 416221, Null values: 35844
+Column: hf_cell_hu_5_mean, Example value: -5.805451639083101, Unique values: 435221, Null values: 35844
+Column: hf_cell_hu_5_median, Example value: -8.114022680319504, Unique values: 433881, Null values: 35844
+Column: hf_cell_hu_5_std, Example value: 7.115562209948161, Unique values: 415153, Null values: 35844
+Column: hf_cell_hu_6_mean, Example value: -3.030074541705554, Unique values: 435107, Null values: 35844
+Column: hf_cell_hu_6_median, Example value: -4.6413887857407445, Unique values: 433905, Null values: 35844
+Column: hf_cell_hu_6_std, Example value: 4.499267350581506, Unique values: 415194, Null values: 35844
+Column: hf_cell_hu_7_mean, Example value: 0.2256626583986878, Unique values: 436126, Null values: 35844
+Column: hf_cell_hu_7_median, Example value: 7.158619016633005, Unique values: 433816, Null values: 35844
+Column: hf_cell_hu_7_std, Example value: 9.673445320483042, Unique values: 415115, Null values: 35844
+Column: hf_cell_zernike_1_1_mean, Example value: 2.6619113767289885e-17, Unique values: 449038, Null values: 35844
+Column: hf_cell_zernike_1_1_median, Example value: 2.3961839362631792e-17, Unique values: 448819, Null values: 35844
+Column: hf_cell_zernike_1_1_std, Example value: 1.5591377067834996e-17, Unique values: 429722, Null values: 35844
+Column: hf_cell_zernike_2_0_mean, Example value: 0.3537550253252765, Unique values: 432875, Null values: 35844
+Column: hf_cell_zernike_2_0_median, Example value: 0.3442793866574204, Unique values: 432815, Null values: 35844
+Column: hf_cell_zernike_2_0_std, Example value: 0.0455536970293655, Unique values: 414030, Null values: 35844
+Column: hf_cell_zernike_2_2_mean, Example value: 0.2192942285931571, Unique values: 433580, Null values: 35844
+Column: hf_cell_zernike_2_2_median, Example value: 0.2287145137100001, Unique values: 433733, Null values: 35844
+Column: hf_cell_zernike_2_2_std, Example value: 0.0409148578501816, Unique values: 414422, Null values: 35844
+Column: hf_cell_zernike_3_1_mean, Example value: 0.0215104637944188, Unique values: 433442, Null values: 35844
+Column: hf_cell_zernike_3_1_median, Example value: 0.0185952171511228, Unique values: 434082, Null values: 35844
+Column: hf_cell_zernike_3_1_std, Example value: 0.0145703368432739, Unique values: 414469, Null values: 35844
+Column: hf_cell_zernike_3_3_mean, Example value: 0.011471375564843, Unique values: 433439, Null values: 35844
+Column: hf_cell_zernike_3_3_median, Example value: 0.0103604737617863, Unique values: 434025, Null values: 35844
+Column: hf_cell_zernike_3_3_std, Example value: 0.0073829314843213, Unique values: 414490, Null values: 35844
+Column: hf_cell_zernike_4_0_mean, Example value: 0.1990542925720486, Unique values: 434731, Null values: 35844
+Column: hf_cell_zernike_4_0_median, Example value: 0.196639191350774, Unique values: 435317, Null values: 35844
+Column: hf_cell_zernike_4_0_std, Example value: 0.0241482831408375, Unique values: 415554, Null values: 35844
+Column: hf_cell_zernike_4_2_mean, Example value: 0.2826338918230829, Unique values: 433845, Null values: 35844
+Column: hf_cell_zernike_4_2_median, Example value: 0.2865842101041707, Unique values: 434449, Null values: 35844
+Column: hf_cell_zernike_4_2_std, Example value: 0.0244147268648483, Unique values: 414592, Null values: 35844
+Column: hf_cell_zernike_4_4_mean, Example value: 0.1559818553345144, Unique values: 434164, Null values: 35844
+Column: hf_cell_zernike_4_4_median, Example value: 0.1661484923800834, Unique values: 434488, Null values: 35844
+Column: hf_cell_zernike_4_4_std, Example value: 0.0407189135347883, Unique values: 414681, Null values: 35844
+Column: hf_cell_zernike_5_1_mean, Example value: 0.0210254438294387, Unique values: 433631, Null values: 35844
+Column: hf_cell_zernike_5_1_median, Example value: 0.0175882326069452, Unique values: 434779, Null values: 35844
+Column: hf_cell_zernike_5_1_std, Example value: 0.0155644538434272, Unique values: 414652, Null values: 35844
+Column: hf_cell_zernike_5_3_mean, Example value: 0.0226797569534335, Unique values: 433771, Null values: 35844
+Column: hf_cell_zernike_5_3_median, Example value: 0.0178962090866838, Unique values: 435075, Null values: 35844
+Column: hf_cell_zernike_5_3_std, Example value: 0.0152742387123227, Unique values: 414653, Null values: 35844
+Column: hf_cell_zernike_5_5_mean, Example value: 0.0190262296850896, Unique values: 433490, Null values: 35844
+Column: hf_cell_zernike_5_5_median, Example value: 0.0164995205984127, Unique values: 434364, Null values: 35844
+Column: hf_cell_zernike_5_5_std, Example value: 0.0101868073630806, Unique values: 414563, Null values: 35844
+Column: hf_cell_zernike_6_0_mean, Example value: 0.1880848690532979, Unique values: 438637, Null values: 35844
+Column: hf_cell_zernike_6_0_median, Example value: 0.2024935092496514, Unique values: 440987, Null values: 35844
+Column: hf_cell_zernike_6_0_std, Example value: 0.0377227244888184, Unique values: 417812, Null values: 35844
+Column: hf_cell_zernike_6_2_mean, Example value: 0.1407361302957174, Unique values: 435022, Null values: 35844
+Column: hf_cell_zernike_6_2_median, Example value: 0.1390843212390246, Unique values: 436328, Null values: 35844
+Column: hf_cell_zernike_6_2_std, Example value: 0.0397431067723623, Unique values: 415753, Null values: 35844
+Column: hf_cell_zernike_6_4_mean, Example value: 0.2071330049890929, Unique values: 435476, Null values: 35844
+Column: hf_cell_zernike_6_4_median, Example value: 0.2140966070450788, Unique values: 436524, Null values: 35844
+Column: hf_cell_zernike_6_4_std, Example value: 0.0240233331896612, Unique values: 415024, Null values: 35844
+Column: hf_cell_zernike_6_6_mean, Example value: 0.0998577903253577, Unique values: 433961, Null values: 35844
+Column: hf_cell_zernike_6_6_median, Example value: 0.1078249559005168, Unique values: 434450, Null values: 35844
+Column: hf_cell_zernike_6_6_std, Example value: 0.0356992895343794, Unique values: 414592, Null values: 35844
+Column: hf_cell_gfd_0_1_mean, Example value: 0.019572100938499, Unique values: 429516, Null values: 35880
+Column: hf_cell_gfd_0_1_median, Example value: 0.016533233150234, Unique values: 417502, Null values: 35880
+Column: hf_cell_gfd_0_1_std, Example value: 0.011890051144594, Unique values: 413652, Null values: 35880
+Column: hf_cell_gfd_0_2_mean, Example value: 0.333084863296676, Unique values: 428720, Null values: 35880
+Column: hf_cell_gfd_0_2_median, Example value: 0.3435756475013936, Unique values: 412196, Null values: 35880
+Column: hf_cell_gfd_0_2_std, Example value: 0.0388449322856485, Unique values: 413498, Null values: 35880
+Column: hf_cell_gfd_0_3_mean, Example value: 0.0239358138071753, Unique values: 429612, Null values: 35880
+Column: hf_cell_gfd_0_3_median, Example value: 0.0220938726381631, Unique values: 417558, Null values: 35880
+Column: hf_cell_gfd_0_3_std, Example value: 0.0120333229917433, Unique values: 413669, Null values: 35880
+Column: hf_cell_gfd_0_4_mean, Example value: 0.1540088495957991, Unique values: 421683, Null values: 35880
+Column: hf_cell_gfd_0_4_median, Example value: 0.1515519562245759, Unique values: 283672, Null values: 35880
+Column: hf_cell_gfd_0_4_std, Example value: 0.0391121657330918, Unique values: 413222, Null values: 35880
+Column: hf_cell_gfd_1_0_mean, Example value: 0.4356069403836572, Unique values: 424187, Null values: 35880
+Column: hf_cell_gfd_1_0_median, Example value: 0.429243053589473, Unique values: 359730, Null values: 35880
+Column: hf_cell_gfd_1_0_std, Example value: 0.0359734104686234, Unique values: 413449, Null values: 35880
+Column: hf_cell_gfd_1_1_mean, Example value: 0.0225793423492166, Unique values: 431254, Null values: 35880
+Column: hf_cell_gfd_1_1_median, Example value: 0.0190719681365664, Unique values: 424386, Null values: 35880
+Column: hf_cell_gfd_1_1_std, Example value: 0.0141811776806032, Unique values: 413861, Null values: 35880
+Column: hf_cell_gfd_1_2_mean, Example value: 0.1476527619409753, Unique values: 429063, Null values: 35880
+Column: hf_cell_gfd_1_2_median, Example value: 0.1479221663035376, Unique values: 404320, Null values: 35880
+Column: hf_cell_gfd_1_2_std, Example value: 0.0180584006441406, Unique values: 413816, Null values: 35880
+Column: hf_cell_gfd_1_3_mean, Example value: 0.020056090503747, Unique values: 431291, Null values: 35880
+Column: hf_cell_gfd_1_3_median, Example value: 0.0174375676470435, Unique values: 424110, Null values: 35880
+Column: hf_cell_gfd_1_3_std, Example value: 0.0124563363442623, Unique values: 413869, Null values: 35880
+Column: hf_cell_gfd_1_4_mean, Example value: 0.1045661913499438, Unique values: 419563, Null values: 35880
+Column: hf_cell_gfd_1_4_median, Example value: 0.1065488388788723, Unique values: 246981, Null values: 35880
+Column: hf_cell_gfd_1_4_std, Example value: 0.017926058191864, Unique values: 413090, Null values: 35880
+Column: hf_cell_gfd_2_0_mean, Example value: 0.2534151748805492, Unique values: 411478, Null values: 35880
+Column: hf_cell_gfd_2_0_median, Example value: 0.2586206896551724, Unique values: 170763, Null values: 35880
+Column: hf_cell_gfd_2_0_std, Example value: 0.0474776993306573, Unique values: 409221, Null values: 35880
+Column: hf_cell_gfd_2_1_mean, Example value: 0.0230280544488595, Unique values: 430671, Null values: 35880
+Column: hf_cell_gfd_2_1_median, Example value: 0.0208395456397717, Unique values: 422098, Null values: 35880
+Column: hf_cell_gfd_2_1_std, Example value: 0.0137444570954214, Unique values: 413808, Null values: 35880
+Column: hf_cell_gfd_2_2_mean, Example value: 0.0711730834664339, Unique values: 428471, Null values: 35880
+Column: hf_cell_gfd_2_2_median, Example value: 0.0765204317023836, Unique values: 400765, Null values: 35880
+Column: hf_cell_gfd_2_2_std, Example value: 0.02544584902894, Unique values: 413751, Null values: 35880
+Column: hf_cell_gfd_2_3_mean, Example value: 0.0211803352894537, Unique values: 430685, Null values: 35880
+Column: hf_cell_gfd_2_3_median, Example value: 0.0174193150138358, Unique values: 422044, Null values: 35880
+Column: hf_cell_gfd_2_3_std, Example value: 0.0143974227391774, Unique values: 413806, Null values: 35880
+Column: hf_cell_gfd_2_4_mean, Example value: 0.0305470352703379, Unique values: 418811, Null values: 35880
+Column: hf_cell_gfd_2_4_median, Example value: 0.0297492745455037, Unique values: 237747, Null values: 35880
+Column: hf_cell_gfd_2_4_std, Example value: 0.0128339957966544, Unique values: 412979, Null values: 35880
+Column: hf_cell_gfd_3_0_mean, Example value: 0.1390750635582389, Unique values: 424120, Null values: 35880
+Column: hf_cell_gfd_3_0_median, Example value: 0.1340196958675689, Unique values: 363925, Null values: 35880
+Column: hf_cell_gfd_3_0_std, Example value: 0.0298459370960348, Unique values: 413445, Null values: 35880
+Column: hf_cell_gfd_3_1_mean, Example value: 0.0224136700690692, Unique values: 431279, Null values: 35880
+Column: hf_cell_gfd_3_1_median, Example value: 0.0201079742367204, Unique values: 424030, Null values: 35880
+Column: hf_cell_gfd_3_1_std, Example value: 0.0127208661010595, Unique values: 413862, Null values: 35880
+Column: hf_cell_gfd_3_2_mean, Example value: 0.0410501418285017, Unique values: 428940, Null values: 35880
+Column: hf_cell_gfd_3_2_median, Example value: 0.0401488191508566, Unique values: 401143, Null values: 35880
+Column: hf_cell_gfd_3_2_std, Example value: 0.0163655689764327, Unique values: 413820, Null values: 35880
+Column: hf_cell_gfd_3_3_mean, Example value: 0.0229484782154374, Unique values: 431266, Null values: 35880
+Column: hf_cell_gfd_3_3_median, Example value: 0.0200603514217834, Unique values: 424220, Null values: 35880
+Column: hf_cell_gfd_3_3_std, Example value: 0.013558433693581, Unique values: 413864, Null values: 35880
+Column: hf_cell_gfd_3_4_mean, Example value: 0.0330086579987767, Unique values: 419322, Null values: 35880
+Column: hf_cell_gfd_3_4_median, Example value: 0.0319102766368426, Unique values: 232984, Null values: 35880
+Column: hf_cell_gfd_3_4_std, Example value: 0.0171594296349725, Unique values: 413189, Null values: 35880
+Column: hf_cell_n_components_mean, Example value: 1.1007751937984496, Unique values: 38703, Null values: 35844
+Column: hf_cell_n_components_median, Example value: 1.0, Unique values: 195, Null values: 35844
+Column: hf_cell_n_components_std, Example value: 0.3257659130147394, Unique values: 134661, Null values: 35844
+Column: hf_cell_n_components_raw_mean, Example value: 1.550387596899225, Unique values: 50505, Null values: 35844
+Column: hf_cell_n_components_raw_median, Example value: 1.0, Unique values: 580, Null values: 35844
+Column: hf_cell_n_components_raw_std, Example value: 1.1272607968133237, Unique values: 197540, Null values: 35844
+Column: hf_cell_frag_ratio_mean, Example value: 0.1351974898486526, Unique values: 206238, Null values: 35844
+Column: hf_cell_frag_ratio_median, Example value: 0.0, Unique values: 19625, Null values: 35844
+Column: hf_cell_frag_ratio_std, Example value: 0.2488622992559478, Unique values: 282777, Null values: 35844
+Column: hf_cell_components_per_1k_ink_px_mean, Example value: 3.9509139788180767, Unique values: 427600, Null values: 35844
+Column: hf_cell_components_per_1k_ink_px_median, Example value: 3.703703703703704, Unique values: 135618, Null values: 35844
+Column: hf_cell_components_per_1k_ink_px_std, Example value: 1.27035693699843, Unique values: 413991, Null values: 35844
+Column: hf_cell_n_holes_mean, Example value: 1.007751937984496, Unique values: 33127, Null values: 35844
+Column: hf_cell_n_holes_median, Example value: 1.0, Unique values: 171, Null values: 35844
+Column: hf_cell_n_holes_std, Example value: 1.171338094110022, Unique values: 149042, Null values: 35844
+Column: hf_cell_holes_per_comp_mean, Example value: 0.9715762273901808, Unique values: 172424, Null values: 35844
+Column: hf_cell_holes_per_comp_median, Example value: 1.0, Unique values: 16527, Null values: 35844
+Column: hf_cell_holes_per_comp_std, Example value: 1.1131358872341883, Unique values: 300723, Null values: 35844
+Column: hf_cell_euler_number_mean, Example value: 0.5426356589147286, Unique values: 58213, Null values: 35844
+Column: hf_cell_euler_number_median, Example value: 0.0, Unique values: 652, Null values: 35844
+Column: hf_cell_euler_number_std, Example value: 1.6612676206938035, Unique values: 222118, Null values: 35844
+Column: hf_cell_disconnectedness_per_100_skel_px_mean, Example value: 0.2067186596986264, Unique values: 370503, Null values: 35844
+Column: hf_cell_disconnectedness_per_100_skel_px_median, Example value: 0.0, Unique values: 87229, Null values: 35844
+Column: hf_cell_disconnectedness_per_100_skel_px_std, Example value: 0.6840276769863471, Unique values: 369509, Null values: 35844
+Column: hf_cell_endpoints_per_100_skel_px_mean, Example value: 6.445049293506715, Unique values: 426258, Null values: 35844
+Column: hf_cell_endpoints_per_100_skel_px_median, Example value: 6.382978723404255, Unique values: 124154, Null values: 35844
+Column: hf_cell_endpoints_per_100_skel_px_std, Example value: 4.015084982859201, Unique values: 413966, Null values: 35844
+Column: hf_cell_branchpoints_per_100_skel_px_mean, Example value: 11.079929122065684, Unique values: 426977, Null values: 35844
+Column: hf_cell_branchpoints_per_100_skel_px_median, Example value: 9.523809523809524, Unique values: 143262, Null values: 35844
+Column: hf_cell_branchpoints_per_100_skel_px_std, Example value: 10.42109229682818, Unique values: 413847, Null values: 35844
+Column: hf_cell_n_endpoints_mean, Example value: 2.689922480620155, Unique values: 74081, Null values: 35844
+Column: hf_cell_n_endpoints_median, Example value: 2.0, Unique values: 697, Null values: 35844
+Column: hf_cell_n_endpoints_std, Example value: 2.0223497332566267, Unique values: 267352, Null values: 35844
+Column: hf_cell_n_junctions_mean, Example value: 1.3875968992248062, Unique values: 45903, Null values: 35844
+Column: hf_cell_n_junctions_median, Example value: 1.0, Unique values: 274, Null values: 35844
+Column: hf_cell_n_junctions_std, Example value: 1.1898151606781333, Unique values: 196244, Null values: 35844
+Column: hf_cell_n_crossings_mean, Example value: 0.1860465116279069, Unique values: 23125, Null values: 35844
+Column: hf_cell_n_crossings_median, Example value: 0.0, Unique values: 85, Null values: 35844
+Column: hf_cell_n_crossings_std, Example value: 0.4449099179002092, Unique values: 88855, Null values: 35844
+Column: hf_cell_zone_upper_frac_mean, Example value: 0.021132699519366, Unique values: 431918, Null values: 35844
+Column: hf_cell_zone_upper_frac_median, Example value: 0.0104529616724738, Unique values: 305094, Null values: 35844
+Column: hf_cell_zone_upper_frac_std, Example value: 0.026162717068578, Unique values: 413948, Null values: 35844
+Column: hf_cell_zone_middle_frac_mean, Example value: 0.9578273052838868, Unique values: 432420, Null values: 35844
+Column: hf_cell_zone_middle_frac_median, Example value: 0.9691119691119692, Unique values: 313590, Null values: 35844
+Column: hf_cell_zone_middle_frac_std, Example value: 0.0428063042709147, Unique values: 414023, Null values: 35844
+Column: hf_cell_zone_lower_frac_mean, Example value: 0.0210399951967472, Unique values: 431506, Null values: 35844
+Column: hf_cell_zone_lower_frac_median, Example value: 0.00836820083682, Unique values: 286595, Null values: 35844
+Column: hf_cell_zone_lower_frac_std, Example value: 0.0330319431137524, Unique values: 413893, Null values: 35844
+Column: hf_cell_zone_middle_height_ratio_mean, Example value: 0.8285252373658666, Unique values: 412841, Null values: 35844
+Column: hf_cell_zone_middle_height_ratio_median, Example value: 0.8888888888888888, Unique values: 60998, Null values: 35844
+Column: hf_cell_zone_middle_height_ratio_std, Example value: 0.1413414580990794, Unique values: 410722, Null values: 35844
+Column: hf_cell_n_loops_mean, Example value: 0.5968992248062015, Unique values: 29066, Null values: 35844
+Column: hf_cell_n_loops_median, Example value: 0.0, Unique values: 111, Null values: 35844
+Column: hf_cell_n_loops_std, Example value: 0.7727869612763785, Unique values: 126924, Null values: 35844
+Column: hf_cell_n_round_loops_mean, Example value: 0.0697674418604651, Unique values: 14205, Null values: 35844
+Column: hf_cell_n_round_loops_median, Example value: 0.0, Unique values: 34, Null values: 35844
+Column: hf_cell_n_round_loops_std, Example value: 0.2835556768708819, Unique values: 45887, Null values: 35844
+Column: hf_cell_n_oval_loops_mean, Example value: 0.5271317829457365, Unique values: 26535, Null values: 35844
+Column: hf_cell_n_oval_loops_median, Example value: 0.0, Unique values: 99, Null values: 35844
+Column: hf_cell_n_oval_loops_std, Example value: 0.6828749006370617, Unique values: 114386, Null values: 35844
+Column: hf_cell_loop_area_per_ink_mean, Example value: 0.0097232560703749, Unique values: 418602, Null values: 35844
+Column: hf_cell_loop_area_per_ink_median, Example value: 0.0, Unique values: 204890, Null values: 35844
+Column: hf_cell_loop_area_per_ink_std, Example value: 0.0158809362352228, Unique values: 402768, Null values: 35844
+Column: hf_cell_loop_eccentricity_mean_mean, Example value: 0.9179187228394332, Unique values: 411082, Null values: 49855
+Column: hf_cell_loop_eccentricity_mean_median, Example value: 1.0, Unique values: 375467, Null values: 49855
+Column: hf_cell_loop_eccentricity_mean_std, Example value: 0.1304239821704975, Unique values: 388489, Null values: 49855
+Column: hf_cell_n_hbars_mean, Example value: 0.7131782945736435, Unique values: 16022, Null values: 35844
+Column: hf_cell_n_hbars_median, Example value: 1.0, Unique values: 7, Null values: 35844
+Column: hf_cell_n_hbars_std, Example value: 0.5010655073237926, Unique values: 42948, Null values: 35844
+Column: hf_cell_n_vbars_mean, Example value: 0.1085271317829457, Unique values: 18152, Null values: 35844
+Column: hf_cell_n_vbars_median, Example value: 0.0, Unique values: 36, Null values: 35844
+Column: hf_cell_n_vbars_std, Example value: 0.3110450022905253, Unique values: 55345, Null values: 35844
+Column: hf_cell_hbar_len_frac_mean, Example value: 0.4830059971464023, Unique values: 277734, Null values: 35844
+Column: hf_cell_hbar_len_frac_median, Example value: 0.59375, Unique values: 23445, Null values: 35844
+Column: hf_cell_hbar_len_frac_std, Example value: 0.3502850118900996, Unique values: 281197, Null values: 35844
+Column: hf_cell_vbar_len_frac_mean, Example value: 0.0997463686829689, Unique values: 368770, Null values: 35844
+Column: hf_cell_vbar_len_frac_median, Example value: 0.0, Unique values: 45849, Null values: 35844
+Column: hf_cell_vbar_len_frac_std, Example value: 0.3016681894041274, Unique values: 366257, Null values: 35844
+Column: hf_cell_pd_hpp_peaks_mean, Example value: 2.147286821705426, Unique values: 55464, Null values: 35844
+Column: hf_cell_pd_hpp_peaks_median, Example value: 2.0, Unique values: 78, Null values: 35844
+Column: hf_cell_pd_hpp_peaks_std, Example value: 0.9242702983434964, Unique values: 174708, Null values: 35844
+Column: hf_cell_pd_vpp_peaks_mean, Example value: 3.565891472868217, Unique values: 67378, Null values: 35844
+Column: hf_cell_pd_vpp_peaks_median, Example value: 3.0, Unique values: 512, Null values: 35844
+Column: hf_cell_pd_vpp_peaks_std, Example value: 1.5693032139676348, Unique values: 227049, Null values: 35844
+Column: hf_cell_pd_pp_peaks_pct_mean, Example value: 12.775685761743713, Unique values: 421982, Null values: 35844
+Column: hf_cell_pd_pp_peaks_pct_median, Example value: 13.333333333333334, Unique values: 85771, Null values: 35844
+Column: hf_cell_pd_pp_peaks_pct_std, Example value: 4.345926098175923, Unique values: 413807, Null values: 35844
+Column: hf_cell_pd_seg_slant_mean_mean, Example value: 2.0196586483541275, Unique values: 440853, Null values: 36332
+Column: hf_cell_pd_seg_slant_mean_median, Example value: 0.0, Unique values: 409002, Null values: 36332
+Column: hf_cell_pd_seg_slant_mean_std, Example value: 17.791324469970554, Unique values: 419343, Null values: 36332
+Column: hf_cell_pd_seg_slant_std_mean, Example value: 2.061271854969809, Unique values: 433340, Null values: 36332
+Column: hf_cell_pd_seg_slant_std_median, Example value: 0.0, Unique values: 372760, Null values: 36332
+Column: hf_cell_pd_seg_slant_std_std, Example value: 5.493769858870622, Unique values: 415579, Null values: 36332
+Column: hf_cell_pd_seg_straightness_err_mean_mean, Example value: 0.0387695278526139, Unique values: 433121, Null values: 35989
+Column: hf_cell_pd_seg_straightness_err_mean_median, Example value: 0.0358433986389404, Unique values: 432535, Null values: 35989
+Column: hf_cell_pd_seg_straightness_err_mean_std, Example value: 0.0250055642708711, Unique values: 414191, Null values: 35989
+Column: hf_cell_pd_seg_archedness_mean_mean, Example value: 0.039822286474287, Unique values: 434666, Null values: 36466
+Column: hf_cell_pd_seg_archedness_mean_median, Example value: 0.0538823077121881, Unique values: 360497, Null values: 36466
+Column: hf_cell_pd_seg_archedness_mean_std, Example value: 0.139355624053643, Unique values: 415874, Null values: 36466
+Column: hf_cell_pd_seg_arcade_mean_mean, Example value: 0.1000235011174781, Unique values: 431225, Null values: 36466
+Column: hf_cell_pd_seg_arcade_mean_median, Example value: 0.1110334012905508, Unique values: 267225, Null values: 36466
+Column: hf_cell_pd_seg_arcade_mean_std, Example value: 0.0861654311060897, Unique values: 414309, Null values: 36466
+Column: hf_cell_pd_seg_garland_mean_mean, Example value: 0.060201214643191, Unique values: 433176, Null values: 36466
+Column: hf_cell_pd_seg_garland_mean_median, Example value: 0.0, Unique values: 315780, Null values: 36466
+Column: hf_cell_pd_seg_garland_mean_std, Example value: 0.0765136755369567, Unique values: 415404, Null values: 36466
+Column: hf_cell_pd_seg_garland_frac_mean, Example value: 0.2585470085470085, Unique values: 192179, Null values: 36466
+Column: hf_cell_pd_seg_garland_frac_median, Example value: 0.0, Unique values: 13490, Null values: 36466
+Column: hf_cell_pd_seg_garland_frac_std, Example value: 0.3349009816994911, Unique values: 312267, Null values: 36466
+Column: hf_cell_pd_seg_count_mean, Example value: 2.10077519379845, Unique values: 57894, Null values: 35844
+Column: hf_cell_pd_seg_count_median, Example value: 2.0, Unique values: 390, Null values: 35844
+Column: hf_cell_pd_seg_count_std, Example value: 1.4078680415189446, Unique values: 221705, Null values: 35844
+Column: hf_cell_pd_seg_per_100_skel_px_mean, Example value: 4.67216152505967, Unique values: 423060, Null values: 35844
+Column: hf_cell_pd_seg_per_100_skel_px_median, Example value: 4.545454545454546, Unique values: 93419, Null values: 35844
+Column: hf_cell_pd_seg_per_100_skel_px_std, Example value: 2.326772408195973, Unique values: 413871, Null values: 35844
+Column: hf_cell_pd_seg_length_mean_mean, Example value: 16.14451207435594, Unique values: 432296, Null values: 35989
+Column: hf_cell_pd_seg_length_mean_median, Example value: 14.57597402045262, Unique values: 245100, Null values: 35989
+Column: hf_cell_pd_seg_length_mean_std, Example value: 7.959945968394513, Unique values: 413848, Null values: 35989
+Column: hf_cell_pd_seg_length_cv_mean, Example value: 0.2442279569575951, Unique values: 432582, Null values: 35989
+Column: hf_cell_pd_seg_length_cv_median, Example value: 0.2219602307272257, Unique values: 417683, Null values: 35989
+Column: hf_cell_pd_seg_length_cv_std, Example value: 0.2393325809200943, Unique values: 413823, Null values: 35989
+Column: hf_cell_pd_seg_width_mean_mean, Example value: 6.502764862668662, Unique values: 432580, Null values: 35989
+Column: hf_cell_pd_seg_width_mean_median, Example value: 6.104685917533035, Unique values: 431347, Null values: 35989
+Column: hf_cell_pd_seg_width_mean_std, Example value: 1.837373800697495, Unique values: 413832, Null values: 35989
+Column: hf_cell_pd_seg_hsize_mean_mean, Example value: 0.8119503474377501, Unique values: 436165, Null values: 35989
+Column: hf_cell_pd_seg_hsize_mean_median, Example value: 0.8638004680227916, Unique values: 426802, Null values: 35989
+Column: hf_cell_pd_seg_hsize_mean_std, Example value: 0.1723347854111079, Unique values: 417075, Null values: 35989
+Column: hf_cell_pd_seg_vsize_mean_mean, Example value: 0.1979259098013266, Unique values: 432687, Null values: 35989
+Column: hf_cell_pd_seg_vsize_mean_median, Example value: 0.1839358583638507, Unique values: 423156, Null values: 35989
+Column: hf_cell_pd_seg_vsize_mean_std, Example value: 0.1556797180044846, Unique values: 413845, Null values: 35989
+Column: hf_cell_pd_seg_loop_area_mean_mean, Example value: 0.2646489118754181, Unique values: 312632, Null values: 133844
+Column: hf_cell_pd_seg_loop_area_mean_median, Example value: 0.2646489118754181, Unique values: 235907, Null values: 133844
+Column: hf_cell_pd_seg_loop_area_mean_std, Example value: 0.0090049869986685, Unique values: 283487, Null values: 133844
+Column: hf_cell_pd_spline_curv_mean_mean, Example value: 0.0810964609024447, Unique values: 433088, Null values: 36057
+Column: hf_cell_pd_spline_curv_mean_median, Example value: 0.0468466844897638, Unique values: 432146, Null values: 36057
+Column: hf_cell_pd_spline_curv_mean_std, Example value: 0.0796250785687269, Unique values: 414117, Null values: 36057
+Column: hf_cell_pd_spline_curv_std_mean, Example value: 0.0713088469195623, Unique values: 433123, Null values: 36057
+Column: hf_cell_pd_spline_curv_std_median, Example value: 0.0316572988172289, Unique values: 432192, Null values: 36057
+Column: hf_cell_pd_spline_curv_std_std, Example value: 0.0744796595293469, Unique values: 414162, Null values: 36057
+Column: hf_cell_pd_cp_dot_per100_mean, Example value: 0.5183507678642301, Unique values: 323738, Null values: 35844
+Column: hf_cell_pd_cp_dot_per100_median, Example value: 0.0, Unique values: 50527, Null values: 35844
+Column: hf_cell_pd_cp_dot_per100_std, Example value: 1.2520601957413933, Unique values: 334861, Null values: 35844
+Column: hf_cell_pd_cp_end_per100_mean, Example value: 6.512970725133297, Unique values: 426253, Null values: 35844
+Column: hf_cell_pd_cp_end_per100_median, Example value: 6.382978723404255, Unique values: 124509, Null values: 35844
+Column: hf_cell_pd_cp_end_per100_std, Example value: 4.009506231491964, Unique values: 413953, Null values: 35844
+Column: hf_cell_pd_cp_bump_per100_mean, Example value: 0.4527599152881861, Unique values: 419466, Null values: 35844
+Column: hf_cell_pd_cp_bump_per100_median, Example value: 0.0, Unique values: 95731, Null values: 35844
+Column: hf_cell_pd_cp_bump_per100_std, Example value: 1.0707714734443945, Unique values: 411457, Null values: 35844
+Column: hf_cell_pd_cp_perp_per100_mean, Example value: 0.5084353227914236, Unique values: 408051, Null values: 35844
+Column: hf_cell_pd_cp_perp_per100_median, Example value: 0.0, Unique values: 75252, Null values: 35844
+Column: hf_cell_pd_cp_perp_per100_std, Example value: 0.9920874485939865, Unique values: 404167, Null values: 35844
+Column: hf_cell_pd_cp_cusp_per100_mean, Example value: 0.1581598648675303, Unique values: 170039, Null values: 35844
+Column: hf_cell_pd_cp_cusp_per100_median, Example value: 0.0, Unique values: 13497, Null values: 35844
+Column: hf_cell_pd_cp_cusp_per100_std, Example value: 0.5825586378840969, Unique values: 193508, Null values: 35844
+Column: hf_cell_pd_cp_T_per100_mean, Example value: 0.7661983017713563, Unique values: 398032, Null values: 35844
+Column: hf_cell_pd_cp_T_per100_median, Example value: 0.0, Unique values: 60558, Null values: 35844
+Column: hf_cell_pd_cp_T_per100_std, Example value: 1.2433684401038567, Unique values: 398134, Null values: 35844
+Column: hf_cell_pd_cp_Y_per100_mean, Example value: 1.274169428616882, Unique values: 417996, Null values: 35844
+Column: hf_cell_pd_cp_Y_per100_median, Example value: 0.0, Unique values: 83881, Null values: 35844
+Column: hf_cell_pd_cp_Y_per100_std, Example value: 1.7535254175085826, Unique values: 411542, Null values: 35844
+Column: hf_cell_pd_cp_cross_per100_mean, Example value: 0.2753675642046776, Unique values: 397315, Null values: 35844
+Column: hf_cell_pd_cp_cross_per100_median, Example value: 0.0, Unique values: 58077, Null values: 35844
+Column: hf_cell_pd_cp_cross_per100_std, Example value: 0.7757343856441712, Unique values: 398067, Null values: 35844
+Column: hf_cell_pd_cp_star_per100_mean, Example value: 0.021047272458364, Unique values: 167192, Null values: 35844
+Column: hf_cell_pd_cp_star_per100_median, Example value: 0.0, Unique values: 12241, Null values: 35844
+Column: hf_cell_pd_cp_star_per100_std, Example value: 0.1681075926215585, Unique values: 191556, Null values: 35844
+Column: hf_cell_pd_density_slope_mean, Example value: 0.0068386449865515, Unique values: 436734, Null values: 35844
+Column: hf_cell_pd_density_slope_median, Example value: 0.0060101010101006, Unique values: 421049, Null values: 35844
+Column: hf_cell_pd_density_slope_std, Example value: 0.0495732303166056, Unique values: 415098, Null values: 35844
+Column: hf_cell_pd_density_slope_norm_mean, Example value: 0.0084999449518074, Unique values: 442841, Null values: 35844
+Column: hf_cell_pd_density_slope_norm_median, Example value: 0.0065196548418021, Unique values: 439671, Null values: 35844
+Column: hf_cell_pd_density_slope_norm_std, Example value: 0.0637423862848449, Unique values: 417082, Null values: 35844
+Column: hf_cell_pd_pdad_angle_mean_mean, Example value: 23.360815658580485, Unique values: 435640, Null values: 35844
+Column: hf_cell_pd_pdad_angle_mean_median, Example value: 22.61081459631846, Unique values: 435931, Null values: 35844
+Column: hf_cell_pd_pdad_angle_mean_std, Example value: 4.056272550921854, Unique values: 421353, Null values: 35844
+Column: hf_cell_pd_pdad_angle_std_mean, Example value: 18.678487542318088, Unique values: 437704, Null values: 35844
+Column: hf_cell_pd_pdad_angle_std_median, Example value: 18.960854626056356, Unique values: 438102, Null values: 35844
+Column: hf_cell_pd_pdad_angle_std_std, Example value: 1.3761203495566603, Unique values: 422310, Null values: 35844
+Column: hf_cell_pd_pdad_dist_mean_mean, Example value: 18.17492089631085, Unique values: 432882, Null values: 35844
+Column: hf_cell_pd_pdad_dist_mean_median, Example value: 17.982716744445085, Unique values: 432844, Null values: 35844
+Column: hf_cell_pd_pdad_dist_mean_std, Example value: 1.361252782519356, Unique values: 414031, Null values: 35844
+Column: hf_cell_pd_pdad_dist_std_mean, Example value: 8.481162536956724, Unique values: 432878, Null values: 35844
+Column: hf_cell_pd_pdad_dist_std_median, Example value: 8.44992431284528, Unique values: 432829, Null values: 35844
+Column: hf_cell_pd_pdad_dist_std_std, Example value: 0.4279254442655623, Unique values: 414030, Null values: 35844
+Column: hf_cell_pd_pdad_dist_norm_mean_mean, Example value: 0.5123458956156824, Unique values: 432879, Null values: 35844
+Column: hf_cell_pd_pdad_dist_norm_mean_median, Example value: 0.5119425268006929, Unique values: 432725, Null values: 35844
+Column: hf_cell_pd_pdad_dist_norm_mean_std, Example value: 0.0148097626333058, Unique values: 414030, Null values: 35844
+Column: hf_cell_pd_skel_rel_tremor_mean_mean, Example value: 0.1535308453099134, Unique values: 443013, Null values: 36257
+Column: hf_cell_pd_skel_rel_tremor_mean_median, Example value: 0.1662372096593798, Unique values: 445725, Null values: 36257
+Column: hf_cell_pd_skel_rel_tremor_mean_std, Example value: 0.1217832686407549, Unique values: 422903, Null values: 36257
+Column: hf_cell_pd_skel_rel_tremor_max_mean, Example value: 0.43163693690563, Unique values: 446887, Null values: 36257
+Column: hf_cell_pd_skel_rel_tremor_max_median, Example value: 0.5089994722848854, Unique values: 421191, Null values: 36257
+Column: hf_cell_pd_skel_rel_tremor_max_std, Example value: 0.2577483652828947, Unique values: 426973, Null values: 36257
+Column: hf_cell_pd_skel_rel_tremor_std_mean, Example value: 0.1330489847063332, Unique values: 443065, Null values: 36257
+Column: hf_cell_pd_skel_rel_tremor_std_median, Example value: 0.1518822000159501, Unique values: 445695, Null values: 36257
+Column: hf_cell_pd_skel_rel_tremor_std_std, Example value: 0.0816009189441187, Unique values: 422985, Null values: 36257
+Column: hf_cell_pd_cnt_rel_tremor_mean_mean, Example value: 0.308497886178079, Unique values: 443428, Null values: 35890
+Column: hf_cell_pd_cnt_rel_tremor_mean_median, Example value: 0.2994944093675963, Unique values: 445697, Null values: 35890
+Column: hf_cell_pd_cnt_rel_tremor_mean_std, Example value: 0.0739452629348675, Unique values: 420024, Null values: 35890
+Column: hf_cell_pd_cnt_rel_tremor_max_mean, Example value: 1.34557427465559, Unique values: 446201, Null values: 35890
+Column: hf_cell_pd_cnt_rel_tremor_max_median, Example value: 1.274108373537707, Unique values: 446329, Null values: 35890
+Column: hf_cell_pd_cnt_rel_tremor_max_std, Example value: 0.3970300458791477, Unique values: 427785, Null values: 35890
+Column: hf_cell_pd_cnt_rel_tremor_std_mean, Example value: 0.3147169191640066, Unique values: 442917, Null values: 35890
+Column: hf_cell_pd_cnt_rel_tremor_std_median, Example value: 0.3094273057469465, Unique values: 445664, Null values: 35890
+Column: hf_cell_pd_cnt_rel_tremor_std_std, Example value: 0.0635617018997629, Unique values: 420003, Null values: 35890
+Column: hf_cell_pd_skel_dev_rms_mean, Example value: 0.2012377517760275, Unique values: 446995, Null values: 36257
+Column: hf_cell_pd_skel_dev_rms_median, Example value: 0.1685069339544059, Unique values: 446390, Null values: 36257
+Column: hf_cell_pd_skel_dev_rms_std, Example value: 0.1637101673929799, Unique values: 424947, Null values: 36257
+Column: hf_cell_pd_skel_dev_maxabs_mean, Example value: 0.4277405915666741, Unique values: 447539, Null values: 36257
+Column: hf_cell_pd_skel_dev_maxabs_median, Example value: 0.4138760721696225, Unique values: 414090, Null values: 36257
+Column: hf_cell_pd_skel_dev_maxabs_std, Example value: 0.2731555705745595, Unique values: 427138, Null values: 36257
+Column: hf_cell_pd_skel_dev_std_mean, Example value: 0.1585025561022452, Unique values: 446163, Null values: 36257
+Column: hf_cell_pd_skel_dev_std_median, Example value: 0.1605539655831236, Unique values: 445420, Null values: 36257
+Column: hf_cell_pd_skel_dev_std_std, Example value: 0.1139458231403534, Unique values: 425031, Null values: 36257
+Column: hf_cell_pd_skel_crossings_per_100px_mean, Example value: 4.497862300099234, Unique values: 422185, Null values: 36257
+Column: hf_cell_pd_skel_crossings_per_100px_median, Example value: 0.0, Unique values: 109073, Null values: 36257
+Column: hf_cell_pd_skel_crossings_per_100px_std, Example value: 5.422255695389721, Unique values: 412777, Null values: 36257
+Column: hf_cell_pd_cnt_dev_rms_mean, Example value: 0.3512367825710517, Unique values: 448723, Null values: 35890
+Column: hf_cell_pd_cnt_dev_rms_median, Example value: 0.3365858230447133, Unique values: 447768, Null values: 35890
+Column: hf_cell_pd_cnt_dev_rms_std, Example value: 0.0579131876254555, Unique values: 420774, Null values: 35890
+Column: hf_cell_pd_cnt_dev_maxabs_mean, Example value: 1.0503620850462283, Unique values: 447128, Null values: 35890
+Column: hf_cell_pd_cnt_dev_maxabs_median, Example value: 1.0171945581292443, Unique values: 418198, Null values: 35890
+Column: hf_cell_pd_cnt_dev_maxabs_std, Example value: 0.1883106697336359, Unique values: 428090, Null values: 35890
+Column: hf_cell_pd_cnt_dev_std_mean, Example value: 0.3264075437647057, Unique values: 448396, Null values: 35890
+Column: hf_cell_pd_cnt_dev_std_median, Example value: 0.3066182643296127, Unique values: 447284, Null values: 35890
+Column: hf_cell_pd_cnt_dev_std_std, Example value: 0.065613788904821, Unique values: 420717, Null values: 35890
+Column: hf_cell_pd_cnt_crossings_per_100px_mean, Example value: 11.1664043529943, Unique values: 430427, Null values: 35890
+Column: hf_cell_pd_cnt_crossings_per_100px_median, Example value: 10.714285714285714, Unique values: 218189, Null values: 35890
+Column: hf_cell_pd_cnt_crossings_per_100px_std, Example value: 4.958616284900803, Unique values: 413912, Null values: 35890
+Column: hf_cell_pd_skel_curv_resid_rms_mean, Example value: 0.0416888793961539, Unique values: 441357, Null values: 36257
+Column: hf_cell_pd_skel_curv_resid_rms_median, Example value: 0.0451967302567367, Unique values: 444918, Null values: 36257
+Column: hf_cell_pd_skel_curv_resid_rms_std, Example value: 0.0263469347028527, Unique values: 421624, Null values: 36257
+Column: hf_cell_pd_cnt_curv_resid_rms_mean, Example value: 0.202577965258538, Unique values: 446432, Null values: 35890
+Column: hf_cell_pd_cnt_curv_resid_rms_median, Example value: 0.158145242665649, Unique values: 447692, Null values: 35890
+Column: hf_cell_pd_cnt_curv_resid_rms_std, Example value: 0.1418330202422483, Unique values: 427873, Null values: 35890
+Column: hf_cell_contour_jitter_rms_mean, Example value: 0.3474093058826778, Unique values: 448632, Null values: 35890
+Column: hf_cell_contour_jitter_rms_median, Example value: 0.3461373645478278, Unique values: 447513, Null values: 35890
+Column: hf_cell_contour_jitter_rms_std, Example value: 0.0515505371487097, Unique values: 419967, Null values: 35890
+Column: hf_hist_contour_direction_pdf_0, Example value: 0.4923641825920053, Unique values: 397860, Null values: 35890
+Column: hf_hist_contour_direction_pdf_1, Example value: 0.0779437536510055, Unique values: 367135, Null values: 35890
+Column: hf_hist_contour_direction_pdf_2, Example value: 0.0298756571810064, Unique values: 383820, Null values: 35890
+Column: hf_hist_contour_direction_pdf_3, Example value: 0.0293749478427772, Unique values: 399790, Null values: 35890
+Column: hf_hist_contour_direction_pdf_4, Example value: 0.0330468163231244, Unique values: 380102, Null values: 35890
+Column: hf_hist_contour_direction_pdf_5, Example value: 0.0356338145706417, Unique values: 360768, Null values: 35890
+Column: hf_hist_contour_direction_pdf_6, Example value: 0.0880413919719602, Unique values: 392700, Null values: 35890
+Column: hf_hist_contour_direction_pdf_7, Example value: 0.0324626554285237, Unique values: 368033, Null values: 35890
+Column: hf_hist_contour_direction_pdf_8, Example value: 0.0267044980388884, Unique values: 365208, Null values: 35890
+Column: hf_hist_contour_direction_pdf_9, Example value: 0.0307936243010932, Unique values: 366149, Null values: 35890
+Column: hf_hist_contour_direction_pdf_10, Example value: 0.0592506050237836, Unique values: 348262, Null values: 35890
+Column: hf_hist_contour_direction_pdf_11, Example value: 0.0645080530751898, Unique values: 343420, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_0, Example value: 0.0013352249019444, Unique values: 163426, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_1, Example value: 0.0020028373529166, Unique values: 197406, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_2, Example value: 0.003338062254861, Unique values: 278468, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_3, Example value: 0.0289576900609196, Unique values: 309689, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_4, Example value: 0.2177251105733122, Unique values: 394570, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_5, Example value: 0.0281231744972043, Unique values: 324491, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_6, Example value: 0.0092631227572394, Unique values: 281976, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_7, Example value: 0.001752482683802, Unique values: 248355, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_8, Example value: 0.0005841608946006, Unique values: 238911, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_9, Example value: 0.0004172577818576, Unique values: 127667, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_10, Example value: 0.0013352249019444, Unique values: 193347, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_11, Example value: 0.0022531920220312, Unique values: 249522, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_12, Example value: 0.0055912542768922, Unique values: 330080, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_13, Example value: 0.011099056997413, Unique values: 390133, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_14, Example value: 0.0274555620462321, Unique values: 323231, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_15, Example value: 0.0034215138112325, Unique values: 271836, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_16, Example value: 0.0120170241174997, Unique values: 292055, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_17, Example value: 0.0042560293749478, Unique values: 261842, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_18, Example value: 0.0003338062254861, Unique values: 115769, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_19, Example value: 0.0010014186764583, Unique values: 166273, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_20, Example value: 0.003171159142118, Unique values: 262409, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_21, Example value: 0.0041725778185763, Unique values: 317109, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_22, Example value: 0.026954852708003, Unique values: 385491, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_23, Example value: 0.0219477593257114, Unique values: 314933, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_24, Example value: 0.0432279062004506, Unique values: 329282, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_25, Example value: 0.0020028373529166, Unique values: 273222, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_26, Example value: 0.0020862889092881, Unique values: 220089, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_27, Example value: 8.345155637152634e-05, Unique values: 97582, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_28, Example value: 0.003338062254861, Unique values: 190863, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_29, Example value: 0.0014186764583159, Unique values: 252459, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_30, Example value: 0.0027539013602603, Unique values: 308838, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_31, Example value: 0.0149378285905032, Unique values: 346234, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_32, Example value: 0.2401735792372527, Unique values: 395263, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_33, Example value: 0.0250354669114578, Unique values: 320084, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_34, Example value: 0.0105983476591838, Unique values: 285457, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_35, Example value: 0.003171159142118, Unique values: 267504, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_36, Example value: 0.0014186764583159, Unique values: 165459, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_37, Example value: 0.0010848702328298, Unique values: 184629, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_38, Example value: 0.0035049653676041, Unique values: 271991, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_39, Example value: 0.0226988233330551, Unique values: 317970, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_40, Example value: 0.0030877075857464, Unique values: 325662, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_41, Example value: 0.0065926729533505, Unique values: 388413, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_42, Example value: 0.0256196278060585, Unique values: 327142, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_43, Example value: 0.0039222231494617, Unique values: 280390, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_44, Example value: 0.0005841608946006, Unique values: 241228, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_45, Example value: 0.0005007093382291, Unique values: 136135, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_46, Example value: 0.0016690311274305, Unique values: 208560, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_47, Example value: 0.0039222231494617, Unique values: 259398, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_48, Example value: 0.0030877075857464, Unique values: 253235, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_49, Example value: 0.0035049653676041, Unique values: 315295, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_50, Example value: 0.0267879495952599, Unique values: 383929, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_51, Example value: 0.0267879495952599, Unique values: 310070, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_52, Example value: 0.008094800968038, Unique values: 295369, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_53, Example value: 0.0035049653676041, Unique values: 256620, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_54, Example value: 0.0002503546691145, Unique values: 108004, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_55, Example value: 0.0010014186764583, Unique values: 157377, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_56, Example value: 0.0041725778185763, Unique values: 192772, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_57, Example value: 0.0020862889092881, Unique values: 266240, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_58, Example value: 0.0032546106984895, Unique values: 319485, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_59, Example value: 0.0185262455144788, Unique values: 347234, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_60, Example value: 0.0521572227322039, Unique values: 328898, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_61, Example value: 0.0026704498038888, Unique values: 290344, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_62, Example value: 0.0020028373529166, Unique values: 225557, Null values: 35890
+Column: hf_hist_contour_hinge_pdf_63, Example value: 0.000166903112743, Unique values: 88358, Null values: 35890
+Column: hf_hist_direction_cooc_h_pdf_0, Example value: 0.0504201680672268, Unique values: 106431, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_1, Example value: 0.0140056022408963, Unique values: 86540, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_2, Example value: 0.0084033613445378, Unique values: 85789, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_3, Example value: 0.0028011204481792, Unique values: 96792, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_4, Example value: 0.0070028011204481, Unique values: 103882, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_5, Example value: 0.0042016806722689, Unique values: 102884, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_6, Example value: 0.0210084033613445, Unique values: 107354, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_7, Example value: 0.0966386554621848, Unique values: 125218, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_8, Example value: 0.0084033613445378, Unique values: 88450, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_9, Example value: 0.0252100840336134, Unique values: 100520, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_10, Example value: 0.0350140056022409, Unique values: 111925, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_11, Example value: 0.0028011204481792, Unique values: 137795, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_12, Example value: 0.0098039215686274, Unique values: 151015, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_13, Example value: 0.0084033613445378, Unique values: 144164, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_14, Example value: 0.0210084033613445, Unique values: 152141, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_15, Example value: 0.0084033613445378, Unique values: 101906, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_16, Example value: 0.0084033613445378, Unique values: 87867, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_17, Example value: 0.011204481792717, Unique values: 117093, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_18, Example value: 0.0182072829131652, Unique values: 144625, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_19, Example value: 0.0168067226890756, Unique values: 167189, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_20, Example value: 0.0168067226890756, Unique values: 174213, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_21, Example value: 0.0140056022408963, Unique values: 155873, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_22, Example value: 0.0042016806722689, Unique values: 142212, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_23, Example value: 0.0042016806722689, Unique values: 93956, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_24, Example value: 0.0028011204481792, Unique values: 95914, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_25, Example value: 0.0056022408963585, Unique values: 130473, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_26, Example value: 0.0210084033613445, Unique values: 163674, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_27, Example value: 0.0476190476190476, Unique values: 183313, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_28, Example value: 0.0434173669467787, Unique values: 176543, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_29, Example value: 0.0042016806722689, Unique values: 143173, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_30, Example value: 0.0070028011204481, Unique values: 114941, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_31, Example value: 0.0042016806722689, Unique values: 89422, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_32, Example value: 0.0056022408963585, Unique values: 104988, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_33, Example value: 0.0042016806722689, Unique values: 142016, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_34, Example value: 0.0070028011204481, Unique values: 163425, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_35, Example value: 0.0602240896358543, Unique values: 182171, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_36, Example value: 0.0322128851540616, Unique values: 174124, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_37, Example value: 0.0126050420168067, Unique values: 132234, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_38, Example value: 0.0028011204481792, Unique values: 105500, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_39, Example value: 0.0028011204481792, Unique values: 86968, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_40, Example value: 0.0014005602240896, Unique values: 104119, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_41, Example value: 0.0042016806722689, Unique values: 144556, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_42, Example value: 0.0098039215686274, Unique values: 154141, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_43, Example value: 0.0070028011204481, Unique values: 146442, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_44, Example value: 0.0140056022408963, Unique values: 134152, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_45, Example value: 0.0168067226890756, Unique values: 109255, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_46, Example value: 0.0084033613445378, Unique values: 94507, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_47, Example value: 0.0084033613445378, Unique values: 79276, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_48, Example value: 0.0098039215686274, Unique values: 102655, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_49, Example value: 0.0098039215686274, Unique values: 152506, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_50, Example value: 0.0126050420168067, Unique values: 141740, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_51, Example value: 0.0014005602240896, Unique values: 116413, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_52, Example value: 0.0028011204481792, Unique values: 107997, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_53, Example value: 0.0182072829131652, Unique values: 95050, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_54, Example value: 0.0196078431372549, Unique values: 90309, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_55, Example value: 0.0084033613445378, Unique values: 80728, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_56, Example value: 0.0952380952380952, Unique values: 119922, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_57, Example value: 0.0084033613445378, Unique values: 99862, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_58, Example value: 0.0056022408963585, Unique values: 94993, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_59, Example value: 0.0056022408963585, Unique values: 90564, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_60, Example value: 0.0070028011204481, Unique values: 87815, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_61, Example value: 0.0056022408963585, Unique values: 79702, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_62, Example value: 0.011204481792717, Unique values: 82036, Null values: 35965
+Column: hf_hist_direction_cooc_h_pdf_63, Example value: 0.0280112044817927, Unique values: 97158, Null values: 35965
+Column: hf_hist_direction_cooc_v_pdf_0, Example value: 0.1399631675874769, Unique values: 145305, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_1, Example value: 0.0331491712707182, Unique values: 120676, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_2, Example value: 0.012891344383057, Unique values: 106308, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_3, Example value: 0.011049723756906, Unique values: 81776, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_4, Example value: 0.007366482504604, Unique values: 86574, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_5, Example value: 0.001841620626151, Unique values: 95251, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_6, Example value: 0.011049723756906, Unique values: 113017, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_7, Example value: 0.0681399631675874, Unique values: 137595, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_8, Example value: 0.0313075506445672, Unique values: 122521, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_9, Example value: 0.0239410681399631, Unique values: 115861, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_10, Example value: 0.0239410681399631, Unique values: 99585, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_11, Example value: 0.007366482504604, Unique values: 76637, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_12, Example value: 0.0165745856353591, Unique values: 83130, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_13, Example value: 0.003683241252302, Unique values: 111705, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_14, Example value: 0.0313075506445672, Unique values: 119062, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_15, Example value: 0.0184162062615101, Unique values: 120798, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_16, Example value: 0.007366482504604, Unique values: 117604, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_17, Example value: 0.0386740331491712, Unique values: 107689, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_18, Example value: 0.0239410681399631, Unique values: 95826, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_19, Example value: 0.012891344383057, Unique values: 75948, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_20, Example value: 0.007366482504604, Unique values: 87096, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_21, Example value: 0.009208103130755, Unique values: 134885, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_22, Example value: 0.007366482504604, Unique values: 127711, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_23, Example value: 0.009208103130755, Unique values: 124361, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_24, Example value: 0.005524861878453, Unique values: 86296, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_25, Example value: 0.012891344383057, Unique values: 80288, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_26, Example value: 0.007366482504604, Unique values: 77302, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_27, Example value: 0.005524861878453, Unique values: 81540, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_28, Example value: 0.009208103130755, Unique values: 101380, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_29, Example value: 0.007366482504604, Unique values: 94393, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_30, Example value: 0.001841620626151, Unique values: 94055, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_31, Example value: 0.005524861878453, Unique values: 93754, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_32, Example value: 0.005524861878453, Unique values: 81402, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_33, Example value: 0.005524861878453, Unique values: 82218, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_34, Example value: 0.001841620626151, Unique values: 91614, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_35, Example value: 0.003683241252302, Unique values: 97821, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_36, Example value: 0.005524861878453, Unique values: 81589, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_37, Example value: 0.011049723756906, Unique values: 72975, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_38, Example value: 0.005524861878453, Unique values: 73005, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_39, Example value: 0.009208103130755, Unique values: 73317, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_40, Example value: 0.005524861878453, Unique values: 92502, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_41, Example value: 0.007366482504604, Unique values: 113204, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_42, Example value: 0.012891344383057, Unique values: 139723, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_43, Example value: 0.001841620626151, Unique values: 86718, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_44, Example value: 0.0165745856353591, Unique values: 68055, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_45, Example value: 0.012891344383057, Unique values: 76726, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_46, Example value: 0.012891344383057, Unique values: 81239, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_47, Example value: 0.009208103130755, Unique values: 78188, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_48, Example value: 0.011049723756906, Unique values: 111692, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_49, Example value: 0.0313075506445672, Unique values: 120172, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_50, Example value: 0.001841620626151, Unique values: 125062, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_51, Example value: 0.003683241252302, Unique values: 83139, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_52, Example value: 0.007366482504604, Unique values: 68103, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_53, Example value: 0.0405156537753222, Unique values: 77900, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_54, Example value: 0.009208103130755, Unique values: 87474, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_55, Example value: 0.011049723756906, Unique values: 91732, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_56, Example value: 0.0405156537753222, Unique values: 134318, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_57, Example value: 0.0165745856353591, Unique values: 121865, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_58, Example value: 0.003683241252302, Unique values: 111319, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_59, Example value: 0.001841620626151, Unique values: 83998, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_60, Example value: 0.011049723756906, Unique values: 73636, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_61, Example value: 0.001841620626151, Unique values: 78278, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_62, Example value: 0.011049723756906, Unique values: 91300, Null values: 35901
+Column: hf_hist_direction_cooc_v_pdf_63, Example value: 0.0570902394106814, Unique values: 118083, Null values: 35901
+Column: hf_hist_edge_window_pdf_0, Example value: 0.0337847748496553, Unique values: 407529, Null values: 35844
+Column: hf_hist_edge_window_pdf_1, Example value: 0.0378917518212487, Unique values: 408139, Null values: 35844
+Column: hf_hist_edge_window_pdf_2, Example value: 0.0597956290030802, Unique values: 413476, Null values: 35844
+Column: hf_hist_edge_window_pdf_3, Example value: 0.039969686598543, Unique values: 411534, Null values: 35844
+Column: hf_hist_edge_window_pdf_4, Example value: 0.0351293208820222, Unique values: 409789, Null values: 35844
+Column: hf_hist_edge_window_pdf_5, Example value: 0.0529751136752554, Unique values: 403624, Null values: 35844
+Column: hf_hist_edge_window_pdf_6, Example value: 0.1940057693247934, Unique values: 415726, Null values: 35844
+Column: hf_hist_edge_window_pdf_7, Example value: 0.0464479538454016, Unique values: 401677, Null values: 35844
+Column: hf_hist_edge_window_pdf_8, Example value: 0.0337847748496553, Unique values: 407529, Null values: 35844
+Column: hf_hist_edge_window_pdf_9, Example value: 0.0378917518212487, Unique values: 408139, Null values: 35844
+Column: hf_hist_edge_window_pdf_10, Example value: 0.0597956290030802, Unique values: 413476, Null values: 35844
+Column: hf_hist_edge_window_pdf_11, Example value: 0.039969686598543, Unique values: 411534, Null values: 35844
+Column: hf_hist_edge_window_pdf_12, Example value: 0.0351293208820222, Unique values: 409789, Null values: 35844
+Column: hf_hist_edge_window_pdf_13, Example value: 0.0529751136752554, Unique values: 403624, Null values: 35844
+Column: hf_hist_edge_window_pdf_14, Example value: 0.1940057693247934, Unique values: 415726, Null values: 35844
+Column: hf_hist_edge_window_pdf_15, Example value: 0.0464479538454016, Unique values: 401677, Null values: 35844
+Column: hf_hist_chain_code_pdf_0, Example value: 0.3516963973417278, Unique values: 381196, Null values: 35845
+Column: hf_hist_chain_code_pdf_1, Example value: 0.0208114725428471, Unique values: 355604, Null values: 35845
+Column: hf_hist_chain_code_pdf_2, Example value: 0.1138509968520461, Unique values: 378212, Null values: 35845
+Column: hf_hist_chain_code_pdf_3, Example value: 0.0232598810772997, Unique values: 335568, Null values: 35845
+Column: hf_hist_chain_code_pdf_4, Example value: 0.3440888422525358, Unique values: 383647, Null values: 35845
+Column: hf_hist_chain_code_pdf_5, Example value: 0.0295557887373207, Unique values: 353220, Null values: 35845
+Column: hf_hist_chain_code_pdf_6, Example value: 0.094700944386149, Unique values: 377875, Null values: 35845
+Column: hf_hist_chain_code_pdf_7, Example value: 0.0220356768100734, Unique values: 338583, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_0, Example value: 0.3145330535152151, Unique values: 385095, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_1, Example value: 0.0075201119272472, Unique values: 311122, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_2, Example value: 0.0061210213361315, Unique values: 278811, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_3, Example value: 8.744316194473592e-05, Unique values: 132453, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_4, Example value: 0.002623294858342, Unique values: 196858, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_5, Example value: 0.0004372158097236, Unique values: 158229, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_6, Example value: 0.0099685204616998, Unique values: 280167, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_7, Example value: 0.0104057362714235, Unique values: 290611, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_8, Example value: 0.0120671563483735, Unique values: 311891, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_9, Example value: 0.0023609653725078, Unique values: 254964, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_10, Example value: 0.0047219307450157, Unique values: 327355, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_11, Example value: 0.0008744316194473, Unique values: 160260, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_12, Example value: 0.0003497726477789, Unique values: 151647, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_13, Example value: 0.0, Unique values: 10200, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_14, Example value: 0.0002623294858342, Unique values: 170930, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_15, Example value: 0.0001748863238894, Unique values: 187046, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_16, Example value: 0.0101434067855893, Unique values: 288052, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_17, Example value: 0.0097061909758656, Unique values: 327535, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_18, Example value: 0.0802728226652675, Unique values: 378312, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_19, Example value: 0.0060335781741867, Unique values: 306439, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_20, Example value: 0.0047219307450157, Unique values: 265380, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_21, Example value: 0.0010493179433368, Unique values: 134501, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_22, Example value: 0.0015739769150052, Unique values: 147319, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_23, Example value: 0.0003497726477789, Unique values: 149979, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_24, Example value: 0.0002623294858342, Unique values: 131896, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_25, Example value: 0.0004372158097236, Unique values: 184651, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_26, Example value: 0.0077824414130814, Unique values: 307447, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_27, Example value: 0.002623294858342, Unique values: 233188, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_28, Example value: 0.0097936341378104, Unique values: 284659, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_29, Example value: 0.0018363064008394, Unique values: 162519, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_30, Example value: 0.0005246589716684, Unique values: 126016, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_31, Example value: 0.0, Unique values: 4141, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_32, Example value: 0.0014865337530605, Unique values: 155421, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_33, Example value: 0.0002623294858342, Unique values: 158030, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_34, Example value: 0.0115424973767051, Unique values: 287510, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_35, Example value: 0.0111927247289261, Unique values: 287295, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_36, Example value: 0.30132913606156, Unique values: 387931, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_37, Example value: 0.0118048268625393, Unique values: 305692, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_38, Example value: 0.0061210213361315, Unique values: 278517, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_39, Example value: 0.0003497726477789, Unique values: 120025, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_40, Example value: 0.0012242042672263, Unique values: 131959, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_41, Example value: 0.0, Unique values: 14461, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_42, Example value: 0.0010493179433368, Unique values: 142369, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_43, Example value: 0.0015739769150052, Unique values: 164611, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_44, Example value: 0.0150402238544945, Unique values: 309913, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_45, Example value: 0.0036726128016789, Unique values: 252103, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_46, Example value: 0.0055089192025183, Unique values: 325766, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_47, Example value: 0.0014865337530605, Unique values: 154578, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_48, Example value: 0.0043721580972367, Unique values: 269749, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_49, Example value: 0.0001748863238894, Unique values: 134166, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_50, Example value: 0.0018363064008394, Unique values: 170260, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_51, Example value: 0.0006121021336131, Unique values: 146707, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_52, Example value: 0.0098810772997551, Unique values: 284771, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_53, Example value: 0.0101434067855893, Unique values: 327469, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_54, Example value: 0.0605981112277019, Unique values: 378720, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_55, Example value: 0.0070828961175236, Unique values: 306605, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_56, Example value: 0.007607555089192, Unique values: 287540, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_57, Example value: 0.0003497726477789, Unique values: 153291, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_58, Example value: 0.0005246589716684, Unique values: 131477, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_59, Example value: 0.0002623294858342, Unique values: 66500, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_60, Example value: 0.0003497726477789, Unique values: 154709, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_61, Example value: 0.0006121021336131, Unique values: 180380, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_62, Example value: 0.0101434067855893, Unique values: 306001, Null values: 35845
+Column: hf_hist_chain_code_pair_pdf_63, Example value: 0.0021860790486183, Unique values: 229595, Null values: 35845
+Column: hf_hist_edge_curvature_pdf_0, Example value: 0.0009498179515592, Unique values: 221110, Null values: 35844
+Column: hf_hist_edge_curvature_pdf_1, Example value: 0.0178090865917365, Unique values: 349788, Null values: 35844
+Column: hf_hist_edge_curvature_pdf_2, Example value: 0.0151179357289852, Unique values: 355707, Null values: 35844
+Column: hf_hist_edge_curvature_pdf_3, Example value: 0.0508152604084217, Unique values: 394006, Null values: 35844
+Column: hf_hist_edge_curvature_pdf_4, Example value: 0.0889662814627196, Unique values: 387778, Null values: 35844
+Column: hf_hist_edge_curvature_pdf_5, Example value: 0.5513693208801647, Unique values: 401907, Null values: 35844
+Column: hf_hist_edge_curvature_pdf_6, Example value: 0.1221307582713313, Unique values: 391247, Null values: 35844
+Column: hf_hist_edge_curvature_pdf_7, Example value: 0.0994142789298717, Unique values: 398889, Null values: 35844
+Column: hf_hist_edge_curvature_pdf_8, Example value: 0.0266740541396232, Unique values: 344201, Null values: 35844
+Column: hf_hist_edge_curvature_pdf_9, Example value: 0.0267532056355865, Unique values: 235180, Null values: 35844
+Column: hf_hist_cold_pdf_0, Example value: 0.0416281221091581, Unique values: 234485, Null values: 35844
+Column: hf_hist_cold_pdf_1, Example value: 0.0339962997224791, Unique values: 253757, Null values: 35844
+Column: hf_hist_cold_pdf_2, Example value: 0.0564292321924144, Unique values: 273446, Null values: 35844
+Column: hf_hist_cold_pdf_3, Example value: 0.1852451433857539, Unique values: 286642, Null values: 35844
+Column: hf_hist_cold_pdf_4, Example value: 0.0185013876040703, Unique values: 210674, Null values: 35844
+Column: hf_hist_cold_pdf_5, Example value: 0.0124884366327474, Unique values: 221320, Null values: 35844
+Column: hf_hist_cold_pdf_6, Example value: 0.0173450508788159, Unique values: 258198, Null values: 35844
+Column: hf_hist_cold_pdf_7, Example value: 0.0145698427382053, Unique values: 252612, Null values: 35844
+Column: hf_hist_cold_pdf_8, Example value: 0.0416281221091581, Unique values: 244841, Null values: 35844
+Column: hf_hist_cold_pdf_9, Example value: 0.0238205365402405, Unique values: 235206, Null values: 35844
+Column: hf_hist_cold_pdf_10, Example value: 0.0138760407030527, Unique values: 280144, Null values: 35844
+Column: hf_hist_cold_pdf_11, Example value: 0.0006938020351526, Unique values: 274999, Null values: 35844
+Column: hf_hist_cold_pdf_12, Example value: 0.0131822386679, Unique values: 231442, Null values: 35844
+Column: hf_hist_cold_pdf_13, Example value: 0.0430157261794634, Unique values: 223728, Null values: 35844
+Column: hf_hist_cold_pdf_14, Example value: 0.0226641998149861, Unique values: 271735, Null values: 35844
+Column: hf_hist_cold_pdf_15, Example value: 0.001850138760407, Unique values: 280687, Null values: 35844
+Column: hf_hist_cold_pdf_16, Example value: 0.0358464384828862, Unique values: 255166, Null values: 35844
+Column: hf_hist_cold_pdf_17, Example value: 0.0631359851988899, Unique values: 244335, Null values: 35844
+Column: hf_hist_cold_pdf_18, Example value: 0.0358464384828862, Unique values: 273076, Null values: 35844
+Column: hf_hist_cold_pdf_19, Example value: 0.001850138760407, Unique values: 281128, Null values: 35844
+Column: hf_hist_cold_pdf_20, Example value: 0.0115633672525439, Unique values: 210492, Null values: 35844
+Column: hf_hist_cold_pdf_21, Example value: 0.0191951896392229, Unique values: 211635, Null values: 35844
+Column: hf_hist_cold_pdf_22, Example value: 0.0120259019426456, Unique values: 253481, Null values: 35844
+Column: hf_hist_cold_pdf_23, Example value: 0.0002312673450508, Unique values: 228092, Null values: 35844
+Column: hf_hist_cold_pdf_24, Example value: 0.0434782608695652, Unique values: 238235, Null values: 35844
+Column: hf_hist_cold_pdf_25, Example value: 0.0150323774283071, Unique values: 225693, Null values: 35844
+Column: hf_hist_cold_pdf_26, Example value: 0.0154949121184088, Unique values: 256866, Null values: 35844
+Column: hf_hist_cold_pdf_27, Example value: 0.0111008325624421, Unique values: 221091, Null values: 35844
+Column: hf_hist_cold_pdf_28, Example value: 0.0210453283996299, Unique values: 253823, Null values: 35844
+Column: hf_hist_cold_pdf_29, Example value: 0.0182701202590194, Unique values: 228556, Null values: 35844
+Column: hf_hist_cold_pdf_30, Example value: 0.0309898242368177, Unique values: 253001, Null values: 35844
+Column: hf_hist_cold_pdf_31, Example value: 0.123959296947271, Unique values: 261902, Null values: 35844
+Column: hf_hist_skeleton_tangent_pdf_0, Example value: 0.2867674161444895, Unique values: 339589, Null values: 35844
+Column: hf_hist_skeleton_tangent_pdf_1, Example value: 0.1030224843346848, Unique values: 306523, Null values: 35844
+Column: hf_hist_skeleton_tangent_pdf_2, Example value: 0.047364541098415, Unique values: 295083, Null values: 35844
+Column: hf_hist_skeleton_tangent_pdf_3, Example value: 0.0285661629192775, Unique values: 318712, Null values: 35844
+Column: hf_hist_skeleton_tangent_pdf_4, Example value: 0.0193512716549944, Unique values: 325479, Null values: 35844
+Column: hf_hist_skeleton_tangent_pdf_5, Example value: 0.0147438260228529, Unique values: 292644, Null values: 35844
+Column: hf_hist_skeleton_tangent_pdf_6, Example value: 0.0648728345005529, Unique values: 335971, Null values: 35844
+Column: hf_hist_skeleton_tangent_pdf_7, Example value: 0.0197198673055657, Unique values: 302289, Null values: 35844
+Column: hf_hist_skeleton_tangent_pdf_8, Example value: 0.0399926280869885, Unique values: 284237, Null values: 35844
+Column: hf_hist_skeleton_tangent_pdf_9, Example value: 0.0551050497604128, Unique values: 283625, Null values: 35844
+Column: hf_hist_skeleton_tangent_pdf_10, Example value: 0.082749723553262, Unique values: 275005, Null values: 35844
+Column: hf_hist_skeleton_tangent_pdf_11, Example value: 0.2377441946185035, Unique values: 322894, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_0, Example value: 0.2140845070422535, Unique values: 294647, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_1, Example value: 0.0873239436619718, Unique values: 310553, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_2, Example value: 0.0384976525821596, Unique values: 330061, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_3, Example value: 0.0319248826291079, Unique values: 324068, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_4, Example value: 0.0197183098591549, Unique values: 304370, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_5, Example value: 0.0173708920187793, Unique values: 277783, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_6, Example value: 0.0169014084507042, Unique values: 247049, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_7, Example value: 0.0131455399061032, Unique values: 223944, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_8, Example value: 0.0079812206572769, Unique values: 206431, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_9, Example value: 0.0075117370892018, Unique values: 194418, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_10, Example value: 0.0056338028169014, Unique values: 182839, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_11, Example value: 0.0065727699530516, Unique values: 173508, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_12, Example value: 0.0028169014084507, Unique values: 164180, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_13, Example value: 0.0056338028169014, Unique values: 156289, Null values: 35844
+Column: hf_hist_ink_run_h_pdf_14, Example value: 0.5248826291079812, Unique values: 266924, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_0, Example value: 0.0828524319868095, Unique values: 287922, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_1, Example value: 0.0255564715581203, Unique values: 297005, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_2, Example value: 0.0317394888705688, Unique values: 305900, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_3, Example value: 0.0243198680956306, Unique values: 298150, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_4, Example value: 0.0344187963726298, Unique values: 282230, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_5, Example value: 0.0451360263808738, Unique values: 257900, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_6, Example value: 0.0451360263808738, Unique values: 233083, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_7, Example value: 0.273083264633141, Unique values: 216194, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_8, Example value: 0.2547403132728771, Unique values: 209249, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_9, Example value: 0.1088211046990931, Unique values: 199119, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_10, Example value: 0.034830997526793, Unique values: 189940, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_11, Example value: 0.0206100577081615, Unique values: 180373, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_12, Example value: 0.0068013190436933, Unique values: 171424, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_13, Example value: 0.0049464138499587, Unique values: 163641, Null values: 35844
+Column: hf_hist_ink_run_v_pdf_14, Example value: 0.0070074196207749, Unique values: 257891, Null values: 35844
+Column: hf_hist_gap_run_h_pdf_0, Example value: 0.3753501400560224, Unique values: 207087, Null values: 35965
+Column: hf_hist_gap_run_h_pdf_1, Example value: 0.2492997198879551, Unique values: 199436, Null values: 35965
+Column: hf_hist_gap_run_h_pdf_2, Example value: 0.1372549019607843, Unique values: 200311, Null values: 35965
+Column: hf_hist_gap_run_h_pdf_3, Example value: 0.057422969187675, Unique values: 193712, Null values: 35965
+Column: hf_hist_gap_run_h_pdf_4, Example value: 0.0392156862745098, Unique values: 184933, Null values: 35965
+Column: hf_hist_gap_run_h_pdf_5, Example value: 0.0224089635854341, Unique values: 182069, Null values: 35965
+Column: hf_hist_gap_run_h_pdf_6, Example value: 0.0098039215686274, Unique values: 175086, Null values: 35965
+Column: hf_hist_gap_run_h_pdf_7, Example value: 0.0154061624649859, Unique values: 169753, Null values: 35965
+Column: hf_hist_gap_run_h_pdf_8, Example value: 0.0252100840336134, Unique values: 162748, Null values: 35965
+Column: hf_hist_gap_run_h_pdf_9, Example value: 0.0070028011204481, Unique values: 159466, Null values: 35965
+Column: hf_hist_gap_run_h_pdf_10, Example value: 0.0028011204481792, Unique values: 155991, Null values: 35965
+Column: hf_hist_gap_run_h_pdf_11, Example value: 0.0070028011204481, Unique values: 154593, Null values: 35965
+Column: hf_hist_gap_run_h_pdf_12, Example value: 0.0056022408963585, Unique values: 159336, Null values: 35965
+Column: hf_hist_gap_run_h_pdf_13, Example value: 0.0028011204481792, Unique values: 150474, Null values: 35965
+Column: hf_hist_gap_run_h_pdf_14, Example value: 0.0434173669467787, Unique values: 273407, Null values: 35965
+Column: hf_hist_gap_run_v_pdf_0, Example value: 0.5469613259668509, Unique values: 172276, Null values: 35901
+Column: hf_hist_gap_run_v_pdf_1, Example value: 0.2633517495395948, Unique values: 164440, Null values: 35901
+Column: hf_hist_gap_run_v_pdf_2, Example value: 0.1123388581952117, Unique values: 156710, Null values: 35901
+Column: hf_hist_gap_run_v_pdf_3, Example value: 0.0239410681399631, Unique values: 149743, Null values: 35901
+Column: hf_hist_gap_run_v_pdf_4, Example value: 0.012891344383057, Unique values: 147412, Null values: 35901
+Column: hf_hist_gap_run_v_pdf_5, Example value: 0.0331491712707182, Unique values: 143765, Null values: 35901
+Column: hf_hist_gap_run_v_pdf_6, Example value: 0.0, Unique values: 141359, Null values: 35901
+Column: hf_hist_gap_run_v_pdf_7, Example value: 0.001841620626151, Unique values: 134976, Null values: 35901
+Column: hf_hist_gap_run_v_pdf_8, Example value: 0.001841620626151, Unique values: 129435, Null values: 35901
+Column: hf_hist_gap_run_v_pdf_9, Example value: 0.0, Unique values: 125521, Null values: 35901
+Column: hf_hist_gap_run_v_pdf_10, Example value: 0.0, Unique values: 122738, Null values: 35901
+Column: hf_hist_gap_run_v_pdf_11, Example value: 0.0, Unique values: 120443, Null values: 35901
+Column: hf_hist_gap_run_v_pdf_12, Example value: 0.0, Unique values: 117534, Null values: 35901
+Column: hf_hist_gap_run_v_pdf_13, Example value: 0.0, Unique values: 115349, Null values: 35901
+Column: hf_hist_gap_run_v_pdf_14, Example value: 0.003683241252302, Unique values: 225045, Null values: 35901
+Column: hf_hist_lbp_pdf_0, Example value: 0.0006824950363997, Unique values: 277730, Null values: 35844
+Column: hf_hist_lbp_pdf_1, Example value: 0.0060183653209794, Unique values: 382050, Null values: 35844
+Column: hf_hist_lbp_pdf_2, Example value: 0.0, Unique values: 4252, Null values: 35844
+Column: hf_hist_lbp_pdf_3, Example value: 0.0337938451356717, Unique values: 414510, Null values: 35844
+Column: hf_hist_lbp_pdf_4, Example value: 0.0, Unique values: 4274, Null values: 35844
+Column: hf_hist_lbp_pdf_5, Example value: 0.1704376240900066, Unique values: 416794, Null values: 35844
+Column: hf_hist_lbp_pdf_6, Example value: 0.0, Unique values: 4257, Null values: 35844
+Column: hf_hist_lbp_pdf_7, Example value: 0.029119788219722, Unique values: 412975, Null values: 35844
+Column: hf_hist_lbp_pdf_8, Example value: 0.7387078093977498, Unique values: 420025, Null values: 35844
+Column: hf_hist_lbp_pdf_9, Example value: 0.0212400727994705, Unique values: 411460, Null values: 35844
+Column: hf_hist_glbp_pdf_0, Example value: 0.0254798146922567, Unique values: 409399, Null values: 35844
+Column: hf_hist_glbp_pdf_1, Example value: 0.0434935473196558, Unique values: 413971, Null values: 35844
+Column: hf_hist_glbp_pdf_2, Example value: 0.0026058901389808, Unique values: 342255, Null values: 35844
+Column: hf_hist_glbp_pdf_3, Example value: 0.0380129053606882, Unique values: 410068, Null values: 35844
+Column: hf_hist_glbp_pdf_4, Example value: 0.0772873924553275, Unique values: 417701, Null values: 35844
+Column: hf_hist_glbp_pdf_5, Example value: 0.2137243547319655, Unique values: 416821, Null values: 35844
+Column: hf_hist_glbp_pdf_6, Example value: 0.0041776968894771, Unique values: 384206, Null values: 35844
+Column: hf_hist_glbp_pdf_7, Example value: 0.0047567835870284, Unique values: 408912, Null values: 35844
+Column: hf_hist_glbp_pdf_8, Example value: 0.5099685638649901, Unique values: 422480, Null values: 35844
+Column: hf_hist_glbp_pdf_9, Example value: 0.0804930509596293, Unique values: 419860, Null values: 35844
+Column: hf_vec_autocorr_h_0, Example value: 0.9423679543006068, Unique values: 431853, Null values: 35844
+Column: hf_vec_autocorr_h_1, Example value: 0.9046615125422944, Unique values: 432249, Null values: 35844
+Column: hf_vec_autocorr_h_2, Example value: 0.871683338058791, Unique values: 432228, Null values: 35844
+Column: hf_vec_autocorr_h_3, Example value: 0.8402957353609658, Unique values: 432200, Null values: 35844
+Column: hf_vec_autocorr_h_4, Example value: 0.8086256290703825, Unique values: 432078, Null values: 35844
+Column: hf_vec_autocorr_h_5, Example value: 0.7767907511398576, Unique values: 432172, Null values: 35844
+Column: hf_vec_autocorr_h_6, Example value: 0.7447161514226716, Unique values: 432030, Null values: 35844
+Column: hf_vec_autocorr_h_7, Example value: 0.7132620824525804, Unique values: 432019, Null values: 35844
+Column: hf_vec_autocorr_h_8, Example value: 0.6820620113667323, Unique values: 432060, Null values: 35844
+Column: hf_vec_autocorr_h_9, Example value: 0.6510292022599186, Unique values: 432044, Null values: 35844
+Column: hf_hist_obif_pdf_0, Example value: 0.0796803079755628, Unique values: 369284, Null values: 35844
+Column: hf_hist_obif_pdf_1, Example value: 0.0146957904427148, Unique values: 418588, Null values: 35844
+Column: hf_hist_obif_pdf_2, Example value: 0.0119926353669763, Unique values: 416698, Null values: 35844
+Column: hf_hist_obif_pdf_3, Example value: 0.0666750355678299, Unique values: 418418, Null values: 35844
+Column: hf_hist_obif_pdf_4, Example value: 0.013976064942673, Unique values: 420520, Null values: 35844
+Column: hf_hist_obif_pdf_5, Example value: 0.0141769185705916, Unique values: 419065, Null values: 35844
+Column: hf_hist_obif_pdf_6, Example value: 0.0126537785588752, Unique values: 417295, Null values: 35844
+Column: hf_hist_obif_pdf_7, Example value: 0.0652355845677462, Unique values: 417168, Null values: 35844
+Column: hf_hist_obif_pdf_8, Example value: 0.0133986107624068, Unique values: 420895, Null values: 35844
+Column: hf_hist_obif_pdf_9, Example value: 0.0011214327558791, Unique values: 368934, Null values: 35844
+Column: hf_hist_obif_pdf_10, Example value: 0.006218093564315, Unique values: 389634, Null values: 35844
+Column: hf_hist_obif_pdf_11, Example value: 0.0162189304544313, Unique values: 419142, Null values: 35844
+Column: hf_hist_obif_pdf_12, Example value: 0.0011046949535525, Unique values: 386486, Null values: 35844
+Column: hf_hist_obif_pdf_13, Example value: 0.0614361034396183, Unique values: 419616, Null values: 35844
+Column: hf_hist_obif_pdf_14, Example value: 0.0012888107791446, Unique values: 399616, Null values: 35844
+Column: hf_hist_obif_pdf_15, Example value: 0.0961000920579128, Unique values: 419404, Null values: 35844
+Column: hf_hist_obif_pdf_16, Example value: 0.006159511256172, Unique values: 416495, Null values: 35844
+Column: hf_hist_obif_pdf_17, Example value: 0.012076324378609, Unique values: 418426, Null values: 35844
+Column: hf_hist_obif_pdf_18, Example value: 0.0050213406979663, Unique values: 411164, Null values: 35844
+Column: hf_hist_obif_pdf_19, Example value: 0.0003514938488576, Unique values: 326419, Null values: 35844
+Column: hf_hist_obif_pdf_20, Example value: 3.347560465310905e-05, Unique values: 285213, Null values: 35844
+Column: hf_hist_obif_pdf_21, Example value: 0.000334756046531, Unique values: 309918, Null values: 35844
+Column: hf_hist_obif_pdf_22, Example value: 5.021340697966357e-05, Unique values: 266176, Null values: 35844
+Column: hf_hist_obif_pdf_23, Example value: 0.0016988869361452, Unique values: 126728, Null values: 35844
+Column: hf_hist_obif_pdf_24, Example value: 0.0163360950707172, Unique values: 421618, Null values: 35844
+Column: hf_hist_obif_pdf_25, Example value: 0.0176249058498619, Unique values: 415717, Null values: 35844
+Column: hf_hist_obif_pdf_26, Example value: 0.1195664909197422, Unique values: 421987, Null values: 35844
+Column: hf_hist_obif_pdf_27, Example value: 0.0188132898150472, Unique values: 419515, Null values: 35844
+Column: hf_hist_obif_pdf_28, Example value: 0.0148129550590007, Unique values: 422005, Null values: 35844
+Column: hf_hist_obif_pdf_29, Example value: 0.0192233659720478, Unique values: 417380, Null values: 35844
+Column: hf_hist_obif_pdf_30, Example value: 0.1183362624487404, Unique values: 419812, Null values: 35844
+Column: hf_hist_obif_pdf_31, Example value: 0.0207465059837643, Unique values: 420743, Null values: 35844
+Column: hf_hist_obif_pdf_32, Example value: 0.0001673780232655, Unique values: 340289, Null values: 35844
+Column: hf_hist_obif_pdf_33, Example value: 0.0132144949368147, Unique values: 406844, Null values: 35844
+Column: hf_hist_obif_pdf_34, Example value: 0.0116327726169553, Unique values: 407182, Null values: 35844
+Column: hf_hist_obif_pdf_35, Example value: 9.205791279604988e-05, Unique values: 345055, Null values: 35844
+Column: hf_hist_obif_pdf_36, Example value: 0.0326889279437609, Unique values: 409928, Null values: 35844
+Column: hf_hist_obif_pdf_37, Example value: 0.0004268139593271, Unique values: 371236, Null values: 35844
+Column: hf_hist_obif_pdf_38, Example value: 0.0884341785923508, Unique values: 420994, Null values: 35844
+Column: hf_hist_obif_pdf_39, Example value: 0.0009289480291237, Unique values: 420999, Null values: 35844
+Column: hf_hist_obif_pdf_40, Example value: 0.0012888107791446, Unique values: 421716, Null values: 35844
+Column: hf_hist_obif_pdf_41, Example value: 0.0005858230814294, Unique values: 416641, Null values: 35844
+Column: hf_hist_obif_pdf_42, Example value: 0.0019415850698803, Unique values: 399931, Null values: 35844
+Column: hf_hist_obif_pdf_43, Example value: 0.0003012804418779, Unique values: 372407, Null values: 35844
+Column: hf_hist_obif_pdf_44, Example value: 0.0008034145116746, Unique values: 389887, Null values: 35844
+Column: hf_hist_obif_pdf_45, Example value: 0.000334756046531, Unique values: 363500, Null values: 35844
+Column: hf_vec_phog_0, Example value: 0.4555683260801979, Unique values: 440275, Null values: 35844
+Column: hf_vec_phog_1, Example value: 0.1454874073610364, Unique values: 440597, Null values: 35844
+Column: hf_vec_phog_2, Example value: 0.279339928696925, Unique values: 440662, Null values: 35844
+Column: hf_vec_phog_3, Example value: 0.2267568979241067, Unique values: 440664, Null values: 35844
+Column: hf_vec_phog_4, Example value: 0.6393235069344014, Unique values: 440667, Null values: 35844
+Column: hf_vec_phog_5, Example value: 0.183341480178935, Unique values: 440657, Null values: 35844
+Column: hf_vec_phog_6, Example value: 0.2484113353781424, Unique values: 440653, Null values: 35844
+Column: hf_vec_phog_7, Example value: 0.1344599233532391, Unique values: 440550, Null values: 35844
+Column: hf_vec_phog_8, Example value: 0.1692072037324529, Unique values: 440130, Null values: 35844
+Column: hf_vec_phog_9, Example value: 0.4635310822729955, Unique values: 433128, Null values: 35844
+Column: hf_vec_phog_10, Example value: 0.2423825903702118, Unique values: 434000, Null values: 35844
+Column: hf_vec_phog_11, Example value: 0.3286834806262014, Unique values: 435735, Null values: 35844
+Column: hf_vec_phog_12, Example value: 0.2692500991287808, Unique values: 436604, Null values: 35844
+Column: hf_vec_phog_13, Example value: 0.5985517438152115, Unique values: 437029, Null values: 35844
+Column: hf_vec_phog_14, Example value: 0.0923277232206669, Unique values: 436278, Null values: 35844
+Column: hf_vec_phog_15, Example value: 0.0804493322458332, Unique values: 435378, Null values: 35844
+Column: hf_vec_phog_16, Example value: 0.02503597220097, Unique values: 433690, Null values: 35844
+Column: hf_vec_phog_17, Example value: 0.0653975864717154, Unique values: 432370, Null values: 35844
+Column: hf_vec_phog_18, Example value: 0.3501794251079191, Unique values: 434125, Null values: 35844
+Column: hf_vec_phog_19, Example value: 0.0440801308317488, Unique values: 434695, Null values: 35844
+Column: hf_vec_phog_20, Example value: 0.1160286064656283, Unique values: 436246, Null values: 35844
+Column: hf_vec_phog_21, Example value: 0.110266652171315, Unique values: 436917, Null values: 35844
+Column: hf_vec_phog_22, Example value: 0.6120026290405124, Unique values: 437538, Null values: 35844
+Column: hf_vec_phog_23, Example value: 0.2416132938630334, Unique values: 436975, Null values: 35844
+Column: hf_vec_phog_24, Example value: 0.3329120486946922, Unique values: 436088, Null values: 35844
+Column: hf_vec_phog_25, Example value: 0.2140691855867922, Unique values: 434178, Null values: 35844
+Column: hf_vec_phog_26, Example value: 0.2583132416604776, Unique values: 433019, Null values: 35844
+Column: hf_vec_phog_27, Example value: 0.3454909855174303, Unique values: 434714, Null values: 35844
+Column: hf_vec_phog_28, Example value: 0.058896403889313, Unique values: 434411, Null values: 35844
+Column: hf_vec_phog_29, Example value: 0.1355117591063683, Unique values: 435795, Null values: 35844
+Column: hf_vec_phog_30, Example value: 0.1403160515179967, Unique values: 436972, Null values: 35844
+Column: hf_vec_phog_31, Example value: 0.6119434442021077, Unique values: 437510, Null values: 35844
+Column: hf_vec_phog_32, Example value: 0.2138856204021842, Unique values: 436956, Null values: 35844
+Column: hf_vec_phog_33, Example value: 0.3256433596855559, Unique values: 435777, Null values: 35844
+Column: hf_vec_phog_34, Example value: 0.2131779754438188, Unique values: 434241, Null values: 35844
+Column: hf_vec_phog_35, Example value: 0.2452558086919664, Unique values: 433862, Null values: 35844
+Column: hf_vec_phog_36, Example value: 0.4246174685219187, Unique values: 434761, Null values: 35844
+Column: hf_vec_phog_37, Example value: 0.1907151380651224, Unique values: 434459, Null values: 35844
+Column: hf_vec_phog_38, Example value: 0.3637054124260815, Unique values: 436002, Null values: 35844
+Column: hf_vec_phog_39, Example value: 0.2553303056087028, Unique values: 437138, Null values: 35844
+Column: hf_vec_phog_40, Example value: 0.6307480385761556, Unique values: 437664, Null values: 35844
+Column: hf_vec_phog_41, Example value: 0.0746163059993465, Unique values: 436807, Null values: 35844
+Column: hf_vec_phog_42, Example value: 0.074824169763184, Unique values: 435746, Null values: 35844
+Column: hf_vec_phog_43, Example value: 0.0385973196432694, Unique values: 434160, Null values: 35844
+Column: hf_vec_phog_44, Example value: 0.0587583453379348, Unique values: 434098, Null values: 35844
+Column: hf_hist_grid_microstructure_pdf_0, Example value: 0.0326681363987745, Unique values: 411580, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_1, Example value: 0.0125690726372147, Unique values: 416930, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_2, Example value: 0.0340710625017894, Unique values: 414448, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_3, Example value: 0.0152604002634065, Unique values: 416360, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_4, Example value: 0.0222177684885618, Unique values: 416129, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_5, Example value: 0.009820482721104, Unique values: 417408, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_6, Example value: 0.0333552838778022, Unique values: 412021, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_7, Example value: 0.0353594640249663, Unique values: 411383, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_8, Example value: 0.0333552838778022, Unique values: 412021, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_9, Example value: 0.0227903913877515, Unique values: 416248, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_10, Example value: 0.0547713803074984, Unique values: 422856, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_11, Example value: 0.0244509977954018, Unique values: 418463, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_12, Example value: 0.0361325049388725, Unique values: 411599, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_13, Example value: 0.0361325049388725, Unique values: 411599, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_14, Example value: 0.0101067941706988, Unique values: 417609, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_15, Example value: 0.0235634323016577, Unique values: 418538, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_16, Example value: 0.0159189165974747, Unique values: 419402, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_17, Example value: 0.0385375211154694, Unique values: 415154, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_18, Example value: 0.0326681363987745, Unique values: 411580, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_19, Example value: 0.0353594640249663, Unique values: 411383, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_20, Example value: 0.0380507916511581, Unique values: 415254, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_21, Example value: 0.2169381853580324, Unique values: 423260, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_22, Example value: 0.0333552838778022, Unique values: 412021, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_23, Example value: 0.0147450396541357, Unique values: 416630, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_24, Example value: 0.0336415953273971, Unique values: 414591, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_25, Example value: 0.0361325049388725, Unique values: 411599, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_26, Example value: 0.0326681363987745, Unique values: 411580, Null values: 35874
+Column: hf_hist_grid_microstructure_pdf_27, Example value: 0.0353594640249663, Unique values: 411383, Null values: 35874
+Column: hf_pd_hpp_area_diff_mean, Example value: -0.0421818794964028, Unique values: 403332, Null values: 56600
+Column: hf_pd_hpp_area_diff_slope, Example value: 0.0017985611510791, Unique values: 300664, Null values: 92040
+Column: hf_pd_vpp_area_diff_mean, Example value: 0.0531418615107913, Unique values: 404055, Null values: 56600
+Column: hf_pd_vpp_area_diff_slope, Example value: -0.0014282691493863, Unique values: 298123, Null values: 92040
+Column: hf_pd_ink_deposit_total, Example value: 36642.0, Unique values: 83502, Null values: 35844
+Column: hf_pd_ink_deposit_per_cell, Example value: 284.04651162790697, Unique values: 288716, Null values: 35844
+Column: hf_trend_bbox_height_slope_per_cell, Example value: -0.0129037629037629, Unique values: 14739, Null values: 92040
+Column: hf_trend_bbox_height_slope_norm, Example value: -0.0011640457444653, Unique values: 228012, Null values: 92040
+Column: hf_trend_ink_area_slope_per_cell, Example value: -0.5119115144639819, Unique values: 115253, Null values: 92040
+Column: hf_trend_ink_area_slope_norm, Example value: -0.0018022101786434, Unique values: 372679, Null values: 92040
+Column: hf_trend_stroke_width_mean_slope_per_cell, Example value: -0.0030597041041631, Unique values: 380373, Null values: 92040
+Column: hf_trend_stroke_width_mean_slope_norm, Example value: -0.0004589203458286, Unique values: 380374, Null values: 92040
+Column: hf_trend_fill_ratio_slope_per_cell, Example value: 0.000278238021522, Unique values: 373773, Null values: 92040
+Column: hf_trend_fill_ratio_slope_norm, Example value: 0.0003494783156531, Unique values: 380203, Null values: 92040
+Column: hf_n_feature_errors, Example value: 0.0, Unique values: 1, Null values: 35751
+Column: hf_status, Example value: ok, Unique values: 1, Null values: 35751
 
 ----------------------------------------------
 |                SLURM EPILOG                |
 ----------------------------------------------
-Job ID: 6524716
+Job ID: 6533309
 Cluster: flamingo
 User/Group: a_morelli/gs_hpc_u1018
-Nodelist: n13
+Nodelist: n22
 Nodes: 1
-Cores per node: 10
-Job started at: 2026-12-09 16:35:58
-Job ended at:   2026-12-09 16:36:40
-Job Wall-clock time: 00:00:42
-CPU Utilized: 00:00:29
-CPU Efficiency: 6.90% of 00:07:00 core-walltime
-Memory Utilized: 1.96 GB
-Memory Efficiency: 12.22% of 16.00 GB
+Cores per node: 2
+Job started at: 2026-12-10 12:22:27
+Job ended at:   2026-12-10 12:26:43
+Job Wall-clock time: 00:04:16
+CPU Utilized: 00:03:47
+CPU Efficiency: 44.34% of 00:08:32 core-walltime
+Memory Utilized: 31.99 GB
+Memory Efficiency: 99.98% of 32.00 GB

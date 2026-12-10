@@ -50,6 +50,40 @@ MODEL_GRIDS = {
     },
 }
 
+
+BEST_MODEL_GRIDS = {
+    "xgb": {
+        "n_estimators": 300,
+        "learning_rate": 0.05,      # with 300 trees: slow, steady boosting
+        "max_depth": 3,
+        "min_child_weight": 5,      # no leaves built on a handful of subjects
+        "subsample": 0.8,
+        "colsample_bytree": 0.5,    # half the columns per tree: helps with concat
+        "scale_pos_weight": 10,     # ~ controls per case
+        "max_delta_step": 1,        # steadier updates with imbalanced classes
+    },
+    "logreg": {
+        "penalty": "l2",
+        "solver": "lbfgs",
+        "C": 0.1,                   # fairly strong regularization; try 0.01 for subject concat
+        "class_weight": "balanced",
+    },
+    "rf": {
+        "n_estimators": 500,
+        "max_depth": None,          # depth limited through min_samples_leaf instead
+        "min_samples_leaf": 5,
+        "max_features": "sqrt",
+        "class_weight": "balanced_subsample",
+        "oob_score": False,
+    },
+    "dt": {
+        "max_depth": 3,
+        "min_samples_leaf": 20,
+        "ccp_alpha": 0.001,
+        "class_weight": "balanced",
+    },
+}
+
 # models that cannot take NaN input: imputation is forced for them
 NEEDS_IMPUTATION = {"logreg"}
 
@@ -82,7 +116,25 @@ def get_hyperparameter_grid(exp_params):
         for spec in specs:
             spec["scale"] = [True]   # scaling matters for regularized linear models
     return exp_params
+def get_holdout_config(exp_params):
+    """Fill exp_params["holdout_config"] for exp_params["selected_model"].
 
+    BEST_MODEL_GRIDS gives the model parameters; anything already in
+    holdout_config["model_params"] overrides it. For logreg, imputation
+    (median unless set) and scaling are forced.
+    """
+    model = exp_params["selected_model"]
+    if model not in BEST_MODEL_GRIDS:
+        raise ValueError(f"no default for {model!r}; available: {sorted(BEST_MODEL_GRIDS)}")
+    cfg = exp_params.setdefault("holdout_config", {})
+    cfg["model_params"] = {**copy.deepcopy(BEST_MODEL_GRIDS[model]),
+                           **cfg.get("model_params", {})}
+    if model in NEEDS_IMPUTATION:            # already defined next to MODEL_GRIDS
+        prep = cfg.setdefault("preprocessing", {})
+        if prep.get("impute") is None:
+            prep["impute"] = "median"
+        prep["scale"] = True
+    return exp_params
 
 # MARK: Deep learning 
 #optimization groups utils

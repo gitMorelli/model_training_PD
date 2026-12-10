@@ -26,20 +26,23 @@ from src.utils.rep_training import (copy_summary, cross_validate_search, describ
                                     fit_and_evaluate, subject_permutation_importance,
                                     subsample_persons)
 from src.utils.rep_training.data import next_version_dir, prepare_long_df, save_pickle
-from src.utils.training_utils import get_hyperparameter_grid
+from src.utils.training_utils import get_hyperparameter_grid, get_holdout_config
+
+RESUME_DIR = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/trained_models/cv_xgb/v_1"
 
 params = {
+    # ---- resume an interrupted run --------------------------------------------
+    # Run folder (…/trained_models/cv_<model>/v_N) of an interrupted "cv" run, or None.
+    # Every cv run saves a checkpoint there; with resume_dir (or --resume) the finished
+    # configurations are not run again. Settings, data and folds must be unchanged.
+    "resume_dir": None, #os.path.join(RESUME_DIR) or none 
+
+    "mode": "holdout",                         # "cv" | "holdout"
     "type_of_repr": "feature",            # representation, feature
     "problem": "PD",
     "model": "shards", #or shards, dataloader (for features)
     #clip-vit-large-patch14-inter
     "seed": 42,
-
-    # ---- resume an interrupted run --------------------------------------------
-    # Run folder (…/trained_models/cv_<model>/v_N) of an interrupted "cv" run, or None.
-    # Every cv run saves a checkpoint there; with resume_dir (or --resume) the finished
-    # configurations are not run again. Settings, data and folds must be unchanged.
-    "resume_dir": "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/trained_models/cv_xgb/v_1", #path or none
 
     "class_col": "diag_park_final1_quest",
     "grouped": False,                     # kept for prepare_exclusion_sets_PD
@@ -50,18 +53,18 @@ params = {
     "balancing_factor": 3,
     "mask_features": True, 
     "copy_col": "copy",
-    "selected_modalities": ["X","number_random","hand"],#hand_sentences_full, hand, X, number, number_random
+    "selected_modalities": ["X","number","hand","hand_sentences_full"],#hand_sentences_full, hand, X, number, number_random
     #automatically set to [X_original, number_original, hand_original] if pattern_sampler==none, otherwise to these
+    "drop_cols": ['median'], #[list of aggregate columns to drop], ['median']
 
     "censor_time": "pre_diagnosis" ,#"all_matched", #if any of these is none -> pattern sampler cannot be built and returns none (in data.py)
-    "filter_modality": "digit", #is automatically matched to the available modality names (eg if i use old format i.e. pattern_sampler==none -> digit becomes digit_original)
+    "filter_modality": "digit_ordered", #is automatically matched to the available modality names (eg if i use old format i.e. pattern_sampler==none -> digit becomes digit_original)
     "time_axis": "case",
     "case_pattern_matching": "random_controls",
     "match_modality_pattern": True, #not used
     "match_num_chunks": True, #not used
 
     # ---- search -----------------------------------------------------------
-    "mode": "cv",                         # "cv" | "holdout"
     "selected_model": "xgb",              # fixed for the whole search; logreg, rf, xgb, lgbm, catboost, mlp
     "n_splits": 5,
     "n_repeats": 1,                       # >1 = repeated grouped k-fold, steadier ranking
@@ -72,6 +75,7 @@ params = {
     # with the same subject_id. Used for training at the subject level only; every score
     # (held-out folds, val) is on the originals. Absent column = no copies.
     "copy_col": "copy",
+    "copies_per_person": 3,                  # number of copies per person (0 = no copies, use own)
 
     "search_space": {
         "model_params": {
@@ -107,12 +111,11 @@ params = {
     "holdout_config": {
         "data": {"row_level": "subject", "combine": "concat"},
         "preprocessing": {"max_nan_frac": 0.95},
-        "model_params": {"scale_pos_weight": 10, "eval_metric": "aucpr",
-                         "max_delta_step": 1, "min_child_weight": 1},
+        "model_params": {},
     },
 
     # ---- importance on val, measured on subject-level PR-AUC ----------------
-    "importance": True,
+    "importance": False,
     "importance_group_by": "prop",        # prop | key | column
     "importance_repeats": 10,
 
@@ -195,6 +198,7 @@ def main():
             print(f"\nCV estimate of the selected config: PR-AUC {cv_row['mean_pr_auc']:.4f} "
                   f"± {cv_row['std_pr_auc']:.4f} (pooled {cv_row['pooled_pr_auc']:.4f})")
         elif params["mode"] == "holdout":
+            get_holdout_config(params)  # fills params["holdout_config"] in place
             config = params["holdout_config"]
         else:
             raise ValueError(f"unknown mode {params['mode']!r}")

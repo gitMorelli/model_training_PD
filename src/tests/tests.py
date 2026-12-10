@@ -1123,10 +1123,12 @@ def inspect_case_dt_file():
     _show_columns(case_dt_df)
 
 def inspect_feature_extraction_results():
-    load_path = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/final_png_whitebg_21_07_26_pattern_info_features.csv"
-    #load_path = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/17092026/statistics_PD.csv"
+    from src.utils.data_loading import load_FE_files
+    load_path = load_FE_files("feature", "shards")
     df = pd.read_csv(load_path)
-    _show_columns(df)
+    #drop the rows with modality == number_random
+    df = df[df["modality"] != "number_random"]
+    _show_columns(df,show_head=False)
 
 def inspect_pattern_df_file():
     load_path = "/home/a_morelli/datasets/id_lists/PD_training_set_20_07_26.parquet"
@@ -2356,7 +2358,12 @@ def prepare_case_dt_datasets():
 def prepare_age_datasets():
     source_folder = "/home/a_morelli/datasets/id_lists/"
     path_df_with_times = os.path.join(source_folder, "final_table_for_matching_splitted_13_7_26.csv")
+    #all_df = pd.read_csv(os.path.join(source_folder, "final_table_with_all_info_8_7_26.csv"))
     df_w_times = pd.read_csv(path_df_with_times)
+
+    #_show_columns(df_w_times)
+    #return
+    
     to_convert = [f'dateq{i}' for i in range(1, 14)]+['date_suivi_diag1_quest','birth_date']
     #convert the columns in to_convert to datetime format
     for col in to_convert:
@@ -2365,14 +2372,24 @@ def prepare_age_datasets():
     for i in range(1, 14):
         df_w_times[f'age_q{i}'] = (df_w_times[f'dateq{i}'] - df_w_times['birth_date']).dt.days / 365.25
 
+    #compute followup_time as the time difference between date_suivi_diag1_quest and dateq1 in years, and add it as a new column to df_w_times
+    df_w_times['follow_up_time'] = (df_w_times['date_suivi_diag1_quest'] - df_w_times['dateq1']).dt.days / 365.25 
+
     #drop all columns apart from ident_projet, age_q{i} and birth_date
-    cols_to_keep = ['ident_projet', 'birth_date'] + [f'age_q{i}' for i in range(1, 14)]
+    cols_to_keep = ['ident_projet', 'birth_date','follow_up_time'] + [f'age_q{i}' for i in range(1, 14)]
     df_w_times = df_w_times[cols_to_keep]
+
+    #get the birth date of the oldest subject in the dataset and print it
+    oldest_birth_date = df_w_times['birth_date'].min()
+    #compute relative ages for each subject by subtracting the oldest birth date from the subject's birth date
+    df_w_times['relative_age'] = ((df_w_times['birth_date'] - oldest_birth_date).dt.days / 365.25).round().astype(int)
 
     timestamp = pd.Timestamp.now().strftime("%d_%m_%y")
     save_path = os.path.join(source_folder, "age_df", f"age_df_{timestamp}.parquet")
     df_w_times.to_parquet(save_path, index=False)
     print(f"Age dataframe saved to {save_path}")
+
+    return df_w_times
 
 
 # MARK: estimate average number of frames per subject
@@ -2430,6 +2447,48 @@ def check_extra_chunks_in_grids():
 
     ids = ["A5J0X2H8_0375", "B0H3C1R2_0781", "D0F2V9L8_0598"]
     print(c[c.uid.isin(ids)].groupby(["uid", "q"]).agg(num=("num", "first"), cells=("cell", "nunique")))
+
+# MARK: Debug matching
+def check_relative_ages(age_df=None):
+    from src.utils.data_loading import return_age_path,return_dt_path, return_pattern_df_path
+    source_folder = "/home/a_morelli/datasets/id_lists/"
+    train_df_path = os.path.join(source_folder, "PD_training_set_20_07_26.parquet")
+    age_path = return_age_path(train_df_path)
+
+    print(f"Loading train_df from {train_df_path}", flush=True)
+    train_df = pd.read_parquet(train_df_path)
+    print(f"Loading age_df from {age_path}", flush=True)
+    if age_df is None:
+        age_df = pd.read_parquet(age_path)
+
+    #check if relative_age column exists in both dataframes
+    if 'relative_age' not in train_df.columns:
+        print("Error: 'relative_age' column not found in train_df")
+        return
+    if 'relative_age' not in age_df.columns:
+        print("Error: 'relative_age' column not found in age_df")
+        return
+
+    #get the statistics for the 'relative_age' column in both dataframes
+    print("Statistics for 'relative_age' in train_df:")
+    print(train_df['relative_age'].describe())
+    print("Statistics for 'relative_age' in age_df:")
+    print(age_df['relative_age'].describe())
+
+    train_df['ident_projet'] = train_df['unique_id'].str.split('_').str[0]
+    #match by ident_projet and describe the difference in relative_age between the two dataframes
+    merged_df = train_df.merge(age_df[['ident_projet', 'relative_age']], on='ident_projet', suffixes=('_train', '_age'))
+    merged_df['relative_age_diff'] = merged_df['relative_age_train'] - merged_df['relative_age_age']
+    print("Statistics for 'relative_age_diff' between train_df and age_df:")
+    print(merged_df['relative_age_diff'].describe())
+
+    #get the ident_projet of the value with relative_age==0 in both dataframes
+    train_zero_age = train_df[train_df['relative_age'] == 0]['ident_projet'].unique()
+    age_zero_age = age_df[age_df['relative_age'] == 0]['ident_projet'].unique()
+    print(f"Ident_projet with relative_age==0 in train_df: {train_zero_age}")
+    print(f"Ident_projet with relative_age==0 in age_df: {age_zero_age}")
+
+    return
 
 # MARK: others
 import torch
@@ -2552,7 +2611,4 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    #inspect_questionnaire_pattern_file()
-    #inspect_feature_extraction_results()
-    #prepare_age_datasets()
     inspect_feature_extraction_results()
