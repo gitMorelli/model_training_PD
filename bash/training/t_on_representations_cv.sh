@@ -11,8 +11,10 @@
 
 ENV_PYTHON="/home/a_morelli/.conda/envs/torch_gpu/bin/python"
 export KMP_DUPLICATE_LIB_OK=TRUE
-# one BLAS/OpenMP thread per worker; parallelism comes from params["n_jobs"]
-export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+# No OMP_NUM_THREADS / MKL_NUM_THREADS / OPENBLAS_NUM_THREADS here: with them set to 1,
+# XGBoost stays on one thread even with an explicit n_jobs. The code sets the threads:
+# CV workers get one thread each (n_jobs=1 per model + joblib inner_max_num_threads=1),
+# the final / holdout fit uses params["n_jobs"] threads (--num_workers).
 
 HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 cd $HOME_DIR

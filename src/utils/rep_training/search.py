@@ -64,7 +64,7 @@ scores cannot reveal).
 """
 import copy
 import itertools
-from contextlib import nullcontext as _nullcontext
+from contextlib import ExitStack
 import json
 import time
 from dataclasses import dataclass, field
@@ -76,10 +76,14 @@ from joblib import Parallel, delayed, effective_n_jobs
 from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.model_selection import ParameterGrid
 from sklearn.pipeline import Pipeline
-from threadpoolctl import threadpool_limits
+
+try:                                     # joblib >= 1.3
+    from joblib import parallel_config as _parallel_config
+except ImportError:                      # older joblib
+    from joblib import parallel_backend as _parallel_config
 
 from .aggregation import AGG_METHODS, aggregate_to_subject
-from .pipeline import (DEFAULT_FILL_VALUE, MODEL_STEP, build_pipeline, make_model,
+from .pipeline import (DEFAULT_FILL_VALUE, MODEL_STEP, build_pipeline,
                        predict_positive_proba,
                        preprocessing_is_valid)
 from .rows import (COPY_COL, RowLayout, RowSet, build_rows, canonical_combine, check_copies,
@@ -403,7 +407,7 @@ def cross_validate_search(
     max_configs: Optional[int] = None,
     checkpoint_dir: Optional[str] = None,
     fits_per_batch: Optional[int] = None,
-    dtype=np.float64,
+    dtype=None,
     verbose: bool = True,
 ) -> CVSearchResult:
     """K-fold search on the training split, grouped by person and scored by
@@ -501,8 +505,13 @@ def cross_validate_search(
         by_data.setdefault(config_key(configs[i], ("data",)), []).append(i)
     n_workers = effective_n_jobs(n_jobs)
     batch_fits = fits_per_batch or 4 * n_workers
-    pool = Parallel(n_jobs=n_jobs)
-    pool.__enter__()                        # one worker pool for every batch
+    # One worker pool for every batch. Each worker gets one BLAS / OpenMP thread
+    # whatever the environment says (models with n_jobs are also set to 1 above), so
+    # n_jobs workers never oversubscribe the cores.
+    stack = ExitStack()
+    if n_workers != 1:
+        stack.enter_context(_parallel_config(backend="loky", inner_max_num_threads=1))
+    pool = stack.enter_context(Parallel(n_jobs=n_jobs))
 
     t_start = time.time()
     try:
@@ -575,7 +584,7 @@ def cross_validate_search(
                 print(msg, flush=True)
             del rows
     finally:
-        pool.__exit__(None, None, None)
+        stack.close()
 
     results = pd.DataFrame(records)
     results["rank"] = results[select_by].rank(ascending=False, method="first")
@@ -628,7 +637,7 @@ def fit_and_evaluate(
     train_split: str = "train",
     eval_split: str = "val",
     copy_col: Optional[str] = COPY_COL,
-    dtype=np.float64,
+    dtype=None,
     verbose: bool = True,
 ) -> FinalResult:
     """Fit one configuration on the whole training split and score the eval split
@@ -653,19 +662,12 @@ def fit_and_evaluate(
     rows_ev = build_rows(eval_df, layout, d["row_level"], d["combine"], d["add_context"], **kw)
 
     t0 = time.time()
-    # The single final fit may use model_n_jobs threads. OpenMP models (xgb, lgbm) also
-    # obey OMP_NUM_THREADS, which the launcher sets to 1 for the parallel CV workers and
-    # which caps them even with an explicit n_jobs, so the OpenMP limit is raised here,
-    # for this fit only. threadpoolctl only acts on libraries already loaded, so the
-    # model is built once first to load its library (and OpenMP runtime).
-    if model_n_jobs:
-        make_model(model, config["model_params"], model_factory)
-    with threadpool_limits(limits=model_n_jobs, user_api="openmp") if model_n_jobs \
-            else _nullcontext():
-        pipe = fit_pipeline(rows_tr.X, rows_tr.y, rows_tr.uid, model, config, seed,
-                            model_factory, model_n_jobs, is_original=rows_tr.is_original,
-                            copy_rows=rows_tr.copy_rows)
-        p = predict_positive_proba(pipe, rows_ev.X)
+    # The single final fit uses model_n_jobs threads through the model's own n_jobs
+    # (the launcher no longer caps OpenMP threads with OMP_NUM_THREADS=1).
+    pipe = fit_pipeline(rows_tr.X, rows_tr.y, rows_tr.uid, model, config, seed,
+                        model_factory, model_n_jobs, is_original=rows_tr.is_original,
+                        copy_rows=rows_tr.copy_rows)
+    p = predict_positive_proba(pipe, rows_ev.X)
     if verbose:
         print(f"[final] fitted on {rows_tr.n_rows} rows in {time.time() - t0:.1f}s, "
               f"predicting {rows_ev.n_rows} rows")
