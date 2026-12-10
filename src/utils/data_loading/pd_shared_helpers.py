@@ -47,6 +47,7 @@ class SubjectBatch(NamedTuple):
     global_properties: Optional[torch.Tensor] = None   # (N, m1)
     local_properties: Optional[torch.Tensor] = None     # (sum T_i, m2)
     view_mask: Optional[torch.Tensor] = None  # (N, k) boolean mask for which views are present (not imputed)
+    risk_properties: Optional[torch.Tensor] = None      # (sum T_i, n_risk) risk-loss targets, never model inputs
 
 window_size_dict = {
         'hand': 100,

@@ -44,8 +44,8 @@ from src.utils.image_processing import ALL,NO_AUG,PHOTO_ONLY,GEOM_ONLY
 from src.utils.tabular_data_utils import preprocess_PD_csv, _manage_cases_selected_as_controls
 from src.utils.training_utils import get_input_modality
 
-from src.utils.training_utils import (DataShape, EvalConfig, LossConfig, OptimConfig, SchedulerConfig,
-                         PDClassificationModule, attach_write_log,
+from src.utils.training_utils import (DataShape, EvalConfig, LossConfig, OptimConfig, RiskConfig, SchedulerConfig,
+                         PDClassificationModule, PDRiskModule, attach_write_log,
                          default_callbacks, trainer_kwargs,
                          set_automatic_hyperparameters, get_optimization_groups)
 from src.utils.training_utils.pd_training.callbacks.diagnostics import (BestMetricTracker, ClearCache, 
@@ -197,7 +197,7 @@ def main():
 #### HELPER FUCNTIONS #### 
 def load_and_modify_train_df(exp_params, exclusion_set, val_exclusion_set):
     train_df = pd.read_parquet(exp_params['list_of_ids_paths'])
-    covariate_cols = exp_params.get('selected_properties', [])+exp_params.get('risk_column', [])
+    covariate_cols = (exp_params.get('selected_properties') or [])+(exp_params.get('risk_columns') or [])
     train_df, *_ = preprocess_PD_csv(train_df, covariate_cols, split_col='split',
                                         train_df_path=exp_params['list_of_ids_paths'])
     train_df, exclusion_set, val_exclusion_set = _manage_cases_selected_as_controls(train_df, exp_params, exclusion_set, val_exclusion_set, verbose=VERBOSE)
@@ -328,13 +328,17 @@ def validity_checks(exp_params):
 
 def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, cv=None):
     # names the module actually logs
-    _MAX_METRICS = {"val/pr_auc", "val/f1_pos", "val/mcc", "val/acc", "val/balanced_acc"}
+    _MAX_METRICS = {"val/pr_auc", "val/f1_pos", "val/mcc", "val/acc", "val/balanced_acc",
+                    "val_subject/pr_auc", "val_subject/balanced_accuracy"}
     _MIN_METRICS = {"val/loss", "val/loss_unweighted"}
     # logged rank_zero_only -> missing on ranks > 0 -> MisconfigurationException
     _UNMONITORABLE = {"val/balanced_accuracy": "val/balanced_acc"}
 
 
     def _resolve_mode(metric):
+        # risk model: val_h{H}/roc_auc and val_h{H}/pr_auc, one pair per eval horizon
+        if re.fullmatch(r"val_h\d+(\.\d+)?/(roc_auc|pr_auc)", metric):
+            return "max"
         if metric in _UNMONITORABLE:
             raise ValueError(
                 f"'{metric}' is logged rank_zero_only and cannot be monitored under "
@@ -345,7 +349,8 @@ def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, c
             return "min"
         raise ValueError(
             f"Unknown stopping_metric '{metric}'. Valid: "
-            f"{sorted(_MAX_METRICS | _MIN_METRICS)}")
+            f"{sorted(_MAX_METRICS | _MIN_METRICS)} and, for the risk model, "
+            f"val_h{{H}}/roc_auc or val_h{{H}}/pr_auc for an eval horizon H")
 
 
     def _val_runs_per_epoch(lit_model):
@@ -489,14 +494,46 @@ def litmodel_initialization(model, counts,write_log, define_optimization_groups,
                                 eta_min=exp_params['eta_min_cosine'], stage1_fraction=exp_params['stage1_fraction'], stage1_lr_names=exp_params['stage1_lr_names'])
         loss_cfg = LossConfig(use_balanced_weights=exp_params['use_balanced_weights'], balanced_data=exp_params['balanced_data'], loss_name=exp_params['loss_name'], **exp_params['loss_kwargs'])
         
-        lit_model = PDClassificationModule(
-            model, counts, shape, num_classes=exp_params['num_classes'],
-            optim_cfg=OptimConfig(lr_backbone=exp_params['lr_backbone'], lr_head=exp_params['lr_classifier_head'],
-                                  lora_lr_decay=exp_params['lr_decay'], weight_decay=exp_params['weight_decay'],lora_tuning=exp_params['lora_tuning']),
-            loss_cfg=loss_cfg, sched_cfg=sched, eval_cfg=eval_cfg,
-        )
+        optim_cfg = OptimConfig(lr_backbone=exp_params['lr_backbone'], lr_head=exp_params['lr_classifier_head'],
+                                lora_lr_decay=exp_params['lr_decay'], weight_decay=exp_params['weight_decay'],lora_tuning=exp_params['lora_tuning'])
+        risk_cfg = build_risk_config(exp_params)
+        if risk_cfg is not None:
+            lit_model = PDRiskModule(model, counts, shape, risk_cfg=risk_cfg, optim_cfg=optim_cfg,
+                                     loss_cfg=loss_cfg, sched_cfg=sched, eval_cfg=eval_cfg)
+        else:
+            lit_model = PDClassificationModule(
+                model, counts, shape, num_classes=exp_params['num_classes'],
+                optim_cfg=optim_cfg, loss_cfg=loss_cfg, sched_cfg=sched, eval_cfg=eval_cfg,
+            )
     
     return lit_model, shape, eval_cfg
+
+def build_risk_config(exp_params):
+    """RiskConfig from exp_params, or None when exp_params['risk_model'] is off.
+
+    risk_interval_cuts: interval edges in years before diagnosis (the head gets len + 1 outputs)
+    risk_horizon: years; the score in val/ metrics and predictions is the risk within it
+    risk_eval_horizons: horizons for the val_h{H}/ metrics (default: [risk_horizon])
+    """
+    if not exp_params.get('risk_model', False):
+        return None
+    if exp_params.get('num_classes', 1) != 1 or exp_params.get('label_smoothing', 0.0):
+        raise ValueError("risk_model needs num_classes: 1 and label_smoothing: 0.0")
+    if not exp_params.get('risk_columns'):
+        raise ValueError("risk_model needs risk_columns (e.g. [censoring_dt_dateq*]): "
+                         "its first column is the time to diagnosis or censoring")
+    if exp_params.get('manage_cases_selected_as_controls', None) is None:
+        raise ValueError("risk_model: set manage_cases_selected_as_controls to 'convert' or 'remove'. "
+                         "With null, PD subjects used as controls keep label 1 with the time to their "
+                         "set's index date, i.e. they would be diagnosed on the matched case's date.")
+    return RiskConfig(interval_cuts=exp_params.get('risk_interval_cuts'),
+                      horizon=exp_params.get('risk_horizon', 10.0),
+                      eval_horizons=exp_params.get('risk_eval_horizons') or ())
+
+def head_outputs(exp_params):
+    """Number of outputs of the model head: one per interval for the risk model."""
+    risk_cfg = build_risk_config(exp_params)
+    return risk_cfg.num_intervals if risk_cfg is not None else exp_params['num_classes']
 
 #model loading
 from collections import Counter
@@ -533,17 +570,17 @@ def model_initialization(write_log,exp_params, verbose=True,val=False, n_local=0
         #model.print_trainable_parameters()
     
     if exp_params['model_structure'] == 'SequenceQuestionnaireModel':
-        model = SequenceQuestionnaireModel(backbone,feat_dim=in_features, n_classes=exp_params['num_classes'], n_slots=n_slots, view_agg='attention', 
+        model = SequenceQuestionnaireModel(backbone,feat_dim=in_features, n_classes=head_outputs(exp_params), n_slots=n_slots, view_agg='attention', 
                                            **kwargs)
     elif exp_params['model_structure'] == 'SetQuestionnaireModel':
-        model = SetQuestionnaireModel(backbone,feat_dim=in_features, n_classes=exp_params['num_classes'], view_agg='attention', **kwargs)
+        model = SetQuestionnaireModel(backbone,feat_dim=in_features, n_classes=head_outputs(exp_params), view_agg='attention', **kwargs)
     elif exp_params['model_structure'] == 'FlexibleSequenceQuestionnaireModel':
 
-        model = FlexibleSequenceQuestionnaireModel(backbone,feat_dim=in_features, n_classes=exp_params['num_classes'], n_slots=n_slots, 
+        model = FlexibleSequenceQuestionnaireModel(backbone,feat_dim=in_features, n_classes=head_outputs(exp_params), n_slots=n_slots, 
                                                    n_local=n_local, n_global=n_global, 
                                                    global_fusion=exp_params.get('global_fusion', 'late'), **kwargs)
     elif exp_params['model_structure'] == 'ModularModel':
-        model = ModularModel(backbone,feat_dim=in_features, n_classes=exp_params['num_classes'], n_slots=n_slots, 
+        model = ModularModel(backbone,feat_dim=in_features, n_classes=head_outputs(exp_params), n_slots=n_slots, 
                                                    n_local=n_local, n_global=n_global, 
                                                    global_fusion=exp_params.get('global_fusion', 'late'), **kwargs)
     else:

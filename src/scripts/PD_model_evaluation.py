@@ -16,7 +16,7 @@ import sys, os, contextlib
 from src.utils.data_loading import prepare_exclusion_sets_PD, load_grid_dict, prepare_loaders_PD, return_file_paths, return_dt_path
 from src.utils.data_loading import build_pattern_sampler
 from src.utils.image_processing import  get_mu_std
-from src.utils.training_utils import PDClassificationModule, load_legacy_state_dict
+from src.utils.training_utils import PDClassificationModule, PDRiskModule, load_legacy_state_dict
 from src.scripts.train_PD_model import model_initialization, load_and_modify_train_df
 from src.utils.tabular_data_utils import preprocess_PD_csv
 from src.utils.evaluation import analyze_results, plot_probability_trajectories
@@ -524,8 +524,17 @@ def store_results(csv_data, results_df, results_df_pre, ckpt_path,params, group_
 def litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params):
     if exp_params['grouped']:
         raise ValueError("Grouped models are not supported in this function. Please use the appropriate function for grouped models.")
-    else:
-        model_class=PDClassificationModule
+    if exp_params.get('risk_model', False):
+        # no legacy fallback: it would rebuild a single-logit classifier around the interval head
+        # (risk_cfg, class counts and loss weights are restored from the checkpoint's hyperparameters)
+        # recent torch loads checkpoints with weights_only=True: allow the repo's config dataclasses
+        if hasattr(torch.serialization, "add_safe_globals"):
+            from src.utils.training_utils import (DataShape, EvalConfig, LossConfig, OptimConfig,
+                                                  OptimGroup, RiskConfig, SchedulerConfig)
+            torch.serialization.add_safe_globals([DataShape, EvalConfig, LossConfig, OptimConfig,
+                                                  OptimGroup, RiskConfig, SchedulerConfig])
+        return PDRiskModule.load_from_checkpoint(ckpt_path, model=model, strict=False)
+    model_class=PDClassificationModule
     try:
         lit_model = model_class.load_from_checkpoint(ckpt_path, write_log=False, model=model, strict=False)
     except Exception as e:

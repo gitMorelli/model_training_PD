@@ -103,6 +103,14 @@ class PDClassificationModule(PDModuleBase):
         targets = labels.float().unsqueeze(1) if self.num_classes == 1 else labels.long()
         return logits, targets, subject_logits
 
+    def _score_logits(self, logits):
+        """Model logits -> the logits metrics and predictions read (num_classes columns).
+        Identity here; the risk module turns its per-interval logits into one risk logit."""
+        return logits
+
+    def _update_extra_metrics(self, b: PDBatch, logits, subject_logits, stage):
+        """Hook for subclasses that log additional metrics; called every train/val step."""
+
     def _loss(self, criterion, logits, targets, b: PDBatch):
         if self.per_step:
             return criterion(logits, targets, b.seq_ids, b.size)
@@ -122,7 +130,8 @@ class PDClassificationModule(PDModuleBase):
             return None
 
         labels = b.labels.long().view(-1)
-        preds = logits_to_preds(subject_logits, self.num_classes)
+        score_logits = self._score_logits(subject_logits)
+        preds = logits_to_preds(score_logits, self.num_classes)
         self.update_class_stats(labels, preds, stage)
 
         on_step = stage == "train"
@@ -131,14 +140,15 @@ class PDClassificationModule(PDModuleBase):
                  on_step=on_step, on_epoch=True, prog_bar=True, batch_size=bsz)
 
         scores = self.train_metrics if stage == "train" else self.val_metrics
-        scores.update(scores_for_metrics(subject_logits, self.num_classes), labels)
+        scores.update(scores_for_metrics(score_logits, self.num_classes), labels)
         # In aligned mode the base class computes/resets train_metrics at each
         # window; if Lightning also owned it, it would reset it at epoch end
         # underneath us. Val is always Lightning's (reset per val run).
         if stage == "val" or self.train_window_stats is None:
             self.log_dict(scores, on_step=False, on_epoch=True, batch_size=bsz)
         if stage == "val" and self.subject_agg is not None:
-            self.subject_agg.update(b.subject_ids, scores_for_metrics(subject_logits, self.num_classes), labels)
+            self.subject_agg.update(b.subject_ids, scores_for_metrics(score_logits, self.num_classes), labels)
+        self._update_extra_metrics(b, logits, subject_logits, stage)
 
         if stage == "train":
             self.train_samples_seen += bsz
@@ -163,7 +173,7 @@ class PDClassificationModule(PDModuleBase):
             if tok_present is None:
                 tok_present = present
 
-        probs, preds = probs_and_preds(subject_logits, self.num_classes)
+        probs, preds = probs_and_preds(self._score_logits(subject_logits), self.num_classes)
         out = {"probs": probs.detach().cpu(),
                "preds": preds.detach().cpu(),
                "labels": b.labels.detach().cpu().flatten(),
@@ -171,7 +181,7 @@ class PDClassificationModule(PDModuleBase):
         if present is not None:
             out["present"] = present.detach().cpu()
         if token_logits is not None:
-            tok_probs, tok_preds = probs_and_preds(token_logits, self.num_classes)
+            tok_probs, tok_preds = probs_and_preds(self._score_logits(token_logits), self.num_classes)
             out.update(tok_probs=tok_probs.detach().cpu(),
                        tok_preds=tok_preds.detach().cpu(),
                        tok_seq_ids=b.seq_ids.detach().cpu(),

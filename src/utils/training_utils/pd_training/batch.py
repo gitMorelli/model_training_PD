@@ -31,6 +31,9 @@ class PDBatch:
     global_properties: Optional[torch.Tensor] = None
     local_properties: Optional[torch.Tensor] = None
     view_mask: Optional[torch.Tensor] = None
+    # (sum T_i, n_risk) per-step risk-loss targets (column 0: years to diagnosis or censoring).
+    # Never passed to the model: they are unknown at prediction time.
+    risk_properties: Optional[torch.Tensor] = None
 
     @classmethod
     def from_collate(cls, batch) -> "PDBatch":
@@ -46,6 +49,7 @@ class PDBatch:
         fields["global_properties"] = getattr(batch, "global_properties", None)
         fields["local_properties"] = getattr(batch, "local_properties", None)
         fields["view_mask"] = getattr(batch, "view_mask", None)
+        fields["risk_properties"] = getattr(batch, "risk_properties", None)
         return cls(**fields)
 
     @property
