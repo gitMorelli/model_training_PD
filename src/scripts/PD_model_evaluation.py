@@ -21,7 +21,7 @@ from src.scripts.train_PD_model import model_initialization
 from src.utils.tabular_data_utils import preprocess_PD_csv
 from src.utils.evaluation import analyze_results, plot_probability_trajectories
 from src.utils.file_utils import tee_stdout, get_last_best_checkpoint
-
+from src.utils.evaluation.analysis import get_threshold_from_results_df
 from src.utils.data_loading.map_style_dataset.pd_indexed import build_pd_dataset, make_pd_collate
 from torch.utils.data import DataLoader
 
@@ -30,7 +30,10 @@ experiment = "PD" #"pre_trained_models/E3N" # "PD"
 SOURCE_PATH = f"/home/a_morelli/models/model_training_logs/{experiment}/"
 model_name = 'convnext_tiny'#'resnet18_32' #efficientnet_v2_s' #convnext_tiny'#'resnet50'#'FiveStageResidualStridedConvNet' #"FiveStageResidualStridedConvNet"
 CHECKPOINT_PATH = f"/home/a_morelli/models/model_training_logs/{experiment}/{model_name}_model_results/checkpoints"
-version='27'
+version='30'
+RUN_ON = 'val' # 'test'
+THRESHOLD_MODE = "youden" # "target_recall" # "youden"
+THRESHOLD_TARGET = 0.90
 old_run=False
 params_path = os.path.join(CHECKPOINT_PATH,f"v_{version}", "exp_params.pkl")
 #get the most recent ckpt file with best in the name 
@@ -58,7 +61,10 @@ else:
 
 #PATHS
 #SOURCE_PATTERN = os.path.join(SOURCE_PATH,exp_params['data_folder'])
-SHARD_PATTERN_val = os.path.join(exp_params['data_folder'],"val/worker*_shard-*.tar")
+if RUN_ON == 'val':
+    SHARD_PATTERN_val = os.path.join(exp_params['data_folder'],"val/worker*_shard-*.tar")
+else:
+    SHARD_PATTERN_val = os.path.join(exp_params['data_folder'],"test/worker*_shard-*.tar")
 SHARD_PATTERN_train = os.path.join(exp_params['data_folder'],"train/worker*_shard-*.tar")
 
 VERBOSE = False
@@ -73,7 +79,7 @@ if old_run:
 def main(exp_params):
     args = get_args()
     worker = args.num_workers
-    prefetch_factor = 4 if worker > 0 else None
+    prefetch_factor = 2 if worker > 0 else None
 
     #fix all the seeds for reproducibility 
     torch.manual_seed(exp_params['seed'])
@@ -97,14 +103,18 @@ def main(exp_params):
     print(f"[INFO] Censor time for evaluation is set to for evaluation: {exp_params['censor_time']}", flush=True)
 
     #exclude controls from the training if i want to reduce the asimmetry of the dataset (for example if i want to have a 1:1 ratio between cases and controls)
-    exclusion_set, val_exclusion_set, counts = prepare_exclusion_sets_PD(exp_params,verbose=VERBOSE,class_col=CLASS_COL)
+    if RUN_ON == 'val':
+        exclusion_set, val_exclusion_set, counts = prepare_exclusion_sets_PD(exp_params,verbose=VERBOSE,class_col=CLASS_COL)
+    elif RUN_ON == 'test':
+        val_exclusion_set, _, _ = prepare_exclusion_sets_PD(exp_params,verbose=VERBOSE,class_col=CLASS_COL, test=True)
+        exclusion_set = set()
 
     #_,transform = get_model(name=exp_params['model'], pretrained=True)
     #transform = get_transforms(exp_params, transform)
     model, transform = model_initialization(None,exp_params,verbose=VERBOSE,val=True, **exp_params['model_parameters'])
     
     train_df = pd.read_parquet(exp_params['list_of_ids_paths'])
-    val_exclusion_set = override_val_exclusion(train_df, val_exclusion_set, exp_params)
+    val_exclusion_set = override_val_exclusion(train_df, val_exclusion_set, exp_params) #only for pre_training==True
     train_df, *_ = preprocess_PD_csv(train_df,exp_params.get('selected_properties', None), split_col='split', 
                                      train_df_path=exp_params['list_of_ids_paths'])
 
@@ -117,6 +127,8 @@ def main(exp_params):
     ckpt_path=os.path.join(CHECKPOINT_PATH,checkpoint_to_load) 
     lit_model = litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params)
     save_path = os.path.dirname(ckpt_path)
+    save_path = os.path.join(save_path, f"evaluation_on_{RUN_ON}")
+    os.makedirs(save_path, exist_ok=True)
 
     tb_logger=False
     # 4. Initialize Trainer and Fit
@@ -222,14 +234,32 @@ def main(exp_params):
 
 def process_results_per_group(save_path,group_name,results, results_df_pre_diagnosis, results_df_per_step, results_training
                               , exp_params, csv_data):
-    strategy = "youden"
-    target_recall = 0.90
-    pos_label = 1
-    threshold = None
 
     save_path = os.path.join(save_path, group_name)
     os.makedirs(save_path, exist_ok=True)
     log_path = os.path.join(save_path, f"stats.txt") #copy prints also to a log file in the checkpoint folder
+
+    strategy = THRESHOLD_MODE
+    target_recall = THRESHOLD_TARGET
+    pos_label = 1
+    threshold = None
+    if RUN_ON=='test': # I get the threshold from the validation set, and use it for the test evaluation
+        load_probs_path = os.path.dirname(log_path)
+        log_probs_path = os.path.join(load_probs_path, "predictions_pre.csv")
+        try:
+            val_probs_df = pd.read_csv(log_probs_path)
+        except FileNotFoundError:
+            print("[ERROR] File not found: predictions_pre.csv -> you need to run the validation set first", flush=True)
+            return
+        val_probs_df = val_probs_df[val_probs_df['split']=='val']
+        val_probs_df = val_probs_df.dropna(subset=['predicted_label'])
+        #get the probabilities and labels
+        all_probs = val_probs_df[['probability_0', 'probability_1']].values
+        all_labels = val_probs_df['true_label'].values
+        threshold = get_threshold_from_results_df(val_probs_df, split='val', 
+                                                  strategy=THRESHOLD_MODE, target=THRESHOLD_TARGET, pos_label=1, threshold=None)
+        print("[INFO] Using threshold from validation set for test evaluation (from pre-diagnosis data)", flush=True)
+        print(f"[INFO] Modality is {THRESHOLD_MODE}, Target is {THRESHOLD_TARGET}, Computed threshold: {threshold}", flush=True)
     
     with tee_stdout(log_path):
         return_model_info(exp_params)

@@ -4,7 +4,7 @@
 #SBATCH --error=/home/a_morelli/vscode_projects/model_training/results/train/t_on_representations_cv.err
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=2              # keep params["n_jobs"] <= this
+#SBATCH --cpus-per-task=6              # keep params["n_jobs"] <= this
 #SBATCH --mem=96G                      # several row levels x folds; concat at subject level is the largest matrix
 #SBATCH --time=06:00:00
 #SBATCH --partition=shortq
@@ -17,4 +17,4 @@ export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 cd $HOME_DIR
 $ENV_PYTHON -u -m src.scripts.t_on_representations_cv \
-    --num_workers 2
+    --num_workers 6
