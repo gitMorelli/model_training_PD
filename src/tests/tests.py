@@ -2549,6 +2549,17 @@ def check_relative_ages(age_df=None):
 
     return
 
+
+# MARK: risk model
+def check_case_quantiles():
+    df = pd.read_csv("/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_27/all/per_step_predictions.csv")
+    #ignore case_dt>=0 (i.e. questionnaires after diagnosis) for the quantiles
+    df = df[df["case_dt"] < 0]
+    t = -df.loc[df["true_label"] == 1, "case_dt"]          # years before diagnosis, case images
+    print(t.describe())
+    print(t.quantile([.2, .4, .6, .8]).round(1))           # equal-count boundaries as a starting point
+    print((t < 0).sum(), "case images after diagnosis")    # these would need excluding
+
 # MARK: others
 import torch
 def debug_print_batch_meta_this(batch, subject_ids=None, slot_to_q=None, max_subjects=None):
@@ -2670,4 +2681,4 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    prepare_censoring_dt_datasets()
+    check_case_quantiles()

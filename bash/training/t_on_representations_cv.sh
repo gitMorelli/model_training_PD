@@ -4,8 +4,8 @@
 #SBATCH --error=/home/a_morelli/vscode_projects/model_training/results/train/t_on_representations_cv.err
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=6              # keep params["n_jobs"] <= this
-#SBATCH --mem=96G                      # several row levels x folds; concat at subject level is the largest matrix
+#SBATCH --cpus-per-task=8              # keep params["n_jobs"] <= this
+#SBATCH --mem=82G                      # several row levels x folds; concat at subject level is the largest matrix
 #SBATCH --time=06:00:00
 #SBATCH --partition=shortq
 

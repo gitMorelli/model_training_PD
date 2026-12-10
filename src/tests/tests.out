@@ -1,17 +1,32 @@
+count    726.000000
+mean      11.974960
+std        7.238688
+min        0.005476
+25%        5.967146
+50%       11.497604
+75%       17.030116
+max       28.041068
+Name: case_dt, dtype: float64
+0.2     4.8
+0.4     9.2
+0.6    13.9
+0.8    19.0
+Name: case_dt, dtype: float64
+0 case images after diagnosis
 
 ----------------------------------------------
 |                SLURM EPILOG                |
 ----------------------------------------------
-Job ID: 6534654
+Job ID: 6534941
 Cluster: flamingo
 User/Group: a_morelli/gs_hpc_u1018
-Nodelist: n20
+Nodelist: n24
 Nodes: 1
 Cores per node: 2
-Job started at: 2026-12-10 19:16:43
-Job ended at:   2026-12-10 19:16:55
-Job Wall-clock time: 00:00:12
+Job started at: 2026-12-10 23:27:01
+Job ended at:   2026-12-10 23:27:09
+Job Wall-clock time: 00:00:08
 CPU Utilized: 00:00:06
-CPU Efficiency: 25.00% of 00:00:24 core-walltime
-Memory Utilized: 66.24 MB
-Memory Efficiency: 0.20% of 32.00 GB
+CPU Efficiency: 37.50% of 00:00:16 core-walltime
+Memory Utilized: 1.07 MB
+Memory Efficiency: 0.00% of 32.00 GB
