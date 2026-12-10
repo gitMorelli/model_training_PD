@@ -10,7 +10,7 @@ _MAP_COLUMNS = {
     'profq2': 'one_hot',
     'lateralite': 'one_hot',
     'relative_age': 'normalize',
-    'case_dt_dateq*': 'normalize',
+    'case_dt_dateq*': 'no_transform',
     'age_q*': 'normalize',
     'diag_park_final1_quest': 'no_transform',
 }

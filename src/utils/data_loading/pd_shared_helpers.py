@@ -282,6 +282,31 @@ def get_properties(sid,train_df,params, q_to_keep):
     local_properties = torch.stack(local_properties) if local_properties else torch.tensor([], dtype=torch.float32)
     return global_properties, local_properties
 
+def get_risk_properties(sid,train_df,params, q_to_keep):
+    """same pattern as get_properties but only takes the columns needed for the risk loss
+    """
+    selected_properties={}
+    properties = params.get('risk_columns', None)
+    if not properties:   # True for None, [], (), '', etc.
+        return None
+    
+    local_properties = []
+    row = train_df[train_df['unique_id'] == sid].iloc[0]
+    all_cols = train_df.columns.tolist()
+
+    for q in q_to_keep:
+        step_properties = []
+        for prop in properties:
+            #substitute the '*' with q in prop
+            prefix = '_' + prop.replace('*', str(q)) + '_'
+            result = [s for s in all_cols if s.startswith(prefix)]
+            for r in result:
+                step_properties.append(row[r])
+        local_properties.append(torch.tensor(step_properties, dtype=torch.float32))
+    #transform the properties to torch tensors
+    local_properties = torch.stack(local_properties) if local_properties else torch.tensor([], dtype=torch.float32)
+    return local_properties
+
 # MARK: - cross sectional training helpers
 def _sample_cross_sectional_steps_per_subject(questionnaires, cross_sectional_steps_per_subject, stage='train'):
     if cross_sectional_steps_per_subject is None or stage != 'train':
@@ -571,12 +596,13 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
             resized_list.append(rescale_factor)
             modalities.append(names)
         global_properties, local_properties = get_properties(subject_id,train_df,exp_params, questionnaires)
+        risk_properties = get_risk_properties(subject_id,train_df,exp_params, questionnaires)
 
         if not frames:
             return None
 
         sequence = frames if debug else torch.stack(frames, dim=0)  # (T_i, n_views, C, H, W)
-        return sequence, questionnaires, modalities, resized_list, global_properties, local_properties, torch.stack(masks, dim=0)  
+        return sequence, questionnaires, modalities, resized_list, global_properties, local_properties, risk_properties, torch.stack(masks, dim=0)  
         '''
         sequence -> (T_i, n_views, C, H, W)
         questionnaires -> list of T_i questionnaire numbers
@@ -717,7 +743,8 @@ def questionnaires_to_keep(last_q, censor_time, questionnaire_info, train_df,sub
 
 def _collate_subject_level(sequences, labels, subject_ids, questionnaires,
                             modalities_list, resized_list, debug=False,
-                            global_properties=None, local_properties=None, view_mask=None):
+                            global_properties=None, local_properties=None, risk_properties=None, 
+                            view_mask=None):
     if debug:
         lengths = torch.tensor([len(seq) for seq in sequences])
     else:
@@ -750,5 +777,6 @@ def _collate_subject_level(sequences, labels, subject_ids, questionnaires,
         modalities=modalities,
         global_properties=global_properties,
         local_properties=local_properties,
+        risk_properties=risk_properties,
         view_mask=view_mask,
     )

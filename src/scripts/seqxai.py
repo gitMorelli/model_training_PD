@@ -69,7 +69,8 @@ def main():
     pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, chunk_lookup)
     csv_data = pd.read_parquet(exp_params['list_of_ids_paths']) #if dataset is synthetic the list_of_ids_paths
     exp_params['norm_mu'],exp_params['norm_std'] = get_mu_std(exp_params, verbose=VERBOSE)
-    csv_data, *_ = preprocess_PD_csv(csv_data,exp_params.get('selected_properties', None), split_col='split', 
+    covariate_cols = exp_params.get('selected_properties', [])+exp_params.get('risk_columns', [])
+    csv_data, *_ = preprocess_PD_csv(csv_data, covariate_cols, split_col='split', 
                                          train_df_path=exp_params['list_of_ids_paths'])
 
     model, transform = model_initialization(None,exp_params,verbose=VERBOSE,val=True, **exp_params['model_parameters'])

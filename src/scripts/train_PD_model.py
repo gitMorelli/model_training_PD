@@ -122,7 +122,8 @@ def main():
     print(f"current_version: {current_version}", flush=True)
 
     train_df = pd.read_parquet(exp_params['list_of_ids_paths'])
-    train_df, *_ = preprocess_PD_csv(train_df,exp_params['selected_properties'], split_col='split',
+    covariate_cols = exp_params.get('selected_properties', [])+exp_params.get('risk_column', [])
+    train_df, *_ = preprocess_PD_csv(train_df, covariate_cols, split_col='split',
                                      train_df_path=exp_params['list_of_ids_paths'])
 
     #print the value counts for each unique value of the split column

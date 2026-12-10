@@ -183,7 +183,7 @@ def create_sequence_flattener_PD_multiview(transform_func, augmentation_transfor
             if result is None:
                 continue
 
-            sequence, questionnaires, modalities, resized_list, global_properties, local_properties, view_mask  = result
+            sequence, questionnaires, modalities, resized_list, global_properties, local_properties, risk_properties, view_mask  = result
 
             if unsupervised_pretrain:
                 n_im_per_subj = unsup_kwarks.get('n_im_per_subj', 10)
@@ -197,9 +197,9 @@ def create_sequence_flattener_PD_multiview(transform_func, augmentation_transfor
             else:
                 items = _split_cross_sectional(result) if cross_sectional_train else [result]
                 for (sequence, questionnaires, modalities, resized_list,
-                     global_properties, local_properties, view_mask) in items:
+                     global_properties, local_properties, risk_properties, view_mask) in items:
                     yield (sequence, label, subject_id, questionnaires, modalities,
-                           resized_list, global_properties, local_properties, view_mask)
+                           resized_list, global_properties, local_properties, risk_properties, view_mask)
 
     return flatten_samples
 
@@ -213,12 +213,13 @@ def collate_variable_sequences_PD(samples, debug=False, **kwargs):
 
     global_properties = _maybe_aggregate(samples, "global_properties") #if global_properties is None for any sample, it will return None
     local_properties  = _maybe_aggregate(samples, "local_properties")
+    risk_properties   = _maybe_aggregate(samples, "risk_properties") #if risk_properties is None for any sample, it will return None
     view_mask         = _maybe_aggregate(samples, "view_mask") #if view_mask is None for any sample, it will return None
 
     return _collate_subject_level(sequences, labels, subject_ids, questionnaires,
                                    modalities_list, resized_list, debug=debug,
                                    global_properties=global_properties,
-                                   local_properties=local_properties, view_mask=view_mask)
+                                   local_properties=local_properties, risk_properties=risk_properties, view_mask=view_mask)
 
 # MARK: Unsupervised training
 def _to_single_channel(images: torch.Tensor) -> torch.Tensor:
