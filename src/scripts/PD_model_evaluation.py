@@ -7,6 +7,7 @@ import lightning as L
 import random
 import sys
 import pickle
+import json
 from itertools import combinations
 import numpy as np
 
@@ -312,6 +313,14 @@ def process_results_per_group(save_path,group_name,results, results_df_pre_diagn
             plot_probability_trajectories(results_to_process_pre, n_steps=10, save_path=save_path,save_name=f"probability_trajectories_pre_diagnosis", **options)
             #save the per_step results in a csv file
             results_to_process.to_csv(os.path.join(save_path, f"per_step_predictions.csv"), index=False)
+            if exp_params.get('risk_model', False):
+                # the interval edges the hazard_k columns refer to, for src/scripts/risk_analysis.py
+                with open(os.path.join(save_path, "risk_intervals.json"), "w") as f:
+                    json.dump({"interval_cuts": [float(c) for c in exp_params['risk_interval_cuts']],
+                               "horizon": float(exp_params.get('risk_horizon', 10.0)),
+                               "eval_horizons": [float(h) for h in (exp_params.get('risk_eval_horizons')
+                                                                     or [exp_params.get('risk_horizon', 10.0)])]},
+                              f, indent=2)
 
         if results_training is not None:
             results_df_train, all_probs, all_preds, all_labels = results_training[group_name]
@@ -384,6 +393,12 @@ def get_per_step_results(outputs, train_df,class_names=None):
     
     if "tok_present" in outputs[0]:
         df["has_modality_data"] = torch.cat([b["tok_present"] for b in outputs]).numpy()
+    if "tok_hazards" in outputs[0]:     # risk model: each step's own per-interval hazards
+        tok_hazards = torch.cat([b["tok_hazards"] for b in outputs]).float().numpy()
+        for k in range(tok_hazards.shape[1]):
+            df[f"hazard_{k}"] = tok_hazards[:, k]
+    if "tok_risk_time" in outputs[0]:   # years from the questionnaire to diagnosis / censoring
+        df["time"] = torch.cat([b["tok_risk_time"] for b in outputs]).float().numpy()
     result_df = add_case_dt(df, train_df)
 
     return result_df.sort_values(["unique_id", "slot"]).reset_index(drop=True)

@@ -124,6 +124,27 @@ class PDRiskModule(PDClassificationModule):
                      reduce_fx="sum", batch_size=b.size)
             self.log_dict(metrics, on_step=False, on_epoch=True, batch_size=b.size)
 
+    # ---- predictions ---------------------------------------------------------------------
+    def _pack(self, outputs, b, present=None, tok_present=None, causal=False):
+        """Adds the per-interval hazards and the times to the usual prediction outputs:
+        hazards (B, K) / tok_hazards (n_tok, K) = sigmoid of the interval logits, and
+        risk_time (B,) / tok_risk_time (n_tok,) = years to diagnosis or censoring
+        (only when the batch carries risk_properties)."""
+        out = super()._pack(outputs, b, present, tok_present, causal)
+        token_logits, subject_logits = outputs if (self.per_step or causal) else (None, outputs)
+        if token_logits is None and self.predict_cross_sectional:
+            token_logits = subject_logits             # one-step sequences: row = step
+        out["hazards"] = torch.sigmoid(subject_logits.float()).detach().cpu()
+        has_times = b.risk_properties is not None and b.risk_properties.ndim == 2 \
+            and b.risk_properties.shape[1] >= 1
+        if has_times:
+            out["risk_time"] = self._subject_times(b).detach().cpu()
+        if token_logits is not None:
+            out["tok_hazards"] = torch.sigmoid(token_logits.float()).detach().cpu()
+            if has_times:
+                out["tok_risk_time"] = self._step_times(b).detach().cpu()
+        return out
+
     def describe(self):
         lines = super().describe()
         cuts = self.risk_cfg.interval_cuts
