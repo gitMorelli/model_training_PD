@@ -163,6 +163,16 @@ def _rep_dim(df: pd.DataFrame) -> int:
     raise ValueError("no array-valued `rep` found in df")
 
 
+def rep_dtype(df: pd.DataFrame):
+    """Float dtype of the stored `rep` vectors (float64 if they are lists / not float)."""
+    for r in df["rep"]:
+        if isinstance(r, np.ndarray) and r.dtype.kind == "f":
+            return r.dtype
+        if isinstance(r, (np.ndarray, list)):
+            break
+    return np.dtype(np.float64)
+
+
 def subject_table(df: pd.DataFrame, class_col: str, id_col: str = "subject_id") -> pd.DataFrame:
     """One row per subject with its label and split. Checks they are unique."""
     per = df.groupby(id_col).agg(n_y=(class_col, "nunique"), n_split=("split", "nunique"))
@@ -329,7 +339,7 @@ def copy_summary(df: pd.DataFrame, class_col: str, copy_col: str = COPY_COL,
 
 
 def build_tensor(df: pd.DataFrame, layout: RowLayout, class_col: str,
-                 id_col: str = "subject_id", dtype=np.float64, verbose: bool = False,
+                 id_col: str = "subject_id", dtype=None, verbose: bool = False,
                  copy_col: Optional[str] = COPY_COL):
     """Scatter the long df into T[instance, q, modality, :]. Missing blocks are NaN.
 
@@ -337,6 +347,8 @@ def build_tensor(df: pd.DataFrame, layout: RowLayout, class_col: str,
     per subject. Returns (T, instances, subjects) where instances has columns
     uid, copy and subjects is the subject table.
     """
+    if dtype is None:            # keep the dtype of the stored reps (float32 from data.py)
+        dtype = rep_dtype(df)
     subj = subject_table(df, class_col, id_col)
     copies = copy_numbers(df, copy_col)
     inst = (pd.DataFrame({"uid": df[id_col].to_numpy(), "copy": copies})
@@ -375,7 +387,7 @@ def _one_hot(values, categories, prefix):
 def build_rows(df: pd.DataFrame, layout: RowLayout, row_level: str = "subject",
                combine: str = "concat", add_context: bool = False, *,
                class_col: str, id_col: str = "subject_id",
-               dtype=np.float64, verbose: bool = False,
+               dtype=None, verbose: bool = False,
                copy_col: Optional[str] = COPY_COL) -> RowSet:
     """Build the design matrix for one (row_level, combine, add_context) setting.
 

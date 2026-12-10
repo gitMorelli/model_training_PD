@@ -27,6 +27,32 @@ def _add_split_col_and_rename_id_col(reference_df, df_source):
     df["split"] = df['subject_id'].map(split_of)
     return df
 
+DEFAULT_REP_DTYPE = "float32"
+
+
+def _rep_dtype(params):
+    """dtype of the `rep` vectors (params["rep_dtype"], default float32).
+
+    float32 halves the memory of the long df and of every design matrix built
+    from it; XGBoost works in float32 anyway. Use "float64" for the old behaviour.
+    """
+    return np.dtype(params.get("rep_dtype", DEFAULT_REP_DTYPE))
+
+
+def to_rep_dtype(df, dtype, verbose=True):
+    """Cast every `rep` vector to `dtype` (no copy for vectors already in it)."""
+    dtype = np.dtype(dtype)
+    first = next((r for r in df["rep"] if isinstance(r, (np.ndarray, list))), None)
+    if isinstance(first, np.ndarray) and first.dtype == dtype:
+        return df
+    df = df.copy()
+    df["rep"] = [np.asarray(r, dtype=dtype) if isinstance(r, (np.ndarray, list)) else r
+                 for r in df["rep"]]
+    if verbose:
+        print(f"[data] rep vectors cast to {dtype}")
+    return df
+
+
 def load_file(params):
     input_path = params.get("input_file_path")
     #get file extension
@@ -75,7 +101,8 @@ def check_available_subjects(df, class_col, column="subject_id"):
             print(f"[TEST] unique {column} in {split} with {class_col} == {c}: {n}")
 
 
-def _long_to_rep(df, modalities, id_col, keep_cols, feature_prefix, q_col, modality_col, verbose):
+def _long_to_rep(df, modalities, id_col, keep_cols, feature_prefix, q_col, modality_col, verbose,
+                 dtype=np.float32):
     """Already one row per (subject, q, modality): pack the feature columns into `rep`."""
     feat = sorted(c for c in df.columns if str(c).startswith(feature_prefix))
     if not feat:
@@ -97,7 +124,7 @@ def _long_to_rep(df, modalities, id_col, keep_cols, feature_prefix, q_col, modal
     if n_dup:
         print(f"[WARNING] {n_dup} duplicated {key} rows (only the first is used downstream)")
 
-    X = df[feat].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
+    X = df[feat].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=dtype)
     long_df = df[keep].reset_index(drop=True)
     long_df["q"] = df[q_col].astype(int).to_numpy()
     long_df["modality"] = df[modality_col].astype(str).to_numpy()
@@ -113,7 +140,7 @@ def _long_to_rep(df, modalities, id_col, keep_cols, feature_prefix, q_col, modal
 def reshape_features(df,modalities=("text_original", "digit_original", "X_original"),
                      id_col="subject_id", keep_cols=None, verbose=True,
                      input_format="auto", feature_prefix="hf",
-                     q_col="q", modality_col="modality"):
+                     q_col="q", modality_col="modality", dtype=np.float32):
     """Features -> long df [kept cols, q, modality, rep]. Returns (long_df, props).
 
     input_format
@@ -123,6 +150,7 @@ def reshape_features(df,modalities=("text_original", "digit_original", "X_origin
                which block a row is
       "auto" : "long" if both q_col and modality_col are columns, else "wide"
     props gives the property of every rep position (sorted names in both cases).
+    dtype: dtype of the rep vectors (float32 by default, see _rep_dtype).
     """
     if "mod" in df.columns:
         modality_col = "mod"
@@ -139,7 +167,7 @@ def reshape_features(df,modalities=("text_original", "digit_original", "X_origin
     if input_format == "long":
         #use odalities given in input
         return _long_to_rep(df, modalities, id_col, keep_cols, feature_prefix,
-                            q_col, modality_col, verbose)
+                            q_col, modality_col, verbose, dtype=dtype)
     if input_format != "wide":
         raise ValueError(f"input_format must be 'auto', 'wide' or 'long', got {input_format!r}")
 
@@ -167,7 +195,7 @@ def reshape_features(df,modalities=("text_original", "digit_original", "X_origin
         present = cols.dropna()
         block[present.index] = df[present.values].apply(pd.to_numeric, errors="coerce").to_numpy()
         frames.append(pd.concat([meta_df, pd.DataFrame({
-            "q": q, "modality": mod, "rep": list(block.to_numpy(dtype=float))})], axis=1))
+            "q": q, "modality": mod, "rep": list(block.to_numpy(dtype=dtype))})], axis=1))
 
     long_df = (pd.concat(frames, ignore_index=True)
                  .sort_values([id_col, "modality", "q"]).reset_index(drop=True))
@@ -209,7 +237,7 @@ def mask_features(df_source, params):
                   f"dropped, e.g. {list(lost[:5])}")
             df = df[known].reset_index(drop=True)
 
-    reps0 = np.stack(df["rep"].to_numpy()).astype(float)
+    reps0 = np.stack(df["rep"].to_numpy()).astype(_rep_dtype(params), copy=False)
     row_missing = np.isnan(reps0).all(axis=1)
 
     # Modality gate on the real rows. A pattern hides whole questionnaires, so the
@@ -318,11 +346,14 @@ def prepare_long_df(params, verbose=True):
     if params["type_of_repr"] == "feature":
         keep_cols = [] 
         modalities = list(params["selected_modalities"])
-        df, prop_names = reshape_features(df, keep_cols=keep_cols, verbose=verbose, modalities=modalities)
+        df, prop_names = reshape_features(df, keep_cols=keep_cols, verbose=verbose,
+                                          modalities=modalities, dtype=_rep_dtype(params))
     keep_dict = None
     if params.get("mask_features"):
         df, keep_dict = mask_features(df, params)
     df = add_info_to_df(df, params) #add class_col and split col
+    # every path ends with the same rep dtype (e.g. representations read from parquet)
+    df = to_rep_dtype(df, _rep_dtype(params), verbose=verbose)
     check_available_subjects(df, params["class_col"], column="subject_id")
     return df, prop_names, keep_dict
 

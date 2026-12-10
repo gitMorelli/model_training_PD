@@ -14,7 +14,9 @@ src/utils/rep_training/search.py for the format and all options).
 import argparse
 import json
 import os
+import sys
 import time
+import traceback
 
 import numpy as np
 
@@ -53,6 +55,9 @@ params = {
     "balancing_factor": 3,
     "mask_features": True, 
     "copy_col": "copy",
+    # dtype of the feature vectors and of every training matrix built from them.
+    # float32 halves the memory (XGBoost works in float32 anyway); "float64" = old behaviour
+    "rep_dtype": "float32",
     "selected_modalities": ["X","number","hand","hand_sentences_full"],#hand_sentences_full, hand, X, number, number_random
     #automatically set to [X_original, number_original, hand_original] if pattern_sampler==none, otherwise to these
     "drop_cols": ['median'], #[list of aggregate columns to drop], ['median']
@@ -113,6 +118,10 @@ params = {
     "holdout_config": {
         "data": {"row_level": "subject", "combine": "concat"},
         "preprocessing": {"max_nan_frac": 0.95},
+        # train on the pattern copies only (copy 0 is for scoring) and weigh every
+        # subject once, so cases with ~10 copies are not over-weighted on top of
+        # scale_pos_weight (no effect without copies)
+        "training": {"train_on": "copies", "row_weighting": "subject"},
         "model_params": {},
     },
 
@@ -250,4 +259,20 @@ def load_args() -> dict:
     return args
 
 if __name__ == "__main__":
-    main()
+    # Exit without the normal interpreter shutdown, once every output is written.
+    # This environment loads two OpenMP runtimes (Intel libiomp from torch / MKL and
+    # LLVM libomp from xgboost); after a multi-threaded fit their shutdown can
+    # deadlock, which kept a finished job running for hours. Errors still print
+    # their traceback and give a non-zero exit code.
+    code = 0
+    try:
+        main()
+    except SystemExit as e:              # argparse --help, sys.exit(...)
+        code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+    except BaseException:
+        traceback.print_exc()
+        code = 1
+    finally:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)
