@@ -39,7 +39,7 @@ params = {
     # configurations are not run again. Settings, data and folds must be unchanged.
     "resume_dir": None, #os.path.join(RESUME_DIR) or none 
 
-    "mode": "holdout",                         # "cv" | "holdout"
+    "mode": "cv",                         # "cv" | "holdout"
     "type_of_repr": "feature",            # representation, feature
     "problem": "PD",
     "model": "shards", #or shards, dataloader (for features)
@@ -82,14 +82,14 @@ params = {
     # with the same subject_id. Used for training at the subject level only; every score
     # (held-out folds, val) is on the originals. Absent column = no copies.
     "copy_col": "copy",
-    "copies_per_person": 1,   # number of copies per person (0 = no copies, use own), None = all availabel copies
+    "copies_per_person": None,   # number of copies per person (0 = no copies, use own), None = all availabel copies
 
     "search_space": {
         "model_params": {
         },
         "data": {
             "row_level": ["subject","modality"], # "questionnaire", "modality"],
-            "combine": ["concat"],# "mod", "mean"],   # per level, invalid ones are collapsed
+            "combine": ["concat", "mod"],# "mod", "mean"],   # per level, invalid ones are collapsed
             "add_context": [True], # appends one-hot columns telling the model which questionnaire
                                     #(and, for the modality level, which modality) a row comes from
         },

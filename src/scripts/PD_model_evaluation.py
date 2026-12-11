@@ -166,19 +166,16 @@ def main(exp_params):
         outputs = trainer.predict(lit_model, dataloaders=val_loader)
 
         lit_model.predict_causal = False #for the predict on train
-        results = get_result_dfs_per_group(outputs, class_names=None)
-
+        
         # model's own per-step outputs: causal only if the mixer is causal
         results_df_per_step = None
         results_df_pre_diagnosis = None
+        results=None
         if cross_sectional:
             print("[INFO] Cross-sectional model: aggregating per-step predictions per subject")
             agg = exp_params.get('subject_agg', 'mean_logit')
             results_df_per_step = get_per_step_results_per_group(outputs)
-            results = {g: aggregate_steps_per_subject(df, how=agg) for g, df in results_df_per_step.items()}
-            results_df_pre_diagnosis = {
-                g: aggregate_steps_per_subject(df[df['case_dt'].notna() & (df['case_dt'] < 0)], how=agg)
-                for g, df in results_df_per_step.items()}
+            # results = {g: aggregate_steps_per_subject(df, how=agg) for g, df in results_df_per_step.items()}
             # after the subject-level tables, which need each step's own probability
             per_step_mode = exp_params.get('cross_sectional_per_step', 'step')
             if per_step_mode not in ('step', 'cumulative'):
@@ -195,6 +192,7 @@ def main(exp_params):
             print("[INFO] Model has not per_step predictions but supports causal predictions; evaluating per-step predictions")
             results_df_per_step = get_per_step_results_per_group(outputs,class_names=None)
         else:
+            results = get_result_dfs_per_group(outputs, class_names=None)
             print("[INFO] Model has no per_step predictions and no method for causal predictions; skipping per-step evaluation \n" \
             "Re-running the model for computing pre_diagnosis predictions...")
             exp_params_temp=exp_params.copy()
@@ -223,6 +221,9 @@ def main(exp_params):
             print(f"Processing results for group: {k}", flush=True)
             process_results_per_group(save_path, k, results, results_df_pre_diagnosis, results_df_per_step, results_training,
                                     exp_params)
+        #save the exp_params dictionary to a pickle file in the checkpoint folder
+        with open(os.path.join(save_path, f"predictions_metadata.pkl"), 'wb') as f:
+            pickle.dump(exp_params, f)
 
 def process_results_per_group(save_path,group_name,results, results_df_pre_diagnosis, results_df_per_step, results_training
                               , exp_params):
@@ -232,21 +233,25 @@ def process_results_per_group(save_path,group_name,results, results_df_pre_diagn
     os.makedirs(save_path, exist_ok=True)
 
     
-    #analysis on all timesteps (all_matched)
-    results_df, all_probs, all_preds, all_labels = results[group_name]
-
-    #analysis on all pre_diagnosis
     if results_df_pre_diagnosis is not None:
+        #apre_diagnosis predictions
         #i have computed them in a separate forward pass, simply take the result
         results_df_pre, all_probs_pre, all_preds_pre, all_labels_pre = results_df_pre_diagnosis[group_name]
-    elif results_df_per_step is not None:
-        #i have to compute them from the results_df_per_step
-        results_df_pre, all_probs_pre, all_preds_pre, all_labels_pre = get_pre_diagnosis_only_results(results_df_per_step[group_name], exp_params)
-    else:
-        print("[INFO] No pre-diagnosis results available for analysis, both results_df_pre_diagnosis and results_df_per_step are None", flush=True)
-    
+        results_df_pre.to_csv(os.path.join(save_path, f"predictions_pre.csv"), index=False)
+    if results is not None:
+        #analysis on all timesteps (full sequences)
+        results_df, all_probs, all_preds, all_labels = results[group_name]
 
-    #longitudinal analysis
+        if results_training is not None:
+            results_df_train, all_probs, all_preds, all_labels = results_training[group_name]
+            analyze_results(all_preds, all_labels, results_df, split="train")
+    
+            #concatenate the result dataframes
+            results_complete = pd.concat([results_df, results_df_train], ignore_index=True)
+            results_df = results_complete.copy()
+        results_df.to_csv(os.path.join(save_path, f"predictions.csv"), index=False)
+
+    #longitudinal predictions
     if results_df_per_step is not None: #the trained model returns predictions per step, i can aggregate those
 
         results_to_process = results_df_per_step[group_name]
@@ -260,17 +265,8 @@ def process_results_per_group(save_path,group_name,results, results_df_pre_diagn
                             "eval_horizons": [float(h) for h in (exp_params.get('risk_eval_horizons')
                                                                     or [exp_params.get('risk_horizon', 10.0)])]},
                             f, indent=2)
-
-    if results_training is not None:
-        results_df_train, all_probs, all_preds, all_labels = results_training[group_name]
-        analyze_results(all_preds, all_labels, results_df, split="train")
-
-        #concatenate the result dataframes
-        results_complete = pd.concat([results_df, results_df_train], ignore_index=True)
-        results_df = results_complete.copy()
     
-    store_results(results_df, results_df_pre, save_path,exp_params, group_name=group_name)
-
+    
 # MARK: Retrieve results for per-step models
 
 def get_per_step_results_per_group(outputs, class_names=None):
@@ -450,15 +446,6 @@ def get_args():
     parser.add_argument("--batch_size", type=int, default=4, help="Batch size for DataLoader")
     parser.add_argument("--batches_to_test", type=int, default=50, help="Number of batches to process for benchmark")
     return parser.parse_args()
-
-def store_results(results_df, results_df_pre, ckpt_path,params):
-    #save the merged dataframe in a csv file
-    results_df.to_csv(os.path.join(ckpt_path, f"predictions.csv"), index=False)
-    results_df_pre.to_csv(os.path.join(ckpt_path, f"predictions_pre.csv"), index=False)
-    #save params dict as predictions_metadata.pkl
-    #save the exp_params dictionary to a pickle file in the checkpoint folder
-    with open(os.path.join(ckpt_path, f"predictions_metadata.pkl"), 'wb') as f:
-        pickle.dump(params, f)
 
 def litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params):
     if exp_params['grouped']:

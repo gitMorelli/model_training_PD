@@ -110,7 +110,7 @@ def generate_exclusion_set_PD(csv_source,exp_params,split='train', original_data
         if verbose:
             print(f"Number of unique subjects with case_control==1 in {split} set after filtering for 000.. string: {csv_data[csv_data['case_control']==1]['unique_id'].nunique()}")
 
-    if (split=='train' and exp_params['balanced_data']) or (split=='val' and exp_params['balance_validation']):
+    if (split in 'train' and exp_params['balanced_data']) or (split in ['val', 'test'] and exp_params['balance_validation']):
         csv_data['group_id'] = csv_data['unique_id'].str.split('_').str[1].astype(int)
         if verbose:
             print(f"Balancing the dataset for {split} set with balancing factor {exp_params['balancing_factor']})")

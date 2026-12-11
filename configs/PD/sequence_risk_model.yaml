@@ -130,7 +130,7 @@ experiment:
   lr_scheduling: two_stage  # cosine, two_stage, step, null
   stage1_fraction: 0.2  # 0.2
   stage1_lr_names: [lr_head]
-  batch_size: 128
+  batch_size: 16
   scale_lr_with_batch_size: false  # if true scales the learning rate with the batch size, if false uses lr_backbone and lr_classifier_head as given
   num_epochs: 400
   max_steps: -1  # N or -1
@@ -140,7 +140,7 @@ experiment:
   warmup_fraction: 0.05  # ~5% of total steps as warmup
   layers_to_unfreeze: [last_stage]  # last_stage (also unfreeze the classifier), all, classifier
   seed: 42
-  accumulate_grad_batches: 1  # effective batch = batch_size * accumulate_grad_batches, 1 (default) means no accumulation
+  accumulate_grad_batches: 4  # effective batch = batch_size * accumulate_grad_batches, 1 (default) means no accumulation
   precision: bf16-mixed  # 16-mixed, bf16-mixed, null; AMP: autocast + GradScaler handled for you
                          # bf16 needs Ampere or newer (A100, H100, RTX 30xx/40xx)
   gradient_clip_val: 1.0  # 1.0, null

@@ -5,7 +5,7 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8              # keep params["n_jobs"] <= this
-#SBATCH --mem=82G                      # several row levels x folds; concat at subject level is the largest matrix
+#SBATCH --mem=124G                      # several row levels x folds; concat at subject level is the largest matrix
 #SBATCH --time=06:00:00
 #SBATCH --partition=shortq
 
