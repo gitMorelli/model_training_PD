@@ -43,7 +43,7 @@ def return_censoring_dt_path(input_path):
     #get the filename without extension of input_path
     name = os.path.splitext(os.path.basename(input_path))[0]
     map_names = {
-        'PD_training_set_20_07_26': "/home/a_morelli/datasets/id_lists/censoring_dt_df/censoring_dt_10_12_26.parquet",
+        'PD_training_set_20_07_26': "/home/a_morelli/datasets/id_lists/censoring_dt_df/censoring_dt_11_12_26.parquet",
         #old one with mistake "/home/a_morelli/datasets/id_lists/censoring_dt_19_10_26.parquet",
     }
     censoring_dt_path = map_names.get(name, None)

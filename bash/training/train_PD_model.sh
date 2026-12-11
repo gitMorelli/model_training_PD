@@ -38,7 +38,7 @@ HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 cd $HOME_DIR
 # --- Execution ---
 $ENV_PYTHON -m src.scripts.train_PD_model \
-    --config $HOME_DIR/configs/PD/cross_sectional.yaml \
+    --config $HOME_DIR/configs/PD/risk_model.yaml \
     --num_workers 14
 echo "PYTORCH_CUDA_ALLOC_CONF=$PYTORCH_CUDA_ALLOC_CONF"
 nvidia-smi --query-gpu=name,memory.total --format=csv

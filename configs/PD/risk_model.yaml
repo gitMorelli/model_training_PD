@@ -16,7 +16,7 @@ experiment:
   pre_training: false  # if true the model is pre-trained on a large dataset of images and the classification head is trained on the PD dataset, if false the model is trained from scratch on the PD dataset
   bce_aux_weight: 0.3  # weight for the BCE loss on the auxiliary output (the one that predicts the case-control group)
   synthetic: null  # ALL_SYNTHETIC_TRANSFORMS or null
-  selected_properties: [etudegp, profq2, lateralite, relative_age, age_q*] #; null or [] means no conditioning on covariates
+  selected_properties: []#[etudegp, profq2, lateralite, relative_age, age_q*] #; null or [] means no conditioning on covariates
   #others: case_dt_dateq*
   global_fusion: late  # early, late
 
@@ -64,8 +64,8 @@ experiment:
                                              # the risk model needs convert or remove
   # interval edges in years before diagnosis; the head gets len(cuts)+1 outputs:
   # [2, 5, 10, 20] -> [0,2), [2,5), [5,10), [10,20), [20,inf)   PLACEHOLDER: set from the time distribution
-  risk_interval_cuts: [2, 5, 10, 20]
-  risk_horizon: 10  # years (must be a cut): val/ metrics, val_subject/ metrics and predictions use the risk of diagnosis within it
+  risk_interval_cuts: [1, 2, 3, 5, 7, 10, 15, 20]
+  risk_horizon: 5  # years (must be a cut): val/ metrics, val_subject/ metrics and predictions use the risk of diagnosis within it
   risk_eval_horizons: [5, 10]  # each must be a cut: logs val_h5/roc_auc, val_h5/pr_auc, val_h10/... with time-aware labels
                                # (stopping_metric can be e.g. val_h10/roc_auc)
 
@@ -135,7 +135,7 @@ experiment:
   num_epochs: 400
   max_steps: -1  # N or -1
   patience: 50  # always in epochs (even with fractional validation steps -> real patience will be 1/val_check_interval * patience)
-  stopping_metric: val/pr_auc  # val/pr_auc, val/loss, val/roc_auc, val/f1, val/mcc, val/accuracy
+  stopping_metric: val_h5/roc_auc #val/pr_auc  # val_h10/pr_auc, val_subject/pr_auc
   weight_decay: 0.01  # 1e-5 - 1e-8 (swin fine-tuning), 1e-2 (resnet fine-tuning), 0.05 (resnet from scratch)
   warmup_fraction: 0.05  # ~5% of total steps as warmup
   layers_to_unfreeze: [last_stage]  # last_stage (also unfreeze the classifier), all, classifier

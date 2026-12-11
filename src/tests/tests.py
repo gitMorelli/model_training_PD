@@ -2359,11 +2359,12 @@ def prepare_censoring_dt_datasets():
     '''
     like case_dt but uses the time of diagnosis of the case for computing the time for the controls questionnaires
     '''
-    source_folder = "/home/a_morelli/datasets/id_lists/censoring_dt_df"
-    os.makedirs(source_folder, exist_ok=True)
-
+    source_folder = "/home/a_morelli/datasets/id_lists"
     path_training_set = os.path.join(source_folder, "PD_training_set_20_07_26.parquet")
     path_df_with_times = os.path.join(source_folder, "final_table_for_matching_splitted_13_7_26.csv")
+    save_folder = os.path.join(source_folder, "censoring_dt_df")
+    os.makedirs(save_folder, exist_ok=True)
+
     df_w_times = pd.read_csv(path_df_with_times)
     df = pd.read_parquet(path_training_set)
     '''columns = df_w_times.columns
@@ -2408,7 +2409,7 @@ def prepare_censoring_dt_datasets():
 
     #save the df dataframe to a parquet file
     timestamp = pd.Timestamp.now().strftime("%d_%m_%y")
-    save_path = os.path.join(source_folder, f"dt_{timestamp}.parquet")
+    save_path = os.path.join(save_folder, f"dt_{timestamp}.parquet")
     df.to_parquet(save_path, index=False)
     print(f"Dataframe with case_dt columns saved to {save_path}")
     return
@@ -2681,4 +2682,4 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    check_case_quantiles()
+    prepare_censoring_dt_datasets()

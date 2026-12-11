@@ -287,6 +287,10 @@ def mask_features(df_source, params):
             continue
         masks = sampler.all_patterns(sid, split="train")  # (P, 13), P = pool size
         c = 0
+        copies = params.get("copies_per_person", None)
+        if copies is None:
+            copies = len(masks)
+        masks = np.atleast_2d(np.asarray(masks, dtype=bool))[:copies] #only sample the first `copies_per_person` patterns for each subject
         for m in np.atleast_2d(np.asarray(masks, dtype=bool)):
             keep = [q for q in range(1, 14) if m[q - 1]]
             if not keep:
