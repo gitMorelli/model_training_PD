@@ -1,7 +1,7 @@
 #!/bin/bash
-#SBATCH --job-name=cross_sectional
-#SBATCH --output=/home/a_morelli/vscode_projects/model_training/results/eval/cross_sectional.out
-#SBATCH --error=/home/a_morelli/vscode_projects/model_training/results/eval/cross_sectional.err
+#SBATCH --job-name=post_hoc
+#SBATCH --output=/home/a_morelli/vscode_projects/model_training/results/eval/post_hoc.out
+#SBATCH --error=/home/a_morelli/vscode_projects/model_training/results/eval/post_hoc.err
 #SBATCH --nodes=1                      # Run on a single node
 #SBATCH --ntasks=1                     # Run a single task
 #SBATCH --cpus-per-task=4              # Number of CPU cores per task
@@ -26,4 +26,4 @@ HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 
 cd $HOME_DIR
 # --- Execution ---
-$ENV_PYTHON -u -m src.scripts.cross_sectional_analysis 
+$ENV_PYTHON -u -m src.scripts.post_hoc_analysis 

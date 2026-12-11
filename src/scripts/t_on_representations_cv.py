@@ -64,7 +64,7 @@ params = {
 
     "censor_time": "pre_diagnosis" ,#"all_matched", #if any of these is none -> pattern sampler cannot be built and returns none (in data.py)
     "filter_modality": "digit_ordered", #is automatically matched to the available modality names (eg if i use old format i.e. pattern_sampler==none -> digit becomes digit_original)
-    "time_axis": "case",
+    "time_axis": "case", # "case", (set to none to use the questinonaire_to_keep approach [non-balanced selection])
     "case_pattern_matching": "random_controls",
     "match_modality_pattern": True, #not used
     "match_num_chunks": True, #not used
@@ -82,7 +82,7 @@ params = {
     # with the same subject_id. Used for training at the subject level only; every score
     # (held-out folds, val) is on the originals. Absent column = no copies.
     "copy_col": "copy",
-    "copies_per_person": 3,                  # number of copies per person (0 = no copies, use own)
+    "copies_per_person": 1,   # number of copies per person (0 = no copies, use own), None = all availabel copies
 
     "search_space": {
         "model_params": {
@@ -118,10 +118,10 @@ params = {
     "holdout_config": {
         "data": {"row_level": "subject", "combine": "concat"},
         "preprocessing": {"max_nan_frac": 0.95},
-        # train on the pattern copies only (copy 0 is for scoring) and weigh every
-        # subject once, so cases with ~10 copies are not over-weighted on top of
+        # train_on: the pattern copies only (copy 0 is for scoring) 
+        # rwo_weighting: subject = weigh every subject once, so cases with ~10 copies are not over-weighted on top of ; None = same weight to every row
         # scale_pos_weight (no effect without copies)
-        "training": {"train_on": "copies", "row_weighting": "subject"},
+        "training": {"train_on": "copies", "row_weighting": "none"}, 
         "model_params": {},
     },
 

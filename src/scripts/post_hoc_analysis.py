@@ -164,4 +164,98 @@ if __name__ == "__main__":
                 main(path=path)
     else:
         main()
+
+
+def pieces():
+    strategy = THRESHOLD_MODE
+    target_recall = THRESHOLD_TARGET
+    pos_label = 1
+    threshold = None
+    if RUN_ON=='test': # I get the threshold from the validation set, and use it for the test evaluation
+        load_probs_path = os.path.dirname(log_path)
+        log_probs_path = os.path.join(load_probs_path, "predictions_pre.csv")
+        try:
+            val_probs_df = pd.read_csv(log_probs_path)
+        except FileNotFoundError:
+            print("[ERROR] File not found: predictions_pre.csv -> you need to run the validation set first", flush=True)
+            return
+        val_probs_df = val_probs_df[val_probs_df['split']=='val']
+        val_probs_df = val_probs_df.dropna(subset=['predicted_label'])
+        #get the probabilities and labels
+        all_probs = val_probs_df[['probability_0', 'probability_1']].values
+        all_labels = val_probs_df['true_label'].values
+        threshold = get_threshold_from_results_df(val_probs_df, split='val', 
+                                                    strategy=THRESHOLD_MODE, target=THRESHOLD_TARGET, pos_label=1, threshold=None)
+        print("[INFO] Using threshold from validation set for test evaluation (from pre-diagnosis data)", flush=True)
+        print(f"[INFO] Modality is {THRESHOLD_MODE}, Target is {THRESHOLD_TARGET}, Computed threshold: {threshold}", flush=True)
+
     
+    #analysis on all timesteps (all_matched)
+    results_df, all_probs, all_preds, all_labels = results[group_name]
+    analyze_results(all_probs, all_labels, results_df, split="validation",
+                    pos_label=pos_label, threshold=threshold, strategy=strategy,
+                    target=target_recall, plot=True, out_dir_path=save_path)
+
+    if exp_params.get('cross_sectional_train', False) and results_df_per_step is not None:
+        steps = results_df_per_step[group_name]
+        analyze_results(steps[['probability_0', 'probability_1']].values, steps['true_label'].values, steps,
+                        split=f"per_step_{exp_params.get('cross_sectional_per_step', 'step')}_validation",
+                        pos_label=pos_label, threshold=threshold,
+                        strategy=strategy, target=target_recall, plot=False, out_dir_path=save_path)
+    
+    if exp_params['matched_validation']:
+        results_df_matched, all_probs_matched, all_preds_matched, all_labels_matched = get_results_matched(results_df, exp_params)
+        analyze_results(all_probs_matched, all_labels_matched, results_df_matched, split="matched_validation",
+                        pos_label=pos_label, threshold=threshold, strategy=strategy,
+                        target=target_recall, plot=False, out_dir_path=save_path)
+
+    #analysis on all pre_diagnosis
+    if results_df_pre_diagnosis is not None:
+        #i have computed them in a separate forward pass, simply take the result
+        results_df_pre, all_probs_pre, all_preds_pre, all_labels_pre = results_df_pre_diagnosis[group_name]
+    elif results_df_per_step is not None:
+        #i have to compute them from the results_df_per_step
+        results_df_pre, all_probs_pre, all_preds_pre, all_labels_pre = get_pre_diagnosis_only_results(results_df_per_step[group_name], exp_params)
+    else:
+        print("[INFO] No pre-diagnosis results available for analysis, both results_df_pre_diagnosis and results_df_per_step are None", flush=True)
+    superimpose_on = {
+        'pr': os.path.join(save_path, f"pr_curve_validation.npz"),
+        'roc': os.path.join(save_path, f"roc_curve_validation.npz")
+    }
+    analyze_results(all_probs_pre, all_labels_pre, results_df_pre, split="pre_diagnosis_validation",
+                                pos_label=pos_label, threshold=threshold, strategy=strategy,
+                                target=target_recall, plot=True, out_dir_path=save_path, superimpose_on=superimpose_on)
+    if exp_params['matched_validation']:
+        results_df_matched_pre, all_probs_matched_pre, all_preds_matched_pre, all_labels_matched_pre = get_results_matched(results_df_pre, exp_params)
+        analyze_results(all_probs_matched_pre, all_labels_matched_pre, results_df_matched_pre, split="matched_pre_diagnosis_validation",
+                        pos_label=pos_label, threshold=threshold, strategy=strategy,
+                        target=target_recall, plot=False, out_dir_path=save_path)
+
+    #longitudinal analysis
+    if results_df_per_step is not None: #the trained model returns predictions per step, i can aggregate those
+        options = {"class_names": ("negative", "positive"), "min_count": 1}
+        results_to_process = results_df_per_step[group_name]
+        plot_probability_trajectories(results_to_process, n_steps=20,save_path=save_path,save_name=f"probability_trajectories", **options)
+        #keep only pre_diagnosis predictions for the longitudinal analysis
+        results_to_process_pre = results_to_process[results_to_process['case_dt'] < 0]
+        plot_probability_trajectories(results_to_process_pre, n_steps=10, save_path=save_path,save_name=f"probability_trajectories_pre_diagnosis", **options)
+        #save the per_step results in a csv file
+        results_to_process.to_csv(os.path.join(save_path, f"per_step_predictions.csv"), index=False)
+        if exp_params.get('risk_model', False):
+            # the interval edges the hazard_k columns refer to, for src/scripts/risk_analysis.py
+            with open(os.path.join(save_path, "risk_intervals.json"), "w") as f:
+                json.dump({"interval_cuts": [float(c) for c in exp_params['risk_interval_cuts']],
+                            "horizon": float(exp_params.get('risk_horizon', 10.0)),
+                            "eval_horizons": [float(h) for h in (exp_params.get('risk_eval_horizons')
+                                                                    or [exp_params.get('risk_horizon', 10.0)])]},
+                            f, indent=2)
+
+    if results_training is not None:
+        results_df_train, all_probs, all_preds, all_labels = results_training[group_name]
+        analyze_results(all_preds, all_labels, results_df, split="train")
+
+        #concatenate the result dataframes
+        results_complete = pd.concat([results_df, results_df_train], ignore_index=True)
+        results_df = results_complete.copy()
+    
+    store_results(csv_data, results_df, results_df_pre, save_path,exp_params, group_name=group_name)

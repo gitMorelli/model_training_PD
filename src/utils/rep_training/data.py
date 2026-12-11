@@ -244,7 +244,21 @@ def mask_features(df_source, params):
     # gate is the same for every copy and is carried along when rows are copied.
     req_mod = None
     if pattern_sampler is None:
-        req_mod = params.get("filter_modality", "digit")+"_original"
+        type_of_file = params.get("model", "shards")
+        req_mod = params.get("filter_modality", "digit")
+        if type_of_file == "shards":
+            map_names = {
+                #'X', 'hand', 'hand_sentences_full', 'number'
+                "digit": "number_random",
+                "digit_ordered": "number",
+                "text": "hand",
+                "X": "X",
+            }
+            req_mod = map_names.get(req_mod, req_mod)
+        elif type_of_file == "dataloader":
+            req_mod += "_original"
+        else:
+            raise ValueError(f"unknown type_of_file {type_of_file!r}")
         if req_mod not in set(df["modality"].astype(str)):
             # otherwise every non-required block would be masked without a warning
             raise ValueError(f"gate modality {req_mod!r} not in the data modalities "

@@ -54,11 +54,7 @@ exp_params['batch_size'] = 64 if exp_params.get('cross_sectional_train') else 4
 #   'cumulative' -> aggregate of the subject's steps up to and including it (what a causal model sees)
 exp_params['cross_sectional_per_step'] = 'step'
 #'precision': "16-mixed",
-
-if exp_params['pre_training']:
-    exp_params['matched_validation'] = False
-else:
-    exp_params['matched_validation'] = True 
+ 
 
 #PATHS
 #SOURCE_PATTERN = os.path.join(SOURCE_PATH,exp_params['data_folder'])
@@ -82,265 +78,210 @@ def main(exp_params):
     worker = args.num_workers
     prefetch_factor = 2 if worker > 0 else None
 
-    #fix all the seeds for reproducibility 
-    torch.manual_seed(exp_params['seed'])
-    random.seed(exp_params['seed'])
-    #with lightning 
-    L.seed_everything(exp_params['seed'], workers=True) 
-
-    #load grid_files for selecting chunks from the images during the dataloading
-    grid_dict = load_grid_dict(exp_params)
-    pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, chunk_lookup)
-
-    csv_data = pd.read_parquet(exp_params['list_of_ids_paths']) #if dataset is synthetic the list_of_ids_paths
-    #is 
-
-    exp_params['norm_mu'],exp_params['norm_std'] = get_mu_std(exp_params, verbose=VERBOSE)
-
-    censor_time_during_training = exp_params['censor_time']
-    print(f"[INFO] Censor time during training was: {censor_time_during_training}", flush=True)
-    exp_params['censor_time'] = 'pre_diagnosis' #'all_matched' #for evaluation i want to use all the data, not only the data up to the censor_time
-    # TODO: reinstate al_matched
-    print(f"[INFO] Censor time for evaluation is set to for evaluation: {exp_params['censor_time']}", flush=True)
-
-    #exclude controls from the training if i want to reduce the asimmetry of the dataset (for example if i want to have a 1:1 ratio between cases and controls)
-    if RUN_ON == 'val':
-        exclusion_set, val_exclusion_set, counts = prepare_exclusion_sets_PD(exp_params,verbose=VERBOSE,class_col=CLASS_COL)
-    elif RUN_ON == 'test':
-        val_exclusion_set, _, _ = prepare_exclusion_sets_PD(exp_params,verbose=VERBOSE,class_col=CLASS_COL, test=True)
-        exclusion_set = set()
-
-    #_,transform = get_model(name=exp_params['model'], pretrained=True)
-    #transform = get_transforms(exp_params, transform)
-    model, transform = model_initialization(None,exp_params,verbose=VERBOSE,val=True, **exp_params['model_parameters'])
-    
-    train_df, exclusion_set, val_exclusion_set = load_and_modify_train_df(exp_params, exclusion_set, val_exclusion_set)
-
-    train_loader,val_loader,_,_= prepare_loaders_PD(worker,prefetch_factor,exp_params,exclusion_set,val_exclusion_set, grid_dict, transform, 
-                                                    SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val, train_df=train_df,
-                                                    running_eval=True, pattern_sampler=pattern_sampler)
-    
-    # 1. Gather predictions using the best checkpoint saved during training
-    # Setting ckpt_path="best" tells Lightning to automatically find your top model
+    #set paths for the evaluation
     ckpt_path=os.path.join(CHECKPOINT_PATH,checkpoint_to_load) 
-    lit_model = litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params)
     save_path = os.path.dirname(ckpt_path)
     save_path = os.path.join(save_path, f"evaluation_on_{RUN_ON}")
     os.makedirs(save_path, exist_ok=True)
 
-    tb_logger=False
-    # 4. Initialize Trainer and Fit
-    trainer = L.Trainer(
-        max_epochs=1,
-        logger = tb_logger,
-        accelerator="auto" ,               # Automatically selects GPU/CPU/MPu
-        #precision='bf16-mixed'
-    )
-    '''res= trainer.validate(lit_model, val_loader)
-    print(res[0]['val/pr_auc'], flush=True)
-    return'''
+    log_path = os.path.join(save_path, f"evaluation_log.txt") #copy prints also to a log file in the checkpoint folder
 
-    # ---- modality subsets ----
-    lit_model.predict_subsets = None
-    if lit_model._supports_subsets():          # needs forward_subsets AND view_groups
-        names = lit_model.model.get_modalities_names()
-        print(f"[INFO] Model supports subsets. Modalities names: {names}", flush=True)
-        lit_model.predict_subsets = [None] + [list(c) for r in range(1, len(names) + 1)
-                                            for c in combinations(names, r)]
-        print(f"Predicting on subsets: {lit_model.predict_subsets}", flush=True)
+    with tee_stdout(log_path):
+        #fix all the seeds for reproducibility 
+        torch.manual_seed(exp_params['seed'])
+        random.seed(exp_params['seed'])
+        #with lightning 
+        L.seed_everything(exp_params['seed'], workers=True) 
 
-    # ---- what kind of per-step predictions can we get? ----
-    per_step = getattr(lit_model, 'per_step', False)
-    has_causal = callable(getattr(lit_model.model, 'forward_prefixes_subsets', False))
-    # a per-step model with a causal mixer already gives causal per-step outputs
-    need_causal_pass = has_causal and not per_step 
-    cross_sectional = exp_params.get('cross_sectional_train', False)
-    if cross_sectional:
-        need_causal_pass = False                  # a one-step prefix is the step itself
-        lit_model.predict_cross_sectional = True
-    if has_causal:
-        print("[INFO] Model supports causal predictions", flush=True)
-    if cross_sectional:
-        print("[INFO] Model is trained on cross-sectional data", flush=True)
+        #load grid_files for selecting chunks from the images during the dataloading
+        grid_dict = load_grid_dict(exp_params)
+        pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, chunk_lookup)
 
-    time_df = None
-    if per_step or need_causal_pass or cross_sectional:
-        time_df = pd.read_parquet(return_dt_path(exp_params['list_of_ids_paths']))
-    
-    lit_model.predict_causal = need_causal_pass
-    lit_model.causal_max_cost = exp_params.get('causal_max_cost', 200_000)
+        exp_params['norm_mu'],exp_params['norm_std'] = get_mu_std(exp_params, verbose=VERBOSE)
 
-    #run model forward
-    outputs = trainer.predict(lit_model, dataloaders=val_loader)
+        censor_time_during_training = exp_params['censor_time']
+        print(f"[INFO] Censor time during training was: {censor_time_during_training}", flush=True)
+        exp_params['censor_time'] = 'all_matched' #'all_matched' #for evaluation i want to use all the data, not only the data up to the censor_time
+        print(f"[INFO] Censor time for evaluation is set to for evaluation: {exp_params['censor_time']}", flush=True)
 
-    lit_model.predict_causal = False #for the predict on train
-    results = get_result_dfs_per_group(outputs, class_names=None)
+        if RUN_ON == 'val':
+            exclusion_set, val_exclusion_set, counts = prepare_exclusion_sets_PD(exp_params,verbose=VERBOSE,class_col=CLASS_COL)
+        elif RUN_ON == 'test':
+            val_exclusion_set, _, _ = prepare_exclusion_sets_PD(exp_params,verbose=VERBOSE,class_col=CLASS_COL, test=True)
+            exclusion_set = set()
 
-    # model's own per-step outputs: causal only if the mixer is causal
-    results_df_per_step = None
-    results_df_pre_diagnosis = None
-    if cross_sectional:
-        print("[INFO] Cross-sectional model: aggregating per-step predictions per subject")
-        agg = exp_params.get('subject_agg', 'mean_logit')
-        results_df_per_step = get_per_step_results_per_group(outputs, time_df)
-        results = {g: aggregate_steps_per_subject(df, how=agg) for g, df in results_df_per_step.items()}
-        results_df_pre_diagnosis = {
-            g: aggregate_steps_per_subject(df[df['case_dt'].notna() & (df['case_dt'] < 0)], how=agg)
-            for g, df in results_df_per_step.items()}
-        # after the subject-level tables, which need each step's own probability
-        per_step_mode = exp_params.get('cross_sectional_per_step', 'step')
-        if per_step_mode not in ('step', 'cumulative'):
-            raise ValueError(f"cross_sectional_per_step must be 'step' or 'cumulative', got {per_step_mode!r}")
-        print(f"[INFO] Per-step predictions of the cross-sectional model: {per_step_mode}", flush=True)
-        if per_step_mode == 'cumulative':
-            results_df_per_step = {g: cumulative_step_predictions(df, how=agg)
-                                   for g, df in results_df_per_step.items()}
-    elif per_step:
-        print("[INFO] Model has per_step predictions; evaluating per-step predictions")
-        results_df_per_step = get_per_step_results_per_group(outputs, time_df, class_names=None)
-        # prefix predictions: each step sees only steps <= itself, for any mixer
-    elif need_causal_pass:
-        print("[INFO] Model has not per_step predictions but supports causal predictions; evaluating per-step predictions")
-        results_df_per_step = get_per_step_results_per_group(outputs, time_df,class_names=None)
-    else:
-        print("[INFO] Model has no per_step predictions and no method for causal predictions; skipping per-step evaluation \n" \
-        "Re-running the model for computing pre_diagnosis predictions...")
-        exp_params_temp=exp_params.copy()
-        exp_params_temp['censor_time'] = 'pre_diagnosis'
-        #exclude controls from the training if i want to reduce the asimmetry of the dataset (for example if i want to have a 1:1 ratio between cases and controls)
+        #_,transform = get_model(name=exp_params['model'], pretrained=True)
+        #transform = get_transforms(exp_params, transform)
+        model, transform = model_initialization(None,exp_params,verbose=VERBOSE,val=True, **exp_params['model_parameters'])
         
-        exclusion_set_temp, val_exclusion_set_temp, counts = prepare_exclusion_sets_PD(exp_params_temp,verbose=VERBOSE,class_col=CLASS_COL)
-        _,val_loader_temp,_,_= prepare_loaders_PD(worker,prefetch_factor,exp_params_temp,exclusion_set_temp,val_exclusion_set_temp, grid_dict, transform, 
+        train_df, exclusion_set, val_exclusion_set = load_and_modify_train_df(exp_params, exclusion_set, val_exclusion_set)
+
+        train_loader,val_loader,_,_= prepare_loaders_PD(worker,prefetch_factor,exp_params,exclusion_set,val_exclusion_set, grid_dict, transform, 
                                                         SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val, train_df=train_df,
                                                         running_eval=True, pattern_sampler=pattern_sampler)
-        outputs_temp = trainer.predict(lit_model, dataloaders=val_loader_temp)
-        results_df_pre_diagnosis = get_result_dfs_per_group(outputs_temp, class_names=None)
+        
+        # 1. Gather predictions using the best checkpoint saved during training
+        # Setting ckpt_path="best" tells Lightning to automatically find your top model
+        lit_model = litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params)
+
+        tb_logger=False
+        # 4. Initialize Trainer and Fit
+        trainer = L.Trainer(
+            max_epochs=1,
+            logger = tb_logger,
+            accelerator="auto" ,               # Automatically selects GPU/CPU/MPu
+            #precision='bf16-mixed'
+        )
+        '''res= trainer.validate(lit_model, val_loader)
+        print(res[0]['val/pr_auc'], flush=True)
+        return'''
+
+        # ---- modality subsets ----
+        lit_model.predict_subsets = None
+        if lit_model._supports_subsets():          # needs forward_subsets AND view_groups
+            names = lit_model.model.get_modalities_names()
+            print(f"[INFO] Model supports subsets. Modalities names: {names}", flush=True)
+            lit_model.predict_subsets = [None] + [list(c) for r in range(1, len(names) + 1)
+                                                for c in combinations(names, r)]
+            print(f"Predicting on subsets: {lit_model.predict_subsets}", flush=True)
+
+        # ---- what kind of per-step predictions can we get? ----
+        per_step = getattr(lit_model, 'per_step', False)
+        has_causal = callable(getattr(lit_model.model, 'forward_prefixes_subsets', False))
+        # a per-step model with a causal mixer already gives causal per-step outputs
+        need_causal_pass = has_causal and not per_step 
+        cross_sectional = exp_params.get('cross_sectional_train', False)
+        if cross_sectional:
+            need_causal_pass = False                  # a one-step prefix is the step itself
+            lit_model.predict_cross_sectional = True
+        if has_causal:
+            print("[INFO] Model supports causal predictions", flush=True)
+        if cross_sectional:
+            print("[INFO] Model is trained on cross-sectional data", flush=True)
+        
+        lit_model.predict_causal = need_causal_pass
+        lit_model.causal_max_cost = exp_params.get('causal_max_cost', 200_000)
+
+        #run model forward
+        outputs = trainer.predict(lit_model, dataloaders=val_loader)
+
+        lit_model.predict_causal = False #for the predict on train
+        results = get_result_dfs_per_group(outputs, class_names=None)
+
+        # model's own per-step outputs: causal only if the mixer is causal
+        results_df_per_step = None
+        results_df_pre_diagnosis = None
+        if cross_sectional:
+            print("[INFO] Cross-sectional model: aggregating per-step predictions per subject")
+            agg = exp_params.get('subject_agg', 'mean_logit')
+            results_df_per_step = get_per_step_results_per_group(outputs)
+            results = {g: aggregate_steps_per_subject(df, how=agg) for g, df in results_df_per_step.items()}
+            results_df_pre_diagnosis = {
+                g: aggregate_steps_per_subject(df[df['case_dt'].notna() & (df['case_dt'] < 0)], how=agg)
+                for g, df in results_df_per_step.items()}
+            # after the subject-level tables, which need each step's own probability
+            per_step_mode = exp_params.get('cross_sectional_per_step', 'step')
+            if per_step_mode not in ('step', 'cumulative'):
+                raise ValueError(f"cross_sectional_per_step must be 'step' or 'cumulative', got {per_step_mode!r}")
+            print(f"[INFO] Per-step predictions of the cross-sectional model: {per_step_mode}", flush=True)
+            if per_step_mode == 'cumulative':
+                results_df_per_step = {g: cumulative_step_predictions(df, how=agg)
+                                    for g, df in results_df_per_step.items()}
+        elif per_step:
+            print("[INFO] Model has per_step predictions; evaluating per-step predictions")
+            results_df_per_step = get_per_step_results_per_group(outputs, class_names=None)
+            # prefix predictions: each step sees only steps <= itself, for any mixer
+        elif need_causal_pass:
+            print("[INFO] Model has not per_step predictions but supports causal predictions; evaluating per-step predictions")
+            results_df_per_step = get_per_step_results_per_group(outputs,class_names=None)
+        else:
+            print("[INFO] Model has no per_step predictions and no method for causal predictions; skipping per-step evaluation \n" \
+            "Re-running the model for computing pre_diagnosis predictions...")
+            exp_params_temp=exp_params.copy()
+            exp_params_temp['censor_time'] = 'pre_diagnosis'
+            #exclude controls from the training if i want to reduce the asimmetry of the dataset (for example if i want to have a 1:1 ratio between cases and controls)
+            
+            exclusion_set_temp, val_exclusion_set_temp, counts = prepare_exclusion_sets_PD(exp_params_temp,verbose=VERBOSE,class_col=CLASS_COL)
+            _,val_loader_temp,_,_= prepare_loaders_PD(worker,prefetch_factor,exp_params_temp,exclusion_set_temp,val_exclusion_set_temp, grid_dict, transform, 
+                                                            SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val, train_df=train_df,
+                                                            running_eval=True, pattern_sampler=pattern_sampler)
+            outputs_temp = trainer.predict(lit_model, dataloaders=val_loader_temp)
+            results_df_pre_diagnosis = get_result_dfs_per_group(outputs_temp, class_names=None)
 
         
+        results_training = None
+        if exp_params['predict_on_train']:
+            print(f"Evaluating model on training set using checkpoint: {ckpt_path}")
+            outputs_training = trainer.predict(lit_model, dataloaders=train_loader)
+            results_training = get_result_dfs_per_group(outputs_training, class_names=None)
 
-    results_training = None
-    if exp_params['predict_on_train']:
-        outputs_training = trainer.predict(lit_model, dataloaders=train_loader)
-        results_training = get_result_dfs_per_group(outputs_training, class_names=None)
+        print(f"Evaluating model on validation set using checkpoint: {ckpt_path}")
 
-    print(f"Evaluating model on validation set using checkpoint: {ckpt_path}")
-
-    for k in results.keys():
-        print(f"Processing results for group: {k}", flush=True)
-        process_results_per_group(save_path, k, results, results_df_pre_diagnosis, results_df_per_step, results_training,
-                                 exp_params, csv_data)
-
-def process_results_per_group(save_path,group_name,results, results_df_pre_diagnosis, results_df_per_step, results_training
-                              , exp_params, csv_data):
-
-    save_path = os.path.join(save_path, group_name)
-    os.makedirs(save_path, exist_ok=True)
-    log_path = os.path.join(save_path, f"stats.txt") #copy prints also to a log file in the checkpoint folder
-
-    strategy = THRESHOLD_MODE
-    target_recall = THRESHOLD_TARGET
-    pos_label = 1
-    threshold = None
-    if RUN_ON=='test': # I get the threshold from the validation set, and use it for the test evaluation
-        load_probs_path = os.path.dirname(log_path)
-        log_probs_path = os.path.join(load_probs_path, "predictions_pre.csv")
-        try:
-            val_probs_df = pd.read_csv(log_probs_path)
-        except FileNotFoundError:
-            print("[ERROR] File not found: predictions_pre.csv -> you need to run the validation set first", flush=True)
-            return
-        val_probs_df = val_probs_df[val_probs_df['split']=='val']
-        val_probs_df = val_probs_df.dropna(subset=['predicted_label'])
-        #get the probabilities and labels
-        all_probs = val_probs_df[['probability_0', 'probability_1']].values
-        all_labels = val_probs_df['true_label'].values
-        threshold = get_threshold_from_results_df(val_probs_df, split='val', 
-                                                  strategy=THRESHOLD_MODE, target=THRESHOLD_TARGET, pos_label=1, threshold=None)
-        print("[INFO] Using threshold from validation set for test evaluation (from pre-diagnosis data)", flush=True)
-        print(f"[INFO] Modality is {THRESHOLD_MODE}, Target is {THRESHOLD_TARGET}, Computed threshold: {threshold}", flush=True)
-    
-    with tee_stdout(log_path):
         return_model_info(exp_params)
 
-        #analysis on all timesteps (all_matched)
-        results_df, all_probs, all_preds, all_labels = results[group_name]
-        analyze_results(all_probs, all_labels, results_df, split="validation",
-                        pos_label=pos_label, threshold=threshold, strategy=strategy,
-                        target=target_recall, plot=True, out_dir_path=save_path)
+        for k in results.keys():
+            print(f"Processing results for group: {k}", flush=True)
+            process_results_per_group(save_path, k, results, results_df_pre_diagnosis, results_df_per_step, results_training,
+                                    exp_params)
 
-        if exp_params.get('cross_sectional_train', False) and results_df_per_step is not None:
-            steps = results_df_per_step[group_name]
-            analyze_results(steps[['probability_0', 'probability_1']].values, steps['true_label'].values, steps,
-                            split=f"per_step_{exp_params.get('cross_sectional_per_step', 'step')}_validation",
-                            pos_label=pos_label, threshold=threshold,
-                            strategy=strategy, target=target_recall, plot=False, out_dir_path=save_path)
-        
-        if exp_params['matched_validation']:
-            results_df_matched, all_probs_matched, all_preds_matched, all_labels_matched = get_results_matched(results_df, exp_params)
-            analyze_results(all_probs_matched, all_labels_matched, results_df_matched, split="matched_validation",
-                            pos_label=pos_label, threshold=threshold, strategy=strategy,
-                            target=target_recall, plot=False, out_dir_path=save_path)
+def process_results_per_group(save_path,group_name,results, results_df_pre_diagnosis, results_df_per_step, results_training
+                              , exp_params):
 
-        #analysis on all pre_diagnosis
-        if results_df_pre_diagnosis is not None:
-            #i have computed them in a separate forward pass, simply take the result
-            results_df_pre, all_probs_pre, all_preds_pre, all_labels_pre = results_df_pre_diagnosis[group_name]
-        elif results_df_per_step is not None:
-            #i have to compute them from the results_df_per_step
-            results_df_pre, all_probs_pre, all_preds_pre, all_labels_pre = get_pre_diagnosis_only_results(results_df_per_step[group_name], exp_params)
-        else:
-            print("[INFO] No pre-diagnosis results available for analysis, both results_df_pre_diagnosis and results_df_per_step are None", flush=True)
-        superimpose_on = {
-            'pr': os.path.join(save_path, f"pr_curve_validation.npz"),
-            'roc': os.path.join(save_path, f"roc_curve_validation.npz")
-        }
-        analyze_results(all_probs_pre, all_labels_pre, results_df_pre, split="pre_diagnosis_validation",
-                                    pos_label=pos_label, threshold=threshold, strategy=strategy,
-                                    target=target_recall, plot=True, out_dir_path=save_path, superimpose_on=superimpose_on)
-        if exp_params['matched_validation']:
-            results_df_matched_pre, all_probs_matched_pre, all_preds_matched_pre, all_labels_matched_pre = get_results_matched(results_df_pre, exp_params)
-            analyze_results(all_probs_matched_pre, all_labels_matched_pre, results_df_matched_pre, split="matched_pre_diagnosis_validation",
-                            pos_label=pos_label, threshold=threshold, strategy=strategy,
-                            target=target_recall, plot=False, out_dir_path=save_path)
+    print(f"[INFO] Processing results for group: {group_name} ...", flush=True)
+    save_path = os.path.join(save_path, group_name)
+    os.makedirs(save_path, exist_ok=True)
 
-        #longitudinal analysis
-        if results_df_per_step is not None: #the trained model returns predictions per step, i can aggregate those
-            options = {"class_names": ("negative", "positive"), "min_count": 1}
-            results_to_process = results_df_per_step[group_name]
-            plot_probability_trajectories(results_to_process, n_steps=20,save_path=save_path,save_name=f"probability_trajectories", **options)
-            #keep only pre_diagnosis predictions for the longitudinal analysis
-            results_to_process_pre = results_to_process[results_to_process['case_dt'] < 0]
-            plot_probability_trajectories(results_to_process_pre, n_steps=10, save_path=save_path,save_name=f"probability_trajectories_pre_diagnosis", **options)
-            #save the per_step results in a csv file
-            results_to_process.to_csv(os.path.join(save_path, f"per_step_predictions.csv"), index=False)
-            if exp_params.get('risk_model', False):
-                # the interval edges the hazard_k columns refer to, for src/scripts/risk_analysis.py
-                with open(os.path.join(save_path, "risk_intervals.json"), "w") as f:
-                    json.dump({"interval_cuts": [float(c) for c in exp_params['risk_interval_cuts']],
-                               "horizon": float(exp_params.get('risk_horizon', 10.0)),
-                               "eval_horizons": [float(h) for h in (exp_params.get('risk_eval_horizons')
-                                                                     or [exp_params.get('risk_horizon', 10.0)])]},
-                              f, indent=2)
-
-        if results_training is not None:
-            results_df_train, all_probs, all_preds, all_labels = results_training[group_name]
-            analyze_results(all_preds, all_labels, results_df, split="train")
-
-            #concatenate the result dataframes
-            results_complete = pd.concat([results_df, results_df_train], ignore_index=True)
-            results_df = results_complete.copy()
     
-    store_results(csv_data, results_df, results_df_pre, save_path,exp_params, group_name=group_name)
+    #analysis on all timesteps (all_matched)
+    results_df, all_probs, all_preds, all_labels = results[group_name]
 
-def get_per_step_results_per_group(outputs, train_df, class_names=None):
+    #analysis on all pre_diagnosis
+    if results_df_pre_diagnosis is not None:
+        #i have computed them in a separate forward pass, simply take the result
+        results_df_pre, all_probs_pre, all_preds_pre, all_labels_pre = results_df_pre_diagnosis[group_name]
+    elif results_df_per_step is not None:
+        #i have to compute them from the results_df_per_step
+        results_df_pre, all_probs_pre, all_preds_pre, all_labels_pre = get_pre_diagnosis_only_results(results_df_per_step[group_name], exp_params)
+    else:
+        print("[INFO] No pre-diagnosis results available for analysis, both results_df_pre_diagnosis and results_df_per_step are None", flush=True)
+    
+
+    #longitudinal analysis
+    if results_df_per_step is not None: #the trained model returns predictions per step, i can aggregate those
+
+        results_to_process = results_df_per_step[group_name]
+        results_to_process.to_csv(os.path.join(save_path, f"per_step_predictions.csv"), index=False)
+
+        if exp_params.get('risk_model', False):
+            # the interval edges the hazard_k columns refer to, for src/scripts/risk_analysis.py
+            with open(os.path.join(save_path, "risk_intervals.json"), "w") as f:
+                json.dump({"interval_cuts": [float(c) for c in exp_params['risk_interval_cuts']],
+                            "horizon": float(exp_params.get('risk_horizon', 10.0)),
+                            "eval_horizons": [float(h) for h in (exp_params.get('risk_eval_horizons')
+                                                                    or [exp_params.get('risk_horizon', 10.0)])]},
+                            f, indent=2)
+
+    if results_training is not None:
+        results_df_train, all_probs, all_preds, all_labels = results_training[group_name]
+        analyze_results(all_preds, all_labels, results_df, split="train")
+
+        #concatenate the result dataframes
+        results_complete = pd.concat([results_df, results_df_train], ignore_index=True)
+        results_df = results_complete.copy()
+    
+    store_results(results_df, results_df_pre, save_path,exp_params, group_name=group_name)
+
+# MARK: Retrieve results for per-step models
+
+def get_per_step_results_per_group(outputs, class_names=None):
     """{subset_name: per-step DataFrame}; handles old and per-subset outputs."""
     if not outputs:
         return {}
     if "probs" in outputs[0]:                                  # old format
-        return {"all": get_per_step_results(outputs, train_df, class_names)}
-    return {name: get_per_step_results([b[name] for b in outputs], train_df, class_names)
+        return {"all": get_per_step_results(outputs, class_names)}
+    return {name: get_per_step_results([b[name] for b in outputs], class_names)
             for name in outputs[0]}
-def get_per_step_results(outputs, train_df,class_names=None):
+def get_per_step_results(outputs, class_names=None):
     """Per-timestep predictions from a per_step=True run.
 
     Returns one row per (subject, slot), sorted subject-major then by slot.
@@ -378,19 +319,6 @@ def get_per_step_results(outputs, train_df,class_names=None):
     for i, name in enumerate(class_names):
         df[f"probability_{name}"] = tok_probs[:, i]
     
-    def add_case_dt(result_df, train_df, n_slots=13):
-        """Attach case_dt to result_df by matching (unique_id, slot=i) to
-        train_df's case_dt_dateq{i+1}. Missing pairs get NaN."""
-        cols = [f"case_dt_dateq{i}" for i in range(1, n_slots + 1)]
-
-        long = (train_df[["unique_id", *cols]]
-                .melt(id_vars="unique_id", value_vars=cols,
-                    var_name="_col", value_name="case_dt"))
-        long["slot"] = long["_col"].str.removeprefix("case_dt_dateq").astype(int) - 1
-
-        return result_df.merge(long[["unique_id", "slot", "case_dt"]],
-                            on=["unique_id", "slot"], how="left")
-    
     if "tok_present" in outputs[0]:
         df["has_modality_data"] = torch.cat([b["tok_present"] for b in outputs]).numpy()
     if "tok_hazards" in outputs[0]:     # risk model: each step's own per-interval hazards
@@ -399,9 +327,11 @@ def get_per_step_results(outputs, train_df,class_names=None):
             df[f"hazard_{k}"] = tok_hazards[:, k]
     if "tok_risk_time" in outputs[0]:   # years from the questionnaire to diagnosis / censoring
         df["time"] = torch.cat([b["tok_risk_time"] for b in outputs]).float().numpy()
-    result_df = add_case_dt(df, train_df)
+    
 
-    return result_df.sort_values(["unique_id", "slot"]).reset_index(drop=True)
+    return df.sort_values(["unique_id", "slot"]).reset_index(drop=True)
+
+# MARK: Retrieve cross-sectional results
 def get_result_dfs_per_group(outputs, class_names=None):
     """Returns {subset_name: (results_df, all_probs, all_preds, all_labels)}.
     Handles both the old flat output and the per-subset output."""
@@ -445,6 +375,7 @@ def get_results_matched(result_df, exp_params):
     all_preds = result_df['predicted_label'].values
     all_labels = result_df['true_label'].values
     return result_df, all_probs, all_preds, all_labels
+
 def get_pre_diagnosis_only_results(result_df, exp_params):
     #eliminate rows that have nan case_dt
     result_df = result_df[~result_df['case_dt'].isna()]
@@ -520,17 +451,10 @@ def get_args():
     parser.add_argument("--batches_to_test", type=int, default=50, help="Number of batches to process for benchmark")
     return parser.parse_args()
 
-def store_results(csv_data, results_df, results_df_pre, ckpt_path,params, group_name=None):
-    merged_df = pd.merge(csv_data, results_df, on='unique_id', how='left')
-    merged_df_pre = pd.merge(csv_data, results_df_pre, on='unique_id', how='left')
-    #check for duplicate rows
-    if merged_df.duplicated(subset=['unique_id']).any():
-        print("Warning: There are duplicate rows in the merged dataframe based on 'unique_id'.")
-    else:
-        print("No duplicate rows found in the merged dataframe based on 'unique_id'.")
+def store_results(results_df, results_df_pre, ckpt_path,params):
     #save the merged dataframe in a csv file
-    merged_df.to_csv(os.path.join(ckpt_path, f"predictions.csv"), index=False)
-    merged_df_pre.to_csv(os.path.join(ckpt_path, f"predictions_pre.csv"), index=False)
+    results_df.to_csv(os.path.join(ckpt_path, f"predictions.csv"), index=False)
+    results_df_pre.to_csv(os.path.join(ckpt_path, f"predictions_pre.csv"), index=False)
     #save params dict as predictions_metadata.pkl
     #save the exp_params dictionary to a pickle file in the checkpoint folder
     with open(os.path.join(ckpt_path, f"predictions_metadata.pkl"), 'wb') as f:

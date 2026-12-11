@@ -177,11 +177,10 @@ def main():
     exp_params["best_val_loss"] = metrics_tracker.best_val_loss
     exp_params["best_val_acc"] = metrics_tracker.best_val_acc
     exp_params["best_train_acc"] = metrics_tracker.best_train_acc
-    #copy the list_ids parquet file to the checkpoint folder with the name 
+    #copy the list_ids parquet file to the checkpoint folder with the name  -> i can check which csv was used for the training of this model
     base_name = os.path.basename(exp_params['list_of_ids_paths'])
-    copy_path = os.path.join(CHECKPOINT_PATH,f'v_{current_version}', base_name)
-    shutil.copy(exp_params['list_of_ids_paths'], copy_path)
-    exp_params['list_of_ids_paths'] = copy_path
+    copy_path = os.path.join(CHECKPOINT_PATH,f'v_{current_version}', 'during_training_' + base_name)
+    train_df.to_parquet(copy_path, index=False)
     exp_params['optimization_groups'] = define_optimization_groups
     
     # Save normal log
@@ -274,11 +273,6 @@ def restore(current_version, exp_params, CHECKPOINT_PATH, define_optimization_gr
     exp_params['best_train_acc'] = "N/A (Cancelled)"
     exp_params['current_version'] = current_version
 
-    #copy the list_ids parquet file to the checkpoint folder with the name 
-    base_name = os.path.basename(exp_params['list_of_ids_paths'])
-    copy_path = os.path.join(CHECKPOINT_PATH,f'v_{current_version}', base_name)
-    shutil.copy(exp_params['list_of_ids_paths'], copy_path)
-    exp_params['list_of_ids_paths'] = copy_path
     exp_params['optimization_groups'] = define_optimization_groups
 
     # Save normal log
