@@ -1134,6 +1134,13 @@ def inspect_pattern_df_file():
     load_path = "/home/a_morelli/datasets/id_lists/PD_training_set_20_07_26.parquet"
     pattern_df_path = return_pattern_df_path(load_path)
     df = pd.read_csv(pattern_df_path)
+
+    _show_columns(df, show_head=False)
+
+    #describe case_dt column
+    print(f"Description of the 'case_dt' column:\n{df['case_dt'].describe()}\n")
+    #describe num_chunks column
+
     #get the unique values of the mod column
     print(f"Unique values of the 'mod' column: {df['mod'].unique()}")
 
@@ -1162,6 +1169,32 @@ def inspect_pattern_df_file():
     # Fail loudly if you want it as an assertion
     assert mismatch.empty, "num_chunks differs between number and number_random"
     
+def inspect_per_step_predictions():
+    load_path = "/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_30/evaluation_on_val/all/per_step_predictions.csv" 
+    csv_data = pd.read_csv(load_path)
+    _show_columns(csv_data, show_head=False)
+
+    #rename the column slot to q
+    csv_data = csv_data.rename(columns={"slot": "q"})
+    #convert the q column to int and sum 1
+    csv_data["q"] = csv_data["q"].astype(int) + 1
+
+    load_path = "/home/a_morelli/datasets/id_lists/PD_training_set_20_07_26.parquet"
+    pattern_df_path = return_pattern_df_path(load_path)
+    pattern_df = pd.read_csv(pattern_df_path)
+
+    #get the unique ids in the pattern_df
+    unique_ids_pattern_df = pattern_df['unique_id'].unique()
+    #select those rows in csv_data and describe the case_dt column
+    csv_data_filtered = csv_data[csv_data['unique_id'].isin(unique_ids_pattern_df)]
+    print(f"Description of the 'case_dt' column in csv_data_filtered:\n{csv_data_filtered['case_dt'].describe()}\n")
+
+    #merge the case_dt column from pattern_df into csv_data on unique_id and q
+    merged_df = pd.merge(csv_data, pattern_df[['unique_id', 'q', 'case_dt']], on=['unique_id', 'q'], how='left')
+    #get description of the case_dt column
+    print(f"Description of the 'case_dt' column after merging:\n{merged_df['case_dt'].describe()}\n")
+    #get the number of rows where case_dt is
+    print(f"Number of rows where 'case_dt' is not null: {merged_df['case_dt'].notnull().sum()}")
 
 # MARK: per_stepanalysis
 def _prepare_dt_df(force=True,preds_path="/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_21/per_step_predictions.csv"):
@@ -2682,4 +2715,4 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    open_exp_parameters()
+    inspect_per_step_predictions()

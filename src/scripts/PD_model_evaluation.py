@@ -93,16 +93,16 @@ def main(exp_params):
         #with lightning 
         L.seed_everything(exp_params['seed'], workers=True) 
 
+        censor_time_during_training = exp_params['censor_time']
+        print(f"[INFO] Censor time during training was: {censor_time_during_training}", flush=True)
+        exp_params['censor_time'] = 'all' #'all_matched' #'all_matched' #for evaluation i want to use all the data, not only the data up to the censor_time
+        print(f"[INFO] Censor time for evaluation is set to for evaluation: {exp_params['censor_time']}", flush=True)
+
         #load grid_files for selecting chunks from the images during the dataloading
         grid_dict = load_grid_dict(exp_params)
         pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, chunk_lookup)
 
         exp_params['norm_mu'],exp_params['norm_std'] = get_mu_std(exp_params, verbose=VERBOSE)
-
-        censor_time_during_training = exp_params['censor_time']
-        print(f"[INFO] Censor time during training was: {censor_time_during_training}", flush=True)
-        exp_params['censor_time'] = 'all_matched' #'all_matched' #for evaluation i want to use all the data, not only the data up to the censor_time
-        print(f"[INFO] Censor time for evaluation is set to for evaluation: {exp_params['censor_time']}", flush=True)
 
         if RUN_ON == 'val':
             exclusion_set, val_exclusion_set, counts = prepare_exclusion_sets_PD(exp_params,verbose=VERBOSE,class_col=CLASS_COL)

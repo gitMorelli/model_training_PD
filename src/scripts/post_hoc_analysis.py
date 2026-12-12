@@ -87,6 +87,11 @@ def main(path=None, modality=None, exp_params=None):
 
     #load data from case_dt, censoring_dt, age_dt
     df = load_external_data(df, exp_params, params)
+    #get the statistics of the time_column (case_dt, censoring_dt, age) for the split_to_examine
+    time_column = params['time_axis']
+    time_stats = df[time_column].describe()
+    print(f"[INFO] Statistics of the {time_column} column for split {params['split_to_examine']}: {time_stats}")
+    return
     
     #compute matched df
     matched_ids = get_matched_ids(df,exp_params, split=params['split_to_examine'])
@@ -377,6 +382,7 @@ if __name__ == "__main__":
             unique_modalities = list(set(modalities))
             #get all the subfolders of eval_path that start with a modality name
             subfolders = [f for f in os.listdir(eval_path) if os.path.isdir(os.path.join(eval_path, f)) and any(f.startswith(mod) for mod in unique_modalities)]
+            modalities = subfolders
             print(f"[INFO] Found subfolders for modality combinations: {subfolders}")
         else:
             modalities = params['per_modality']

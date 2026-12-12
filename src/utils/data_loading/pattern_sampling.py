@@ -46,6 +46,7 @@ def build_pattern_sampler(params):
         time_before_diag = np.inf
     else: #will be in the format of 5y, 10y, 15y, etc
         time_before_diag = -int(years_before_diagnosis[:-1]) 
+    print(f"[DEBUG] Filtering pattern_df to keep only rows with time_axis <= {time_before_diag}")
     #drop rows with time_axis nan
     pattern_df = pattern_df.dropna(subset=['time_axis'])
     pattern_df = pattern_df[pattern_df['time_axis'] <= time_before_diag]
