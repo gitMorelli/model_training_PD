@@ -1,6 +1,5 @@
 import pickle
 import time
-from tkinter.font import names
 import os
 import pandas as pd
 import time
@@ -39,7 +38,7 @@ def get_input_folder_path(name):
 params = {
     #input info
     "input_folder":get_input_folder_path("deep"), 
-    "per_modality": ['all_combinations'], #if "all_combinations" combinations are built
+    "per_modality": ['X_window+digit_window+text_window'], #if "all_combinations" combinations are built
     #,'X_window','digit_window','text_window'
     "per_censoring" : [-5,-3,-1,0,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
     #recall to use (before diagnosis) negative values for case_dt and  positive values for censoring_dt 
@@ -95,8 +94,6 @@ def main(path=None, modality=None, exp_params=None):
 
     subfolder = 'posthoc_analysis'
     local_save_path = os.path.join(path, subfolder,'axis_' + params['time_axis'])
-    if params['split_to_examine'] == 'test': #i load the correct time intervals from the subfolders -> i am sure there are no misalignements
-        params['per_censoring'] = force_censoring_parameters(local_save_path)
 
     if params['split_to_examine'] == 'val':
         all_thresholds = params['thresholds'] #on val i do the analysis for different thresholds
@@ -108,11 +105,14 @@ def main(path=None, modality=None, exp_params=None):
     elif params['split_to_examine'] == 'test':
         #load the threshold_dict from the validation set
         print(f"[INFO] Loading threshold_dict from validation set")
-        threshold_dict_path =  os.path.join(os.sep.join('val' if part == 'test' else part for part in local_save_path.split(os.sep)),
+        threshold_dict_path =  os.path.join(os.sep.join('evaluation_on_val' if part == 'evaluation_on_test' else part for part in local_save_path.split(os.sep)),
                                             "threshold_dict.pkl")
         with open(threshold_dict_path, "rb") as f:
             threshold_dict = pickle.load(f)
         print(f"[INFO] Loaded threshold_dict from {threshold_dict_path}: {threshold_dict}")
+
+    if params['split_to_examine'] == 'test': #i load the correct time intervals from the subfolders -> i am sure there are no misalignements
+        params['per_censoring'] = force_censoring_parameters(os.path.dirname(threshold_dict_path))
 
     for cens in params['per_censoring']:
         for t in all_thresholds:
@@ -133,7 +133,7 @@ def main(path=None, modality=None, exp_params=None):
                     print(f"[INFO] Using corresponding threshold from validation set for test evaluation", flush=True)
                     value = threshold_dict.get((c, t), None)
                     if value is None:
-                        raise ValueError(f"[ERROR] Threshold for censoring {c} and threshold {t} not found in threshold_dict: {threshold_dict}", flush=True) 
+                        raise ValueError(f"[ERROR] Threshold for censoring {c} and threshold {t} not found in threshold_dict: {threshold_dict}") 
                 else:
                     value = all_thresholds[t]
                 print(f"[INFO] Threshold value to use for analysis: {value}", flush=True)
@@ -141,7 +141,8 @@ def main(path=None, modality=None, exp_params=None):
                 result_df = select_data_n_years_before_diagnosis(df, dt_years=c, time_column=params['time_axis'])
                 all_probs, all_preds, all_labels = extract_probs_labels_from_results_df(result_df, time_column=params['time_axis'])
 
-                out_analysis = analyze_results(all_probs, all_labels, df, split=params['split_to_examine'],target=value, strategy=t, plot=True, 
+                threshold_arg = value if params['split_to_examine'] == 'test' else None
+                out_analysis = analyze_results(all_probs, all_labels, df, split=params['split_to_examine'],threshold=threshold_arg, target=value, strategy=t, plot=True, 
                                                     out_dir_path=combination_path)
 
                 threshold = out_analysis['threshold']
@@ -180,7 +181,7 @@ def main(path=None, modality=None, exp_params=None):
             
             threshold = threshold_dict.get((c, t), None)
             if threshold is None:
-                raise ValueError(f"[ERROR] Threshold for censoring {c} and threshold {t} not found in threshold_dict: {threshold_dict}", flush=True)
+                raise ValueError(f"[ERROR] Threshold for censoring {c} and threshold {t} not found in threshold_dict: {threshold_dict}")
 
             #for each interval in the params i draw te plots (but always with the same threshold)
             for upperbound in params['per_censoring']:
@@ -192,14 +193,14 @@ def main(path=None, modality=None, exp_params=None):
 
                 df_filtered = select_data_n_years_before_diagnosis(df, dt_years=u, time_column=params['time_axis'])
                 res = binned_metrics(df_filtered, n_steps=10,step_is_years=False, group_column="set",
-                                threshold=threshold, alpha=0.05, n_boot=2000)
+                                threshold=threshold, alpha=0.05, n_boot=2000, time_column=params['time_axis'])
                 u_name = int(upperbound) if upperbound != 'inf' else 'inf'
-                plot_binned_metrics(res, save_path=local_save_path, save_name=f"binned_metrics_upperbound={u_name}")
+                plot_binned_metrics(res, save_path=binned_metrics_path, save_name=f"binned_metrics_upperbound={u_name}")
             
 
 # MARK: Helpers
 def get_reference_age_for_threshold(df_source):
-    df = df_source[df_source['split'] == 'val'].copy()
+    df = df_source[df_source['split'] == 'test'].copy()
     filtered_df = df[df['case_dt'] < map_axis_to_threshold_time['case_dt']] #keep only observations before the case_dt threshold
     #keep the most recent observation for each unique_id
     filtered_df = filtered_df.loc[filtered_df.groupby('unique_id')['case_dt'].idxmax()]
@@ -290,21 +291,6 @@ def load_external_data(df_source, exp_params, params):
     print(f"[INFO] Merged external data, resulting df shape: {df.shape}, columns: {df.columns}", flush=True)
     return df
 
-def groups_without_case_control(df, group_column="group", label_column="true_label",
-                           return_ids=False, target_label=1):
-    """Number of groups with no control row (label 0) at any time point.
-
-    Looks at all rows of each group, ignoring time bins. Rows with a missing
-    group or label are dropped first. Groups like this only add case rows:
-    they never form a pair for `matched_cindex`.
-
-    return_ids : if True, return (count, array of group ids) instead.
-    """
-    d = df.dropna(subset=[group_column, label_column])
-    has_control = d[label_column].eq(target_label).groupby(d[group_column]).any()
-    ids = has_control.index[~has_control.to_numpy()].to_numpy()
-    return (len(ids), ids) if return_ids else len(ids)
-
 def get_matched_ids(df_source,exp_params, split='val'):
     exp_params_temp=exp_params.copy()
     exp_params_temp['balance_validation'] = True
@@ -318,7 +304,9 @@ def get_matched_ids(df_source,exp_params, split='val'):
     df_split = df_source[df_source['split']==split]
     #get the unique_ids of the df_split that are in the exclusion_set
     df_split = df_split[df_split['unique_id'].isin(exclusion_set)]
-    matched_ids = df_split['unique_id'].unique()
+    exclusion_ids = df_split['unique_id'].unique()
+    all_ids = df_split['unique_id'].unique()
+    matched_ids = list(set(all_ids) - set(exclusion_ids))
     return matched_ids
 
 # MARK: test split spcific helpers
@@ -348,7 +336,10 @@ def select_data_n_years_before_diagnosis(result_df_source, dt_years=0, time_colu
     return result_df
 def extract_probs_labels_from_results_df(result_df_source, time_column='case_dt'):
     #filter the result_df to only include one row for each unique_id, the row with the highest case_dt (closest to diagnosis)
-    result_df = result_df_source.loc[result_df_source.groupby('unique_id')[time_column].idxmax()]
+    if time_column in ['case_dt','age']:
+        result_df = result_df_source.loc[result_df_source.groupby('unique_id')[time_column].idxmax()]
+    else:
+        result_df = result_df_source.loc[result_df_source.groupby('unique_id')[time_column].idxmin()]
     #get the all_probs, all_preds, all_labels from the columns of result_df
     prob_cols = [col for col in result_df.columns if col.startswith('probability_')]
     all_probs = result_df[prob_cols].values
@@ -379,16 +370,19 @@ if __name__ == "__main__":
         with open(params_path, "rb") as f:
             exp_params = pickle.load(f)
 
+        eval_path = os.path.join(params['input_folder'], 'evaluation_on_' + params['split_to_examine'])
         if 'all_combinations' in params['per_modality']:
-            data_modalities=exp_params["data_modality"]
-            unique_modalities = list(set(data_modalities))
-            print(f"[INFO] Unique modalities for this model: {unique_modalities}")
-            modalities = build_modality_names(unique_modalities)
+            #get unique modality values
+            modalities = exp_params['data_modality']
+            unique_modalities = list(set(modalities))
+            #get all the subfolders of eval_path that start with a modality name
+            subfolders = [f for f in os.listdir(eval_path) if os.path.isdir(os.path.join(eval_path, f)) and any(f.startswith(mod) for mod in unique_modalities)]
+            print(f"[INFO] Found subfolders for modality combinations: {subfolders}")
         else:
             modalities = params['per_modality']
         for m in modalities:
             print(f"Running analysis for modality combination: {m}")
-            path = os.path.join(params['input_folder'], 'evaluation_on_' + params['split_to_examine'],m)
+            path = os.path.join(eval_path,m)
             if not os.path.exists(path):
                 print(f"[WARNING] Path {path} does not exist, skipping modality {m}") #should skip the combinations that are not in 
                 #the correct order (eg X+digit is present but not digit+X)

@@ -217,7 +217,9 @@ def main(exp_params):
 
         return_model_info(exp_params)
 
-        for k in results.keys():
+        
+        keys = results.keys() if results is not None else results_df_per_step.keys() 
+        for k in keys:
             print(f"Processing results for group: {k}", flush=True)
             process_results_per_group(save_path, k, results, results_df_pre_diagnosis, results_df_per_step, results_training,
                                     exp_params)
