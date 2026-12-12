@@ -294,9 +294,16 @@ def mask_features(df_source, params):
         if sid not in sampler:
             #it may happen that there is an id but the filtering removed all of its steps -> i have to skip it
             continue
-        own = sampler.all_patterns(sid, split="val")      # (1, 13): masks only
+        is_train = split_of[sid] == "train"
+        own = sampler.all_patterns(sid, split="train" if is_train else "val")
         own = np.atleast_2d(np.asarray(own, dtype=bool))
+        if is_train:
+            own = sampler.bank[sampler.row[sid]][None, :]   # own drop==0 pattern, not a control's
+        if not own[0].any():
+            n_empty += 1
+            continue                                          # nothing left for this subject
         keep_dict[(sid, 0)] = [q for q in range(1, 14) if own[0, q - 1]]
+
         if split_of[sid] != "train":
             continue
         masks = sampler.all_patterns(sid, split="train")  # (P, 13), P = pool size
@@ -316,7 +323,7 @@ def mask_features(df_source, params):
     # One copy of every row per (subject, copy) entry.
     copies = pd.DataFrame(list(keep_dict.keys()), columns=["subject_id", copy_col])
     df = (df.assign(_row=np.arange(len(df)))
-            .merge(copies, on="subject_id", how="left", sort=False))
+            .merge(copies, on="subject_id", how="inner", sort=False))
     rows = df.pop("_row").to_numpy()
     reps = reps0[rows]
     gate_mask = gate_mask0[rows]
