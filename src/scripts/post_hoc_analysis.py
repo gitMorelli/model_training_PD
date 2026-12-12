@@ -26,26 +26,22 @@ from src.utils.file_utils import tee_stdout
 from src.utils.evaluation.analysis import get_threshold_from_results_df
 from src.utils.others import set_randomicity
 
-MAP_PREFIXES = {
-    'pre': 'pre',
-    'all': '',
-}
 
 HOME_PATH = "/home/a_morelli/models/model_training_logs/PD/"
-def get_input_file_path(name):
+def get_input_folder_path(name):
     if name=="FE":
         input_file = os.path.join(HOME_PATH, "feature_extraction/17092026/trained_models/xgb/v_13")
     elif name=="deep":
-        input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_27")
+        input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_30")
         #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_26")
     return input_file
 
 params = {
     #input info
-    "input_file":get_input_file_path("deep"), 
+    "input_folder":get_input_folder_path("deep"), 
     "per_modality": ['all_combinations'], #if "all_combinations" combinations are built
     #,'X_window','digit_window','text_window'
-    "per_censoring" : [-5,-3,0,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
+    "per_censoring" : [-5,-3,-1,0,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
     #recall to use (before diagnosis) negative values for case_dt and  positive values for censoring_dt 
     "time_axis": "case_dt", # "case_dt", "censoring_dt", "age"
     "thresholds" : {
@@ -68,11 +64,7 @@ map_axis_to_threshold_time = {
 VERBOSE = True 
   
 
-def main(path=None):
-
-    params_path = os.path.join(params['input_file'], "exp_params.pkl")
-    with open(params_path, "rb") as f:
-        exp_params = pickle.load(f)
+def main(path=None, modality=None, exp_params=None):
 
     all_predictions_path = os.path.join(path, "per_step_predictions.csv")
     if not os.path.exists(all_predictions_path):
@@ -80,7 +72,9 @@ def main(path=None):
         no_sequence_analysis(path)
         return
         
-    df = pd.read_csv(path) 
+    df = pd.read_csv(all_predictions_path) 
+    #drop case_dt
+    df = df.drop(columns=['case_dt'], errors='ignore')
     print(f"[INFO] Loaded predictions df, columns: {df.columns}, shape: {df.shape}")
     #has columns -> true_label, predicted_label, probability_0, probability_1, unique_id, slot
     #may have "time" (time before censoring in risk models), "hazard_{k}" (in risk models) and "has_modality_data" (tells if the row had data for the modality 
@@ -92,27 +86,17 @@ def main(path=None):
     #convert the set column to int
     df['set'] = df['set'].astype(int)
 
-    #select split to consider
-    df = df[df['split']==params['split_to_examine']]
-    #count the rows with missing values in the predicted_label column for the two 'true_label' classes
-    missing_predicted_label = df[df['predicted_label'].isna()].groupby('true_label').size()
-    print(f"Missing predicted_label counts by true_label:\n{missing_predicted_label}")
-    #drop rows with missing predicted_label values
-    df = df.dropna(subset=['predicted_label'])
-
     #load data from case_dt, censoring_dt, age_dt
-    df = load_external_data(df, exp_params)
+    df = load_external_data(df, exp_params, params)
+    
     #compute matched df
     matched_ids = get_matched_ids(df,exp_params, split=params['split_to_examine'])
     df_matched = df[df['unique_id'].isin(matched_ids)]
 
     subfolder = 'posthoc_analysis'
-    if path is not None:
-        local_save_path = os.path.join(os.path.dirname(path), subfolder)
-    else:
-        local_save_path = os.path.join(os.path.dirname(params['input_file']), subfolder)
-    local_save_path = os.path.join(local_save_path, params['split_to_examine'],'axis_' + params['time_axis'])
-    params['per_censoring'] = force_censoring_parameters(local_save_path)
+    local_save_path = os.path.join(path, subfolder,'axis_' + params['time_axis'])
+    if params['split_to_examine'] == 'test': #i load the correct time intervals from the subfolders -> i am sure there are no misalignements
+        params['per_censoring'] = force_censoring_parameters(local_save_path)
 
     if params['split_to_examine'] == 'val':
         all_thresholds = params['thresholds'] #on val i do the analysis for different thresholds
@@ -123,6 +107,7 @@ def main(path=None):
         threshold_dict = {}
     elif params['split_to_examine'] == 'test':
         #load the threshold_dict from the validation set
+        print(f"[INFO] Loading threshold_dict from validation set")
         threshold_dict_path =  os.path.join(os.sep.join('val' if part == 'test' else part for part in local_save_path.split(os.sep)),
                                             "threshold_dict.pkl")
         with open(threshold_dict_path, "rb") as f:
@@ -136,7 +121,7 @@ def main(path=None):
             log_path = os.path.join(combination_path, f"stats.txt")
             with tee_stdout(log_path):
 
-                print(f"[INFO] Analyzing results for censoring time {c} and threshold {t}", flush=True)
+                print(f"[INFO] Analyzing results for censoring time {cens} and threshold {t}", flush=True)
                 print(f"[INFO] Using time axis: {params['time_axis']}", flush=True)
 
                 if cens=='inf':
@@ -153,7 +138,7 @@ def main(path=None):
                     value = all_thresholds[t]
                 print(f"[INFO] Threshold value to use for analysis: {value}", flush=True)
 
-                result_df = select_data_n_years_before_diagnosis(df, dt_years=t, time_column=params['time_axis'])
+                result_df = select_data_n_years_before_diagnosis(df, dt_years=c, time_column=params['time_axis'])
                 all_probs, all_preds, all_labels = extract_probs_labels_from_results_df(result_df, time_column=params['time_axis'])
 
                 out_analysis = analyze_results(all_probs, all_labels, df, split=params['split_to_examine'],target=value, strategy=t, plot=True, 
@@ -164,7 +149,7 @@ def main(path=None):
                     #get the threshold from the results, I'll use it for the test evaluation
                     threshold_dict[(c, t)] = threshold
 
-                result_df_matched = select_data_n_years_before_diagnosis(df_matched, dt_years=t, time_column=params['time_axis'])
+                result_df_matched = select_data_n_years_before_diagnosis(df_matched, dt_years=c, time_column=params['time_axis'])
                 all_probs_matched, all_preds_matched, all_labels_matched = extract_probs_labels_from_results_df(result_df_matched, time_column=params['time_axis'])
 
                 print(f"[INFO] Analyzing matched data using same threshold established for unbalanced data {value}", flush=True)
@@ -201,14 +186,15 @@ def main(path=None):
             for upperbound in params['per_censoring']:
 
                 if upperbound=='inf':
-                    upperbound = np.inf
+                    u = np.inf
                 else:
-                    upperbound = float(upperbound)
+                    u = float(upperbound)
 
-                df_filtered = select_data_n_years_before_diagnosis(df, dt_years=upperbound, time_column=params['time_axis'])
+                df_filtered = select_data_n_years_before_diagnosis(df, dt_years=u, time_column=params['time_axis'])
                 res = binned_metrics(df_filtered, n_steps=10,step_is_years=False, group_column="set",
                                 threshold=threshold, alpha=0.05, n_boot=2000)
-                plot_binned_metrics(res, save_path=local_save_path, save_name=f"binned_metrics_upperbound={upperbound}_threshold={threshold}")
+                u_name = int(upperbound) if upperbound != 'inf' else 'inf'
+                plot_binned_metrics(res, save_path=local_save_path, save_name=f"binned_metrics_upperbound={u_name}")
             
 
 # MARK: Helpers
@@ -219,7 +205,7 @@ def get_reference_age_for_threshold(df_source):
     filtered_df = filtered_df.loc[filtered_df.groupby('unique_id')['case_dt'].idxmax()]
     return filtered_df['age'].mean()
 
-def load_external_data(df_source, exp_params):
+def load_external_data(df_source, exp_params, params):
     '''
     load: the age at each q, the censoring time at each q and the case_dt at each q
     '''
@@ -233,6 +219,23 @@ def load_external_data(df_source, exp_params):
         print(f"[WARNING] list_of_ids_paths contains 'model', using absolute path instead of relative path: {csv_path}")
         csv_path = return_file_paths('PD', False, False)[0]
     csv_data = pd.read_parquet(csv_path)
+    #print('df','case_dt' in df.columns)
+    #print('csv_data','case_dt' in csv_data.columns)
+
+    #merge split information from csv to df
+    df = df.merge(csv_data[['unique_id', 'split']], on='unique_id', how='left', validate='many_to_one')
+    #select split to consider
+    df = df[df['split']==params['split_to_examine']]
+    #count the rows with missing values in the predicted_label column for the two 'true_label' classes
+    missing_predicted_label = df[df['predicted_label'].isna()].groupby('true_label').size()
+    print(f"Missing predicted_label counts by true_label:\n{missing_predicted_label}")
+    #drop rows with missing predicted_label values
+    df = df.dropna(subset=['predicted_label'])
+
+    #rename slot to q, convert to int and sum 1, then show unique values
+    df = df.rename(columns={'slot': 'q'})
+    df['q'] = df['q'].astype(int) + 1   
+    print(f"[INFO] Unique values in the q column after renaming and adjusting: {df['q'].unique()}", flush=True)
     
     from src.utils.tabular_data_utils import _force_dt_values, _force_age_values, _force_censoring_dt_values
     csv_data = _force_dt_values(csv_data, csv_path)
@@ -285,6 +288,7 @@ def load_external_data(df_source, exp_params):
 
     df, _ = merge_quarter_data(df, csv_data)
     print(f"[INFO] Merged external data, resulting df shape: {df.shape}, columns: {df.columns}", flush=True)
+    return df
 
 def groups_without_case_control(df, group_column="group", label_column="true_label",
                            return_ids=False, target_label=1):
@@ -327,6 +331,8 @@ def force_censoring_parameters(local_save_path):
 
 # MARK: Analysis from per_step predictions
 def select_data_n_years_before_diagnosis(result_df_source, dt_years=0, time_column='case_dt'):
+    if dt_years == 'inf':
+        dt_years = np.inf
     result_df = result_df_source.copy()
     #eliminate rows that have nan time_column
     result_df = result_df[~result_df[time_column].isna()]
@@ -367,110 +373,28 @@ def get_args():
 if __name__ == "__main__":
     set_randomicity(params['seed'])
     #check if params['input_file'] is a directory or a file
-    is_directory = os.path.isdir(params['input_file'])
+    is_directory = os.path.isdir(params['input_folder'])
     if is_directory:
-        if params['per_modality'] == 'all_combinations':
-            modalities = build_modality_names(params['filter_modality'])
+        params_path = os.path.join(params['input_folder'], "exp_params.pkl")
+        with open(params_path, "rb") as f:
+            exp_params = pickle.load(f)
+
+        if 'all_combinations' in params['per_modality']:
+            data_modalities=exp_params["data_modality"]
+            unique_modalities = list(set(data_modalities))
+            print(f"[INFO] Unique modalities for this model: {unique_modalities}")
+            modalities = build_modality_names(unique_modalities)
         else:
             modalities = params['per_modality']
         for m in modalities:
             print(f"Running analysis for modality combination: {m}")
-            path = os.path.join(params['input_file'], m)
-            main(path=path)
+            path = os.path.join(params['input_folder'], 'evaluation_on_' + params['split_to_examine'],m)
+            if not os.path.exists(path):
+                print(f"[WARNING] Path {path} does not exist, skipping modality {m}") #should skip the combinations that are not in 
+                #the correct order (eg X+digit is present but not digit+X)
+                continue
+            main(path=path, modality=m,exp_params=exp_params)
     else:
         main()
 
 
-def pieces():
-    strategy = THRESHOLD_MODE
-    target_recall = THRESHOLD_TARGET
-    pos_label = 1
-    threshold = None
-    if RUN_ON=='test': # I get the threshold from the validation set, and use it for the test evaluation
-        load_probs_path = os.path.dirname(log_path)
-        log_probs_path = os.path.join(load_probs_path, "predictions_pre.csv")
-        try:
-            val_probs_df = pd.read_csv(log_probs_path)
-        except FileNotFoundError:
-            print("[ERROR] File not found: predictions_pre.csv -> you need to run the validation set first", flush=True)
-            return
-        val_probs_df = val_probs_df[val_probs_df['split']=='val']
-        val_probs_df = val_probs_df.dropna(subset=['predicted_label'])
-        #get the probabilities and labels
-        all_probs = val_probs_df[['probability_0', 'probability_1']].values
-        all_labels = val_probs_df['true_label'].values
-        threshold = get_threshold_from_results_df(val_probs_df, split='val', 
-                                                    strategy=THRESHOLD_MODE, target=THRESHOLD_TARGET, pos_label=1, threshold=None)
-        print("[INFO] Using threshold from validation set for test evaluation (from pre-diagnosis data)", flush=True)
-        print(f"[INFO] Modality is {THRESHOLD_MODE}, Target is {THRESHOLD_TARGET}, Computed threshold: {threshold}", flush=True)
-
-    
-    #analysis on all timesteps (all_matched)
-    results_df, all_probs, all_preds, all_labels = results[group_name]
-    analyze_results(all_probs, all_labels, results_df, split="validation",
-                    pos_label=pos_label, threshold=threshold, strategy=strategy,
-                    target=target_recall, plot=True, out_dir_path=save_path)
-
-    if exp_params.get('cross_sectional_train', False) and results_df_per_step is not None:
-        steps = results_df_per_step[group_name]
-        analyze_results(steps[['probability_0', 'probability_1']].values, steps['true_label'].values, steps,
-                        split=f"per_step_{exp_params.get('cross_sectional_per_step', 'step')}_validation",
-                        pos_label=pos_label, threshold=threshold,
-                        strategy=strategy, target=target_recall, plot=False, out_dir_path=save_path)
-    
-    if exp_params['matched_validation']:
-        results_df_matched, all_probs_matched, all_preds_matched, all_labels_matched = get_results_matched(results_df, exp_params)
-        analyze_results(all_probs_matched, all_labels_matched, results_df_matched, split="matched_validation",
-                        pos_label=pos_label, threshold=threshold, strategy=strategy,
-                        target=target_recall, plot=False, out_dir_path=save_path)
-
-    #analysis on all pre_diagnosis
-    if results_df_pre_diagnosis is not None:
-        #i have computed them in a separate forward pass, simply take the result
-        results_df_pre, all_probs_pre, all_preds_pre, all_labels_pre = results_df_pre_diagnosis[group_name]
-    elif results_df_per_step is not None:
-        #i have to compute them from the results_df_per_step
-        results_df_pre, all_probs_pre, all_preds_pre, all_labels_pre = get_pre_diagnosis_only_results(results_df_per_step[group_name], exp_params)
-    else:
-        print("[INFO] No pre-diagnosis results available for analysis, both results_df_pre_diagnosis and results_df_per_step are None", flush=True)
-    superimpose_on = {
-        'pr': os.path.join(save_path, f"pr_curve_validation.npz"),
-        'roc': os.path.join(save_path, f"roc_curve_validation.npz")
-    }
-    analyze_results(all_probs_pre, all_labels_pre, results_df_pre, split="pre_diagnosis_validation",
-                                pos_label=pos_label, threshold=threshold, strategy=strategy,
-                                target=target_recall, plot=True, out_dir_path=save_path, superimpose_on=superimpose_on)
-    if exp_params['matched_validation']:
-        results_df_matched_pre, all_probs_matched_pre, all_preds_matched_pre, all_labels_matched_pre = get_results_matched(results_df_pre, exp_params)
-        analyze_results(all_probs_matched_pre, all_labels_matched_pre, results_df_matched_pre, split="matched_pre_diagnosis_validation",
-                        pos_label=pos_label, threshold=threshold, strategy=strategy,
-                        target=target_recall, plot=False, out_dir_path=save_path)
-
-    #longitudinal analysis
-    if results_df_per_step is not None: #the trained model returns predictions per step, i can aggregate those
-        options = {"class_names": ("negative", "positive"), "min_count": 1}
-        results_to_process = results_df_per_step[group_name]
-        plot_probability_trajectories(results_to_process, n_steps=20,save_path=save_path,save_name=f"probability_trajectories", **options)
-        #keep only pre_diagnosis predictions for the longitudinal analysis
-        results_to_process_pre = results_to_process[results_to_process['case_dt'] < 0]
-        plot_probability_trajectories(results_to_process_pre, n_steps=10, save_path=save_path,save_name=f"probability_trajectories_pre_diagnosis", **options)
-        #save the per_step results in a csv file
-        results_to_process.to_csv(os.path.join(save_path, f"per_step_predictions.csv"), index=False)
-        if exp_params.get('risk_model', False):
-            # the interval edges the hazard_k columns refer to, for src/scripts/risk_analysis.py
-            with open(os.path.join(save_path, "risk_intervals.json"), "w") as f:
-                json.dump({"interval_cuts": [float(c) for c in exp_params['risk_interval_cuts']],
-                            "horizon": float(exp_params.get('risk_horizon', 10.0)),
-                            "eval_horizons": [float(h) for h in (exp_params.get('risk_eval_horizons')
-                                                                    or [exp_params.get('risk_horizon', 10.0)])]},
-                            f, indent=2)
-
-    if results_training is not None:
-        results_df_train, all_probs, all_preds, all_labels = results_training[group_name]
-        analyze_results(all_preds, all_labels, results_df, split="train")
-
-        #concatenate the result dataframes
-        results_complete = pd.concat([results_df, results_df_train], ignore_index=True)
-        results_df = results_complete.copy()
-    
-    store_results(csv_data, results_df, results_df_pre, save_path,exp_params, group_name=group_name)

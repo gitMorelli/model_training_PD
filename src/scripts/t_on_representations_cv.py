@@ -82,7 +82,7 @@ params = {
     # with the same subject_id. Used for training at the subject level only; every score
     # (held-out folds, val) is on the originals. Absent column = no copies.
     "copy_col": "copy",
-    "copies_per_person": None,   # number of copies per person (0 = no copies, use own), None = all availabel copies
+    "copies_per_person": 2,   # number of copies per person (0 = no copies, use own), None = all availabel copies
 
     "search_space": {
         "model_params": {

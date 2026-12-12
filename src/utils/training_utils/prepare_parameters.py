@@ -303,7 +303,7 @@ def get_optimization_groups(model_name,exp_params):
 #['classifier','vision_model.features.6','vision_model.features.7','vision_model.final_norm'], #['all'],#['classifier','layer4'],#['all','classifier'], #Update it for every model
     #['stages.3', 'stages.4', 'head', 'projector', 'classifier']
 
-
+# MARK: Input modalities
 def get_input_modality(name):
     if name=='mixed_view':
         return ['X_crop', 'digit_full', 'digit_crop', 'digit', 'digit', 'digit', 'text_full', 'text_crop', 'text', 'text', 'text']
