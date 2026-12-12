@@ -38,7 +38,7 @@ def get_input_folder_path(name):
 params = {
     #input info
     "input_folder":get_input_folder_path("deep"), 
-    "per_modality": ['X_window+digit_window+text_window'], #if "all_combinations" combinations are built
+    "per_modality": ['all_combinations'],#['X_window+digit_window+text_window'], #if "all_combinations" combinations are built
     #,'X_window','digit_window','text_window'
     "per_censoring" : [-5,-3,-1,0,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
     #recall to use (before diagnosis) negative values for case_dt and  positive values for censoring_dt 
@@ -303,8 +303,8 @@ def get_matched_ids(df_source,exp_params, split='val'):
     #get the unique_ids of the df_source that are in the split
     df_split = df_source[df_source['split']==split]
     #get the unique_ids of the df_split that are in the exclusion_set
-    df_split = df_split[df_split['unique_id'].isin(exclusion_set)]
-    exclusion_ids = df_split['unique_id'].unique()
+    df_excluded = df_split[df_split['unique_id'].isin(exclusion_set)]
+    exclusion_ids = df_excluded['unique_id'].unique()
     all_ids = df_split['unique_id'].unique()
     matched_ids = list(set(all_ids) - set(exclusion_ids))
     return matched_ids

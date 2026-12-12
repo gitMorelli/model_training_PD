@@ -8,7 +8,7 @@ from src.utils.data_loading.absolute_path_helpers import return_pattern_df_path
 def build_pattern_sampler(params):
     time_axis = params.get('time_axis', None) #can be case (time before diagnosis for the case), control (time before diagnosis for the control), or age
     years_before_diagnosis = params.get('censor_time', None) #pre_diagnosis, all_matched, 5y, ..
-    case_pattern_matching = params.get('case_pattern_matching', None) 
+    case_pattern_matching = params.get('case_pattern_matching', None) #random_controls
     #random_controls selects at random from any available control pattern, own selects the case pattern 
     filter_modality = params.get('filter_modality', None) #if not None, it will filter the pattern_df to only keep the specified modality (hand_sentences_full, hand, X, number, number_random)
     modality_map = {
@@ -30,17 +30,19 @@ def build_pattern_sampler(params):
     pattern_df['group'] = pattern_df['unique_id'].str.split('_').str[1]
 
     #force the time_axis
-    time_columns = ['case_dt', 'case_dt_case']
     time_column_map = {
         'case': 'case_dt',
         'control': 'case_dt_case',
     }
     pattern_df['time_axis'] = pattern_df[time_column_map.get(time_axis, 'case_dt')]
 
+    #add the drop columns
+    pattern_df['drop'] = 0
+
     #exclude rows with time_axis values greater than the specified years_before_diagnosis
     if years_before_diagnosis == 'pre_diagnosis':
         time_before_diag = 0
-    elif years_before_diagnosis == 'all_matched':
+    elif years_before_diagnosis in ['all_matched', 'all']:
         time_before_diag = np.inf
     else: #will be in the format of 5y, 10y, 15y, etc
         time_before_diag = -int(years_before_diagnosis[:-1]) 
@@ -48,39 +50,41 @@ def build_pattern_sampler(params):
     pattern_df = pattern_df.dropna(subset=['time_axis'])
     pattern_df = pattern_df[pattern_df['time_axis'] <= time_before_diag]
 
-
     # Keep only (unique_id, q) pairs in which the filter_modality is present (num_chunks>0)
     # All modalities' rows for those pairs are kept.
     if filter_modality is not None:
-        sel = (pattern_df["mod"] == modality_map[filter_modality]) & (pattern_df["num_chunks"] > 0)
-        pairs = pattern_df.loc[sel, ["unique_id", "q"]].drop_duplicates()
-        pattern_df = pattern_df.merge(pairs, on=["unique_id", "q"], how="inner")
+        has = (pattern_df["mod"] == modality_map[filter_modality]) & (pattern_df["num_chunks"] > 0)
+        keep = has.groupby([pattern_df["unique_id"], pattern_df["q"]]).transform("any")
+        pattern_df["drop"] = (~keep).astype(int)
 
     check_nonempty(pattern_df, "filtering by time_axis and modality")
 
-    #get all the values of the case_id column 
-    unique_case_ids = pattern_df['case_id'].unique()
-    #get all the unique_ids with case_control==True 
-    unique_case_ids_after_filtering = pattern_df[pattern_df['case_control'] == True]['unique_id'].unique()
+    kept = pattern_df["drop"] == 0
+    #get all the values of the case_id column (among rows still kept)
+    unique_case_ids = pattern_df.loc[kept, "case_id"].unique()
+    #get all the unique_ids with case_control==True (among rows still kept)
+    unique_case_ids_after_filtering = pattern_df.loc[kept & (pattern_df["case_control"] == True), "unique_id"].unique()
     #get the unique_case_ids that are no more present
     missing_case_ids = set(unique_case_ids) - set(unique_case_ids_after_filtering)
     print(len(unique_case_ids), len(unique_case_ids_after_filtering), len(missing_case_ids))
-    print(f"[DEBUG] Missing case_ids after filtering: {missing_case_ids}; removing those and controls")
-    #remove all the rows with case_id in missing_case_ids
-    pattern_df = pattern_df[~pattern_df['case_id'].isin(missing_case_ids)]
+    print(f"[DEBUG] Missing case_ids after filtering: {missing_case_ids}; flagging those and controls")
+    #flag all the rows with case_id in missing_case_ids
+    pattern_df.loc[pattern_df["case_id"].isin(missing_case_ids), "drop"] = 1
 
     #build the control sequences, they always intersect the case
-    # -> select only control_id,q groups that have at least one modality in common with the case (i.e. num_intersection>0)
+    # -> flag control_id,q groups that have no modality in common with the case (i.e. num_intersection==0)
     #cases are always kept, since they will always intersect with themselves
+    kept = pattern_df["drop"] == 0
     group_has_intersection = (
-        (pattern_df["num_intersection"] > 0)
+        ((pattern_df["num_intersection"] > 0) & kept)
         .groupby([pattern_df["unique_id"], pattern_df["q"]])
         .transform("any")
     )
-    pattern_df = pattern_df[group_has_intersection]
+    pattern_df.loc[~group_has_intersection, "drop"] = 1
 
-    #keep only the unique_id and group columns, give the frequencies of the group sizes
-    group_sizes = pattern_df[['unique_id', 'group']].drop_duplicates().groupby('group').size()
+    #keep only the unique_id and group columns, give the frequencies of the group sizes (kept rows only)
+    kept = pattern_df["drop"] == 0
+    group_sizes = pattern_df.loc[kept, ["unique_id", "group"]].drop_duplicates().groupby("group").size()
     print(f"[DEBUG] Group sizes: {group_sizes.value_counts().sort_index()}")
 
 
@@ -107,14 +111,18 @@ def check_nonempty(df, step):
     return df
 
 class PatternSampler:
-    def __init__(self, bank, uids, pools, seed=None):
+    def __init__(self, bank, uids, pools, seed=None, val_bank=None):
         """
-        bank:  (S, L) bool array, row i = own pattern of uids[i]
-        uids:  list of S unique_ids
-        pools: dict uid -> list of uids whose patterns form its training pool
-               (subjects missing from `pools` train on their own pattern)
+        bank:     (S, L) bool array, row i = own pattern of uids[i], built from drop==0 rows (used for train)
+        val_bank: (S, L) bool array, row i = own pattern of uids[i], built from every row with
+                  num_chunks>0, flagged or not (used for val). Defaults to `bank`.
+        uids:     list of S unique_ids (rows of both banks)
+        pools:    dict uid -> list of uids whose patterns form its training pool
+                  (subjects missing from `pools` train on their own pattern)
         """
         self.bank = bank
+        self.val_bank = bank if val_bank is None else val_bank
+        assert self.val_bank.shape == self.bank.shape, "bank and val_bank must have the same shape"
         self.uids = np.asarray(uids, dtype=object)   # bank row i  <->  self.uids[i]
         self.row = {u: i for i, u in enumerate(uids)}
 
@@ -139,24 +147,38 @@ class PatternSampler:
             self._rng_pid = os.getpid()
 
     @classmethod
-    def from_df(cls, df, n_q=None, seed=None, case_pattern_matching="random_controls"):
-        #get unique_controls
-        unique_controls = df[df['case_control'] == False]['unique_id'].unique()
-
+    def from_df(cls, df, n_q=None, seed=None, case_pattern_matching="random_controls",
+                drop_column="drop", chunks_column="num_chunks"):
         n_q = int(df["q"].max()) if n_q is None else n_q
         q = df["q"].to_numpy().astype(int)
         assert q.min() >= 1 and q.max() <= n_q, "q must be in 1..n_q"
 
-        # Own pattern for every subject: bank[s, q-1] = 1 if any row has that q
+        # rows used for train (drop==0) and for val (num_chunks>0, whatever drop says)
+        if drop_column in df.columns:
+            kept = (df[drop_column] == 0).to_numpy()
+        else:
+            kept = np.ones(len(df), dtype=bool)
+        has_chunks = (df[chunks_column].fillna(0) > 0).to_numpy()
+
+        # one bank row per subject seen in df (flagged or not), shared by both banks
         uids = pd.Index(df["unique_id"].unique())
+        row_of = uids.get_indexer(df["unique_id"])
+
+        # train bank: bank[s, q-1] = 1 if any kept row has that q (same rule as before)
         bank = np.zeros((len(uids), n_q), dtype=bool)
-        bank[uids.get_indexer(df["unique_id"]), q - 1] = True #sets the own pattern for each subject in the bank
+        bank[row_of[kept], q[kept] - 1] = True
+
+        # val bank: val_bank[s, q-1] = 1 if any row with num_chunks>0 has that q
+        val_bank = np.zeros((len(uids), n_q), dtype=bool)
+        val_bank[row_of[has_chunks], q[has_chunks] - 1] = True
 
         # Subject -> group (each subject must belong to exactly one group)
-        grp = df.drop_duplicates("unique_id").set_index("unique_id")["group"]
         assert df.groupby("unique_id")["group"].nunique().max() == 1
 
-        controls = set(unique_controls)
+        # pools are built from kept rows only, so flagged controls never enter a case's pool
+        df_kept = df[kept]
+        grp = df_kept.drop_duplicates("unique_id").set_index("unique_id")["group"]
+        controls = set(df_kept.loc[df_kept["case_control"] == False, "unique_id"])
         is_ctrl = grp.index.isin(list(controls))
         ctrl_by_group = grp[is_ctrl].groupby(grp[is_ctrl]).groups   # group -> control uids
 
@@ -173,7 +195,7 @@ class PatternSampler:
         else:
             raise ValueError(f"Unknown case_pattern_matching: {case_pattern_matching}")
 
-        return cls(bank, list(uids), pools, seed=seed)
+        return cls(bank, list(uids), pools, seed=seed, val_bank=val_bank)
 
     def sample(self, uids, split, return_source=False):
         self._ensure_worker_rng()
@@ -184,23 +206,24 @@ class PatternSampler:
         rows = np.fromiter((self.row[u] for u in uids), dtype=int, count=len(uids))
         if split == "val":
             src = rows                                   # own pattern
+            out = self.val_bank[src]                     # every step with num_chunks>0
         else:
             lo, hi = self.ptr[rows], self.ptr[rows + 1]
             pick = lo + (self.rng.random(len(rows)) * (hi - lo)).astype(int)
             src = self.pool_idx[pick]                    # row of the subject whose pattern was drawn
+            out = self.bank[src]                         # drop==0 steps only
 
-        out = self.bank[src]
         src_ids = self.uids[src]
 
         if single:
             out, src_ids = out[0], src_ids[0]
         return (out, src_ids) if return_source else out
-    
+
     def all_patterns(self, uids, split="train", return_source=False):
         """
         All candidate patterns for each subject, instead of one random draw.
-        split="train": every pattern in the subject's pool  -> (P, n_q), P = pool size
-        split="val":   only the own pattern                 -> (1, n_q)
+        split="train": every pattern in the subject's pool (drop==0 rows) -> (P, n_q), P = pool size
+        split="val":   only the own pattern (all num_chunks>0 rows)       -> (1, n_q)
         Single uid -> one array; list of uids -> list of arrays (pool sizes differ).
         """
         single = not isinstance(uids, (list, tuple, np.ndarray, pd.Index))
@@ -212,12 +235,12 @@ class PatternSampler:
             r = self.row[u]
             if split == "val":
                 src = np.array([r])
+                outs.append(self.val_bank[src])
             else:
                 src = self.pool_idx[self.ptr[r]:self.ptr[r + 1]]
-            outs.append(self.bank[src])
+                outs.append(self.bank[src])
             srcs.append(self.uids[src])
 
         if single:
             outs, srcs = outs[0], srcs[0]
         return (outs, srcs) if return_source else outs
-
