@@ -5,7 +5,11 @@ import torch
 
 from src.utils.data_loading.absolute_path_helpers import return_pattern_df_path
 
-def build_pattern_sampler(params):
+def build_pattern_sampler(params, legacy=None):
+    #legacy=True: val patterns use only drop==0 steps, as before the drop column (train is unchanged)
+    #if not passed it is read from params['legacy_pattern_sampling'] (default False)
+    if legacy is None:
+        legacy = bool(params.get('legacy_pattern_sampling', False))
     time_axis = params.get('time_axis', None) #can be case (time before diagnosis for the case), control (time before diagnosis for the control), or age
     years_before_diagnosis = params.get('censor_time', None) #pre_diagnosis, all_matched, 5y, ..
     case_pattern_matching = params.get('case_pattern_matching', None) #random_controls
@@ -89,7 +93,9 @@ def build_pattern_sampler(params):
     print(f"[DEBUG] Group sizes: {group_sizes.value_counts().sort_index()}")
 
 
-    sampler = PatternSampler.from_df(pattern_df, case_pattern_matching=case_pattern_matching, n_q=13) #cause the max_q is 12 after filtering with pre_diag and 
+    print(f"[DEBUG] Pattern sampler legacy mode: {legacy}")
+    sampler = PatternSampler.from_df(pattern_df, case_pattern_matching=case_pattern_matching, n_q=13,
+                                     legacy=legacy) #cause the max_q is 12 after filtering with pre_diag and 
     #i want anyway to keep the max_q as 13
 
     # once, e.g. at the top of _make_subject_sequence_builder
@@ -112,17 +118,20 @@ def check_nonempty(df, step):
     return df
 
 class PatternSampler:
-    def __init__(self, bank, uids, pools, seed=None, val_bank=None):
+    def __init__(self, bank, uids, pools, seed=None, val_bank=None, legacy=False):
         """
         bank:     (S, L) bool array, row i = own pattern of uids[i], built from drop==0 rows (used for train)
         val_bank: (S, L) bool array, row i = own pattern of uids[i], built from every row with
                   num_chunks>0, flagged or not (used for val). Defaults to `bank`.
+        legacy:   default for sample/all_patterns: if True the val split uses `bank`
+                  (drop==0 steps only), as before the drop column.
         uids:     list of S unique_ids (rows of both banks)
         pools:    dict uid -> list of uids whose patterns form its training pool
                   (subjects missing from `pools` train on their own pattern)
         """
         self.bank = bank
         self.val_bank = bank if val_bank is None else val_bank
+        self.legacy = bool(legacy)
         assert self.val_bank.shape == self.bank.shape, "bank and val_bank must have the same shape"
         self.uids = np.asarray(uids, dtype=object)   # bank row i  <->  self.uids[i]
         self.row = {u: i for i, u in enumerate(uids)}
@@ -149,7 +158,7 @@ class PatternSampler:
 
     @classmethod
     def from_df(cls, df, n_q=None, seed=None, case_pattern_matching="random_controls",
-                drop_column="drop", chunks_column="num_chunks"):
+                drop_column="drop", chunks_column="num_chunks", legacy=False):
         n_q = int(df["q"].max()) if n_q is None else n_q
         q = df["q"].to_numpy().astype(int)
         assert q.min() >= 1 and q.max() <= n_q, "q must be in 1..n_q"
@@ -196,13 +205,20 @@ class PatternSampler:
         else:
             raise ValueError(f"Unknown case_pattern_matching: {case_pattern_matching}")
 
-        return cls(bank, list(uids), pools, seed=seed, val_bank=val_bank)
+        return cls(bank, list(uids), pools, seed=seed, val_bank=val_bank, legacy=legacy)
 
-    def sample(self, uids, split, return_source=False, legacy=False):
+    def _own_bank(self, legacy=None):
+        # bank used for the val split: drop==0 steps (legacy) or every step with num_chunks>0
+        if legacy is None:
+            legacy = getattr(self, "legacy", False)   # samplers pickled before this attribute existed
+        return self.bank if legacy else self.val_bank
+
+    def sample(self, uids, split, return_source=False, legacy=None):
         """
         One pattern per subject.
         split="val":   own pattern; every step with num_chunks>0, flagged or not
-                       (legacy=True: own drop==0 steps only, as before the drop column)
+                       (legacy=True: own drop==0 steps only, as before the drop column;
+                        legacy=None uses the value set when the sampler was built)
         otherwise:     random draw from the subject's pool, drop==0 steps only
         """
         self._ensure_worker_rng()
@@ -214,7 +230,7 @@ class PatternSampler:
         if split == "val":
             src = rows                                   # own pattern
             # every step with num_chunks>0, or drop==0 steps only in legacy mode
-            out = (self.bank if legacy else self.val_bank)[src]
+            out = self._own_bank(legacy)[src]
         else:
             lo, hi = self.ptr[rows], self.ptr[rows + 1]
             pick = lo + (self.rng.random(len(rows)) * (hi - lo)).astype(int)
@@ -227,12 +243,13 @@ class PatternSampler:
             out, src_ids = out[0], src_ids[0]
         return (out, src_ids) if return_source else out
 
-    def all_patterns(self, uids, split="train", return_source=False, legacy=False):
+    def all_patterns(self, uids, split="train", return_source=False, legacy=None):
         """
         All candidate patterns for each subject, instead of one random draw.
         split="train": every pattern in the subject's pool (drop==0 rows) -> (P, n_q), P = pool size
         split="val":   only the own pattern (all num_chunks>0 rows)       -> (1, n_q)
                        legacy=True: own drop==0 rows only, as before the drop column
+                       (legacy=None uses the value set when the sampler was built)
         Single uid -> one array; list of uids -> list of arrays (pool sizes differ).
         """
         single = not isinstance(uids, (list, tuple, np.ndarray, pd.Index))
@@ -244,7 +261,7 @@ class PatternSampler:
             r = self.row[u]
             if split == "val":
                 src = np.array([r])
-                outs.append((self.bank if legacy else self.val_bank)[src])
+                outs.append(self._own_bank(legacy)[src])
             else:
                 src = self.pool_idx[self.ptr[r]:self.ptr[r + 1]]
                 outs.append(self.bank[src])
