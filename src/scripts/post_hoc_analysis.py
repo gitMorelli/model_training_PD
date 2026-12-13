@@ -31,14 +31,14 @@ def get_input_folder_path(name):
     if name=="FE":
         input_file = os.path.join(HOME_PATH, "feature_extraction/17092026/trained_models/xgb/v_13")
     elif name=="deep":
-        input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_31")
+        input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_30")
         #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_26")
     return input_file
 
 params = {
     #input info
     "input_folder":get_input_folder_path("deep"), 
-    "per_modality": ['all_combinations'],#['X_window+digit_window+text_window'], #if "all_combinations" combinations are built
+    "per_modality": ['X_window+digit_window+text_window'],#['X_window+digit_window+text_window'], #if "all_combinations" combinations are built
     #,'X_window','digit_window','text_window'
     "per_censoring" : [-5,-3,-1,0,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
     #recall to use (before diagnosis) negative values for case_dt and  positive values for censoring_dt 

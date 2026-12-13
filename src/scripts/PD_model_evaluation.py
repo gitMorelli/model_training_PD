@@ -100,7 +100,7 @@ def main(exp_params):
 
         #load grid_files for selecting chunks from the images during the dataloading
         grid_dict = load_grid_dict(exp_params)
-        pattern_sampler = build_pattern_sampler(exp_params) #pattern sampler is a tuple (sampler, chunk_lookup)
+        pattern_sampler = build_pattern_sampler(exp_params, legacy=False) #pattern sampler is a tuple (sampler, chunk_lookup)
 
         exp_params['norm_mu'],exp_params['norm_std'] = get_mu_std(exp_params, verbose=VERBOSE)
 

@@ -2221,7 +2221,86 @@ def predict_from_pattern_w_modalities(filter=None,how='rep',w_counts=False, chec
 
     train_and_evaluate(pre_df_train, pre_df_val, availability_dict, model="rf")
     
+def compare_predictions_diff_sampling():
+    source_path = "/home/a_morelli//models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_30/evaluation_on_val/X_window+digit_window+text_window"
+    legacy_path = os.path.join(source_path, "per_step_predictions_legacy.csv")
+    new_path = os.path.join(source_path, "per_step_predictions.csv")
 
+    pred_column="predicted_label"
+    true_label_column="true_label"
+
+    legacy_df = pd.read_csv(legacy_path)
+    new_df = pd.read_csv(new_path)
+
+    #check correlation between length of sequence and the predicted probability of label 1
+    def check_seq_len_correlation(legacy_df):
+        #check if the prediction correlates with the sequence length (the number of rows for each unique_id)
+        #sort the legacy_df by unique_id and slot
+        legacy_df = legacy_df.sort_values(['unique_id', 'slot'])
+        legacy_df['seq_len'] = legacy_df.groupby('unique_id').cumcount()
+        from scipy.stats import spearmanr, pearsonr
+        print(spearmanr(legacy_df['seq_len'], legacy_df['probability_1']))
+        print(pearsonr(legacy_df['seq_len'], legacy_df['probability_1']))
+        #non monotonic correlation
+        legacy_df['len_bin'] = pd.qcut(legacy_df['seq_len'], q=10, duplicates='drop')
+        summary = legacy_df.groupby('len_bin', observed=True)['probability_1'].agg(['mean', 'median', 'std', 'count'])
+        print(summary)
+        ax=summary['mean'].plot(marker='o', title='Mean probability_1 by sequence length decile')
+        ax.set_xlabel('Sequence length decile')
+        ax.set_ylabel('Mean probability_1')
+        fig = ax.get_figure()
+        fig.tight_layout()                      # keeps long bin labels from being cut off
+        fig.savefig('prob_by_seq_len.png', dpi=150, bbox_inches='tight')
+        plt.close(fig) 
+        #compare ids at the same slot
+        per_slot = (
+            legacy_df.groupby('slot')
+            .apply(lambda g: spearmanr(g['seq_len'], g['probability_1'])[0]
+                    if g['seq_len'].nunique() > 1 else np.nan)
+            .dropna()
+        )
+        print(per_slot.describe())   # consistently positive/negative → real length effect
+    check_seq_len_correlation(legacy_df)
+
+    #check duplicates
+    print(f"Legacy duplicates: {legacy_df.duplicated(['unique_id', 'slot']).sum()}")
+    print(f"New duplicates: {new_df.duplicated(['unique_id', 'slot']).sum()}")
+
+    #get the set of unique_id in legacy_df and new_df
+    legacy_ids = set(legacy_df['unique_id'])
+    new_ids = set(new_df['unique_id'])
+
+    #get the set of unique_id that are in legacy_df but not in new_df and vice versa
+    legacy_only = legacy_ids - new_ids
+    new_only = new_ids - legacy_ids
+    print(f"Legacy only IDs: {len(legacy_only)}")
+    print(f"New only IDs: {len(new_only)}")
+
+    #get the unique unique_id, slot combinations and to the same as the unique_id check
+    legacy_combos = set(zip(legacy_df['unique_id'], legacy_df['slot']))
+    new_combos = set(zip(new_df['unique_id'], new_df['slot']))
+    legacy_only_combos = legacy_combos - new_combos
+    new_only_combos = new_combos - legacy_combos
+    print(f"Legacy only unique_id, slot combinations: {len(legacy_only_combos)}")
+    print(f"New only unique_id, slot combinations: {len(new_only_combos)}")
+
+    #merge based on unique_id and slot and compare the predictions
+    merged_df = pd.merge(legacy_df, new_df, on=['unique_id', 'slot'], suffixes=('_legacy', '_new'), how='outer', indicator=True)
+    both = merged_df[merged_df['_merge'] == 'both']
+    # real disagreements (treats NaN == NaN as equal)
+    same = (both[f'{pred_column}_legacy'] == both[f'{pred_column}_new']) | \
+        (both[f'{pred_column}_legacy'].isna() & both[f'{pred_column}_new'].isna())
+    diff_df = both[~same]
+    only_legacy = merged_df[merged_df['_merge'] == 'left_only']
+    only_new    = merged_df[merged_df['_merge'] == 'right_only']
+    print(f"Different predictions: {len(diff_df)}")
+    #print(f"Only in legacy: {len(only_legacy)}, only in new: {len(only_new)}")
+    #print(merged_df['_merge'].value_counts())
+    #unique_ids in diff_df
+    print(f"Unique IDs with different predictions: {diff_df['unique_id'].nunique()}")
+    #ho many have true_label == 1 in diff_df
+    print(f"Different predictions with true_label == 1: {len(diff_df[diff_df[true_label_column+'_new'] == 1])}")
+    
 #ROC and PR-auc curve
 def plot_roc_pr_curves():
     from src.utils.evaluation.plotting_helpers import _load_roc_curve, _draw_roc_curves, _load_pr_curve, _draw_pr_curves
@@ -2739,4 +2818,4 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    inspect_eval_results()
+    compare_predictions_diff_sampling()
