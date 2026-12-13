@@ -198,7 +198,13 @@ class PatternSampler:
 
         return cls(bank, list(uids), pools, seed=seed, val_bank=val_bank)
 
-    def sample(self, uids, split, return_source=False):
+    def sample(self, uids, split, return_source=False, legacy=False):
+        """
+        One pattern per subject.
+        split="val":   own pattern; every step with num_chunks>0, flagged or not
+                       (legacy=True: own drop==0 steps only, as before the drop column)
+        otherwise:     random draw from the subject's pool, drop==0 steps only
+        """
         self._ensure_worker_rng()
         single = not isinstance(uids, (list, tuple, np.ndarray, pd.Index))
         if single:
@@ -207,7 +213,8 @@ class PatternSampler:
         rows = np.fromiter((self.row[u] for u in uids), dtype=int, count=len(uids))
         if split == "val":
             src = rows                                   # own pattern
-            out = self.val_bank[src]                     # every step with num_chunks>0
+            # every step with num_chunks>0, or drop==0 steps only in legacy mode
+            out = (self.bank if legacy else self.val_bank)[src]
         else:
             lo, hi = self.ptr[rows], self.ptr[rows + 1]
             pick = lo + (self.rng.random(len(rows)) * (hi - lo)).astype(int)
@@ -220,11 +227,12 @@ class PatternSampler:
             out, src_ids = out[0], src_ids[0]
         return (out, src_ids) if return_source else out
 
-    def all_patterns(self, uids, split="train", return_source=False):
+    def all_patterns(self, uids, split="train", return_source=False, legacy=False):
         """
         All candidate patterns for each subject, instead of one random draw.
         split="train": every pattern in the subject's pool (drop==0 rows) -> (P, n_q), P = pool size
         split="val":   only the own pattern (all num_chunks>0 rows)       -> (1, n_q)
+                       legacy=True: own drop==0 rows only, as before the drop column
         Single uid -> one array; list of uids -> list of arrays (pool sizes differ).
         """
         single = not isinstance(uids, (list, tuple, np.ndarray, pd.Index))
@@ -236,7 +244,7 @@ class PatternSampler:
             r = self.row[u]
             if split == "val":
                 src = np.array([r])
-                outs.append(self.val_bank[src])
+                outs.append((self.bank if legacy else self.val_bank)[src])
             else:
                 src = self.pool_idx[self.ptr[r]:self.ptr[r + 1]]
                 outs.append(self.bank[src])
