@@ -18,7 +18,7 @@ from src.utils.data_loading import prepare_exclusion_sets_PD, load_grid_dict, pr
 from src.utils.data_loading import build_pattern_sampler
 from src.utils.image_processing import  get_mu_std
 from src.utils.training_utils import PDClassificationModule, PDRiskModule, load_legacy_state_dict
-from src.scripts.train_PD_model import model_initialization, load_and_modify_train_df
+from src.scripts.train_PD_model import model_initialization, load_and_modify_train_df, _selected_properties_get_dims
 from src.utils.tabular_data_utils import preprocess_PD_csv
 from src.utils.evaluation import analyze_results, plot_probability_trajectories
 from src.utils.file_utils import tee_stdout, get_last_best_checkpoint
@@ -31,7 +31,7 @@ experiment = "PD" #"pre_trained_models/E3N" # "PD"
 SOURCE_PATH = f"/home/a_morelli/models/model_training_logs/{experiment}/"
 model_name = 'convnext_tiny'#'resnet18_32' #efficientnet_v2_s' #convnext_tiny'#'resnet50'#'FiveStageResidualStridedConvNet' #"FiveStageResidualStridedConvNet"
 CHECKPOINT_PATH = f"/home/a_morelli/models/model_training_logs/{experiment}/{model_name}_model_results/checkpoints"
-version='30'
+version='31'
 RUN_ON = 'val' # 'test'
 THRESHOLD_MODE = "youden" # "target_recall" # "youden"
 THRESHOLD_TARGET = 0.90
@@ -110,11 +110,14 @@ def main(exp_params):
             val_exclusion_set, _, _ = prepare_exclusion_sets_PD(exp_params,verbose=VERBOSE,class_col=CLASS_COL, test=True)
             exclusion_set = set()
 
+        train_df, exclusion_set, val_exclusion_set = load_and_modify_train_df(exp_params, exclusion_set, val_exclusion_set)
+
         #_,transform = get_model(name=exp_params['model'], pretrained=True)
         #transform = get_transforms(exp_params, transform)
-        model, transform = model_initialization(None,exp_params,verbose=VERBOSE,val=True, **exp_params['model_parameters'])
-        
-        train_df, exclusion_set, val_exclusion_set = load_and_modify_train_df(exp_params, exclusion_set, val_exclusion_set)
+        n_local, n_global = _selected_properties_get_dims(exp_params, train_df)
+        print(f"n_local: {n_local}, n_global: {n_global}", flush=True)
+        model, transform = model_initialization(None,exp_params,verbose=VERBOSE,val=True, **exp_params['model_parameters'],
+                                                n_local=n_local, n_global=n_global)
 
         train_loader,val_loader,_,_= prepare_loaders_PD(worker,prefetch_factor,exp_params,exclusion_set,val_exclusion_set, grid_dict, transform, 
                                                         SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val, train_df=train_df,
@@ -449,6 +452,25 @@ def get_args():
     parser.add_argument("--batches_to_test", type=int, default=50, help="Number of batches to process for benchmark")
     return parser.parse_args()
 
+def _report_state_dict_mismatch(lit_model, ckpt_path, ignore_prefixes=()):
+    """Print checkpoint keys the model didn't take (unexpected) and model keys the
+    checkpoint didn't fill (missing, so they keep their fresh initialisation). Doesn't raise."""
+    ckpt_sd = torch.load(ckpt_path, map_location="cpu", weights_only=False)["state_dict"]
+    model_keys, ckpt_keys = set(lit_model.state_dict()), set(ckpt_sd)
+    keep = lambda k: not k.startswith(tuple(ignore_prefixes))
+    missing = sorted(k for k in model_keys - ckpt_keys if keep(k))
+    unexpected = sorted(k for k in ckpt_keys - model_keys if keep(k))
+    if not missing and not unexpected:
+        print(f"[INFO] checkpoint loaded with no missing/unexpected keys ({len(model_keys)} keys)", flush=True)
+    else:
+        print(f"[WARNING] checkpoint/model mismatch: {len(missing)} missing, {len(unexpected)} unexpected", flush=True)
+        for k in missing:
+            print(f"  missing (left at init): {k}", flush=True)
+        for k in unexpected:
+            print(f"  unexpected (dropped):   {k}", flush=True)
+    return missing, unexpected
+
+
 def litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params):
     if exp_params['grouped']:
         raise ValueError("Grouped models are not supported in this function. Please use the appropriate function for grouped models.")
@@ -461,10 +483,13 @@ def litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params):
                                                   OptimGroup, RiskConfig, SchedulerConfig)
             torch.serialization.add_safe_globals([DataShape, EvalConfig, LossConfig, OptimConfig,
                                                   OptimGroup, RiskConfig, SchedulerConfig])
-        return PDRiskModule.load_from_checkpoint(ckpt_path, model=model, strict=False)
-    model_class=PDClassificationModule
+        lit_model = PDRiskModule.load_from_checkpoint(ckpt_path, model=model, strict=False)
+        _report_state_dict_mismatch(lit_model, ckpt_path)
+        return lit_model
+    model_class = PDClassificationModule
     try:
         lit_model = model_class.load_from_checkpoint(ckpt_path, write_log=False, model=model, strict=False)
+        _report_state_dict_mismatch(lit_model, ckpt_path)
     except Exception as e:
         from src.utils.training_utils import DataShape
         print(f"Strict loading failed with error: {e}. Attempting to load with legacy")

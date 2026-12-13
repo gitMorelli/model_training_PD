@@ -30,14 +30,14 @@ from src.utils.rep_training import (copy_summary, cross_validate_search, describ
 from src.utils.rep_training.data import next_version_dir, prepare_long_df, save_pickle
 from src.utils.training_utils import get_hyperparameter_grid, get_holdout_config
 
-RESUME_DIR = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_10"
+RESUME_DIR = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_11"
 
 params = {
     # ---- resume an interrupted run --------------------------------------------
     # Run folder (…/trained_models/cv_<model>/v_N) of an interrupted "cv" run, or None.
     # Every cv run saves a checkpoint there; with resume_dir (or --resume) the finished
     # configurations are not run again. Settings, data and folds must be unchanged.
-    "resume_dir": RESUME_DIR, #os.path.join(RESUME_DIR) or none 
+    "resume_dir": RESUME_DIR, #RESUME_DIR, #os.path.join(RESUME_DIR) or none 
 
     "mode": "cv",                         # "cv" | "holdout"
     "type_of_repr": "feature",            # representation, feature

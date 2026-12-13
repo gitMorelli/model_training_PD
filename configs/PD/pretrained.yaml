@@ -22,7 +22,7 @@ experiment:
 
   # experiment parameters
   merge_shards: false  # automatically set to true if you use handedness as label
-  data_modality_name: window_3x_2d_1t  # mixed_view, window_view, window_view_minimal
+  data_modality_name: patch_view_window_like #window_3x_2d_1t  # patch_view_window_like (27,18,9), patch_view_window_like (20,10,6)
   num_tiles: 3
   use_grid: true
 
@@ -56,7 +56,7 @@ experiment:
   
 
   # model definition
-  model: ConvEncoder_dae_128  
+  model: ConvEncoder_dae_32  #ConvEncoder_dae_32 #ConvEncoder_dae_128 
   custom_pre_trained_weights_name: null  # null, pre_trained_E3N_convnext_tiny_window_1, pre_trained_E3N_resnet18, pre_trained_E3N_resnet50, pre_trained_E3N_custom_window
   load_full_model: false  # if true loads backbone+head, if false only the backbone (the head is initialized randomly)
   pretrained: true  # e.g. for resnet if true loads the imagenet weights for the backbone, if false loads the backbone with random weights
@@ -96,9 +96,9 @@ experiment:
     bidirectional: true
 
   # transforms definitions
-  custom_transform: null  # 2xcrop_resize_normalize, crop_normalize, pad_resize_normalize, null; if not null overrides the transform defined for the model with a custom one
-  input_size: 128 #has to be set for pre-trained models
-  norm_mu: imagenet  # imagenet, handedness, mnist, PD_window
+  custom_transform: 2xcrop_resize_normalize #null  This is overridden by the model definnition (the checkpoint for the pretrained model is loaded with its config yaml and those transforms are used)
+  input_size: 32 #128 #has to be set for pre-trained models
+  norm_mu: imagenet  # overwritten by the loaded checkpoint (as the custom transform)
   norm_std: imagenet
   apply_augmentation: null  # null, random_crop_half; if data_modality is a list the transform for each view mode will be determined in the code based on the view name
   invert_color: true
@@ -116,7 +116,7 @@ experiment:
   lr_scheduling: two_stage  # cosine, two_stage, step, null
   stage1_fraction: 0.2  # 0.2
   stage1_lr_names: [lr_head]
-  batch_size: 16
+  batch_size: 2
   scale_lr_with_batch_size: false  # if true scales the learning rate with the batch size, if false uses lr_backbone and lr_classifier_head as given
   num_epochs: 100
   max_steps: -1  # N or -1
@@ -126,7 +126,7 @@ experiment:
   warmup_fraction: 0.05  # ~5% of total steps as warmup
   layers_to_unfreeze: [last_stage]  # last_stage (also unfreeze the classifier), all, classifier
   seed: 42
-  accumulate_grad_batches: 4  # effective batch = batch_size * accumulate_grad_batches, or null
+  accumulate_grad_batches: 32  # effective batch = batch_size * accumulate_grad_batches, or null
   precision: bf16-mixed  # 16-mixed, bf16-mixed, null; AMP: autocast + GradScaler handled for you
                          # bf16 needs Ampere or newer (A100, H100, RTX 30xx/40xx)
   gradient_clip_val: 1.0  # 1.0, null

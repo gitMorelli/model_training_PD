@@ -18,7 +18,7 @@ from src.utils.data_loading import prepare_exclusion_sets_PD, load_grid_dict, bu
 from src.utils.image_processing import  get_mu_std
 from src.utils.seqxai.seqxai import STAGES, Config, Pipeline, SelectionRule, SequenceSample, TorchDatasetAdapter
 from src.utils.file_utils import get_last_best_checkpoint
-from src.scripts.train_PD_model import model_initialization, load_and_modify_train_df
+from src.scripts.train_PD_model import model_initialization, load_and_modify_train_df, _selected_properties_get_dims
 from src.scripts.PD_model_evaluation import litmodel_initialization_from_checkpoint
 from src.utils.data_loading.map_style_dataset.pd_indexed import build_pd_dataset, make_pd_collate, make_seqxai_adapter
 from src.utils.evaluation.analysis import get_threshold_from_results_df
@@ -73,7 +73,10 @@ def main():
     val_exclusion_set, exclusion_set = set(), set()
     csv_data, exclusion_set, val_exclusion_set = load_and_modify_train_df(exp_params, exclusion_set, val_exclusion_set)
 
-    model, transform = model_initialization(None,exp_params,verbose=VERBOSE,val=True, **exp_params['model_parameters'])
+    n_local, n_global = _selected_properties_get_dims(exp_params, train_df)
+    print(f"n_local: {n_local}, n_global: {n_global}", flush=True)
+    model, transform = model_initialization(None,exp_params,verbose=VERBOSE,val=True, **exp_params['model_parameters'],
+                                                n_local=n_local, n_global=n_global)
 
     adapter = build_adapter(args,exp_params, transform, grid_dict, set(), csv_data,
                             args['prediction_file'], id_col='unique_id', val_prefix=VAL_PREFIX, pattern_sampler=pattern_sampler)

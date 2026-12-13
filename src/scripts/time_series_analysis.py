@@ -17,11 +17,12 @@ from src.utils.data_loading import prepare_exclusion_sets_PD, return_file_paths,
 from src.utils.evaluation import  analyze_results, plot_probability_trajectories, roc_auc_over_time
 from sklearn.inspection import permutation_importance
 from src.utils.file_utils import tee_stdout
-from src.scripts.t_on_representations import balance_data, reshape_features, mask_features, add_info_to_df
+from src.scripts.archive.t_on_representations import balance_data, reshape_features, mask_features, add_info_to_df
 from src.utils.evaluation.helpers import build_modality_names
 from src.utils.longitudinal_analysis import run_discrimination
 from src.utils.longitudinal_analysis import run_analysis, compare_models, compare_range
 from src.utils.evaluation.binned_metrics import binned_metrics, plot_binned_metrics
+from src.utils.others import set_randomicity
 
 HOME_PATH = "/home/a_morelli/models/model_training_logs/PD/"
 def get_input_file_path(name):
@@ -30,7 +31,9 @@ def get_input_file_path(name):
     elif name=="trained_features":
         input_file = os.path.join(HOME_PATH, "feature_extraction/17092026/trained_models/xgb/v_13/results_per_step.csv")
     elif name=="trained_deep":
-        input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_27/all/per_step_predictions.csv")
+        input_file = os.path.join(HOME_PATH, "/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/",
+                                  "checkpoints/v_30/evaluation_on_val/",
+                                  "X_window+digit_window+text_window/per_step_predictions.csv")
         #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_27")
         #input_file = os.path.join(HOME_PATH, "resnet18_model_results/checkpoints/v_36/per_step_predictions.csv")
         #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_21/per_step_predictions.csv")
@@ -39,40 +42,30 @@ def get_input_file_path(name):
 params = {
     #input info
     "input_file":get_input_file_path("trained_deep"), #statistics, trained_features, trained_deep
-    "force_case_dt": True, #if True it will force the case_dt to the value in the time_df, if False it will use the case_dt in the input_file
-    "per_modality": ['all','X_window','digit_window','text_window'], #if "all_combinations" combinations are built
-    #this is used if the file path is a directory -> i have per modality results
-
     "signal_column": 'cell_sigma_y_mean', #'cell_contour_jitter_rms_mean', #cell_sigma_x_mean
-    
-    "class_col": 'diag_park_final1_quest',
-    #To put for compatibility with code
-    "grouped": False,
-    'filter_missing': 'last_q', #all
-
     "seed": 42,
 
+    #FE params
+    #these are not used directly here but inside the balancing functions when i preprocess the FE files (chek if you need other such parameters)
     "balanced_data": False,
     'balance_validation': False, #if True the validation set is balanced, if False it is not balanced
     "balancing_factor": 3,
-
     'mask_features': True, #if True it will mask the features according to the logic in the function mask_features
-    'censor_time': 'pre_diagnosis',#'pre_diagnosis', #'all_matched',#'first_and_last',#'successive','last_successive_and_previous',#'last_and_successive', #'all', 'pre_diagnosis', 'pre_diagnosis_1y', 'last_and_previous','last_and_successive'
-    'filter_modality' : 'digit_original', #'X_original' 'digit_original' 'text_original'
+    
     'min_time': None, #minimum time to include in the analysis
-    'max_time': 0, #maximum time to include in the analysis
+    'max_time': 1, #maximum time to include in the analysis
 
     #statistical analysis parameters
+    'type_of_analysis': 'single_model', #'compare_steps', 'single_model', 'compare_models'
     'time_model': 'spline', #spline or quadratic
     'dof_spline': 4, #degrees of freedom for the spline model
     'use_split': True, #if True it will use the split column in the statistical analysis, if False it will not use it
     'adjust': "slot_add", #'auto' (= 'slot' if use_split else None), None, 'slot', 'n_quest_add', 'n_quest_int', "slot_add"
     'n_form': 'log', #form of the n_quest term: 'log', 'linear', 'cat'
-    'type_of_analysis': 'compare_models', #'compare_steps', 'single_model', 'compare_models'
 }
 VERBOSE = True
 SAVE_PATH = "/home/a_morelli/vscode_projects/model_training/data/time_series_analysis"
-EXPERIMENT = "binned_metrics" #"time_resolved_discrimination","statistical_analysis" #"time_series_comparison" #"plot_property" , 
+EXPERIMENT = "statistical_analysis" #"time_resolved_discrimination","statistical_analysis" #"time_series_comparison" #"plot_property" , 
 #binned_metrics, 
 params['list_of_ids_paths'], params['data_folder'], params['grid_dict_path'] = return_file_paths('PD', 
                                                                                                  False, False)
@@ -90,85 +83,28 @@ params["type_of_input"] = get_type_of_input(params)
 os.makedirs(SAVE_PATH, exist_ok=True)
 
 def main(path=None):
-    start = time.time()
+    set_randomicity(params['seed'])
+
+    local_save_path = os.path.join(os.path.dirname(params['input_file']),"time_series_analysis", EXPERIMENT)
+    os.makedirs(local_save_path, exist_ok=True)
 
     #splits = ["train", "val", "test"]
     time_df_path = return_dt_path(params['list_of_ids_paths'])
     time_df = pd.read_parquet(time_df_path)
 
-    reference_df = pd.read_parquet(params['list_of_ids_paths'])
-    reference_df = balance_data(reference_df, params, column="unique_id")
+    #reference_df = pd.read_parquet(params['list_of_ids_paths'])
+    #reference_df = balance_data(reference_df, params, column="unique_id")
 
-    df = load_file(params,path) 
+    df = load_file(params) 
 
     if params["type_of_input"] == "feature": #i save in the same format as the representation file -> subj_id,q,mo,rep -> i can use the same logic
-        df = balance_data(df, params)
-        df,properties = reshape_features(df, keep_cols=["split"])
-        if params["mask_features"]:
-            df,keep_dict  = mask_features(df, params) #masking features for the representation
-        df = add_info_to_df(df, params, additional_cols=[]) #adding the class_col to the df
-        #print("[DEBUG: Columns]",df.columns)
-        #print(df.head())
-        #returns a df with the following columns: ['subject_id', 'split', 'q', 'modality', 'rep', 'unique_id','diag_park_final1_quest'],
-        #position in rep is given by the properties list, which is a list of tuples (prop_name, prop_value)
-        print(properties)
-        #assert 1==0
-        df = df[df['split'] == 'val'] #only keep validation set for the analysis
-        df = add_case_dt(df, time_df, properties, n_slots=13) #adding the case_dt to the df
-        #normalize the signal columns to be between 0 and 1, using min-max normalization
-        for p in properties:
-            df[p] = (df[p] - df[p].min()) / (df[p].max() - df[p].min())
-        #n_chunks = 'n_cells_nonempty'
-        #return
+        df,properties = preprocess_feature_file(df, time_df, params)
     elif params["type_of_input"] == "DL":
-        #print([col for col in df.columns]) #-> ['unique_id', 'slot', 'true_label', 'predicted_label', 'probability_0', 'probability_1', 'case_dt']
-        params['signal_column']='probability_1'
-        properties = None
-        df = force_case_dt(df, time_df, params) #adding the case_dt to the df
+        df,properties = preprocess_dl_file(df, time_df, params)
     elif params["type_of_input"] == "ML_on_features":
-        #print([col for col in df.columns]) #-> ['unique_id', 'slot', 'true_label', 'predicted_label', 'probability_0', 'probability_1', 'case_dt']
-        params['signal_column']='probability_1'
-        properties = None
-        '''cols = df.columns
-        for c in cols:
-            print(c, df[c].dtype)'''
-        #get the unique values of the 'q' column
-        unique_q = df['q'].unique()
-        print("Unique values of q:", unique_q)
-        #rename the q column to slot
-        df = df.rename(columns={'q': 'slot'})
-        df['slot']-=1
-        df = force_case_dt(df, time_df, params) #adding the case_dt to the df
+        df,properties = preprocess_ML_on_features_file(df, time_df, params)
 
-    df['set'] = df['unique_id'].str.split('_').str[1]
-    #convert the set column to int
-    df['set'] = df['set'].astype(int)
-
-    if 'slot' in df.columns:
-        df = df.sort_values(["unique_id", "slot"])
-        df["n_quest"] = df.groupby("unique_id").cumcount() + 1   # 1st, 2nd, 3rd... completed questionnaire
-
-    min_str='smallest'
-    max_str='largest'
-    min_time=params.get('min_time', None)
-    max_time=params.get('max_time', None)
-    if min_time is not None:
-        min_str = f"{int(min_time)}"
-        df = df[df['case_dt'] > min_time]
-        print(f"Filtering df to only include rows with case_dt > {min_time}. New length: {len(df)}")
-    else:
-        min_time = df['case_dt'].min()
-    if max_time is not None:
-        max_str = f"{int(max_time)}"
-        df = df[df['case_dt'] < max_time]
-        print(f"Filtering df to only include rows with case_dt < {max_time}. New length: {len(df)}")
-    else:
-        max_time = df['case_dt'].max()
-
-    if path is not None:
-        local_save_path = os.path.dirname(path)
-    else:
-        local_save_path = os.path.dirname(params['input_file'])
+    df , min_str, max_str, min_time, max_time = common_preprocessing(df, params)
 
     print(EXPERIMENT)
     if EXPERIMENT == "time_series_comparison":
@@ -200,16 +136,12 @@ def main(path=None):
         table, info = run_discrimination(df, time_sign=-1, t_min=0, t_max=-min_time, width=3, step=1,
                                          path=os.path.join(local_save_path, f"time_resolved_discrimination_{min_str}_{0}_{params['signal_column']}.png"))
     elif EXPERIMENT == "statistical_analysis": 
-        '''#get the max and min value of the signal column
-        min_value = df[params['signal_column']].min()
-        max_value = df[params['signal_column']].max()
-        print(f"Min value of {params['signal_column']}: {min_value}")
-        print(f"Max value of {params['signal_column']}: {max_value}")
-        return'''
-        plot_save_path = local_save_path
+        plot_save_path = os.path.join(local_save_path,params['type_of_analysis'])
+        os.makedirs(plot_save_path, exist_ok=True)
+
         dof_spline = params['dof_spline']
         #title=f"slot_results_LMM_{params['time_model']}_{dof_spline}_{params['censor_time']}"
-        title=f"{params['type_of_analysis']}_{min_str}_{max_str}_{params['time_model']}_{dof_spline}"
+        title=f"min_{min_str}_max_{max_str}_{params['time_model']}_{dof_spline}"
         #title=f"model_comparison"
         log_path = os.path.join(plot_save_path, f"{title}.txt") #copy prints also to a log file in the checkpoint folder
         with tee_stdout(log_path):
@@ -238,15 +170,93 @@ def main(path=None):
                 )
 
 
+# MARK: preprocessing helpers
+def preprocess_feature_file(df_source, time_df, params):
+    df = df_source.copy()
+    df = balance_data(df, params)
+    df,properties = reshape_features(df, keep_cols=["split"])
+    if params["mask_features"]:
+        df,keep_dict  = mask_features(df, params) #masking features for the representation
+    df = add_info_to_df(df, params, additional_cols=[]) #adding the class_col to the df
+    #print("[DEBUG: Columns]",df.columns)
+    #print(df.head())
+    #returns a df with the following columns: ['subject_id', 'split', 'q', 'modality', 'rep', 'unique_id','diag_park_final1_quest'],
+    #position in rep is given by the properties list, which is a list of tuples (prop_name, prop_value)
+    print(properties)
+    #assert 1==0
+    df = df[df['split'] == 'val'] #only keep validation set for the analysis
+    df = add_case_dt(df, time_df, properties, n_slots=13) #adding the case_dt to the df
+    #normalize the signal columns to be between 0 and 1, using min-max normalization
+    for p in properties:
+        df[p] = (df[p] - df[p].min()) / (df[p].max() - df[p].min())
+    #n_chunks = 'n_cells_nonempty'
+    return df, properties
 
+def preprocess_dl_file(df_source, time_df, params):
+    df = df_source.copy()
+    #print([col for col in df.columns]) #-> ['unique_id', 'slot', 'true_label', 'predicted_label', 'probability_0', 'probability_1', 'case_dt']
+    params['signal_column']='probability_1'
+    properties = None
+    df = force_case_dt(df, time_df, params) #adding the case_dt to the df
+    return df, properties
 
+def preprocess_ML_on_features_file(df_source, time_df, params):
+    #print([col for col in df.columns]) #-> ['unique_id', 'slot', 'true_label', 'predicted_label', 'probability_0', 'probability_1', 'case_dt']
+    df = df_source.copy()
+    params['signal_column']='probability_1'
+    properties = None
+    '''cols = df.columns
+    for c in cols:
+        print(c, df[c].dtype)'''
+    #get the unique values of the 'q' column
+    unique_q = df['q'].unique()
+    print("Unique values of q:", unique_q)
+    #rename the q column to slot
+    df = df.rename(columns={'q': 'slot'})
+    df['slot']-=1
+    df = force_case_dt(df, time_df, params) #adding the case_dt to the df
+    return df, properties
+
+def common_preprocessing(df_source, params):
+    df = df_source.copy()
+    df['set'] = df['unique_id'].str.split('_').str[1]
+    #convert the set column to int
+    df['set'] = df['set'].astype(int)
+
+    if 'slot' in df.columns:
+        df = df.sort_values(["unique_id", "slot"])
+        df["n_quest"] = df.groupby("unique_id").cumcount() + 1   # 1st, 2nd, 3rd... completed questionnaire
+
+    min_str='smallest'
+    max_str='largest'
+    min_time=params.get('min_time', None)
+    max_time=params.get('max_time', None)
+    if min_time is not None:
+        min_str = f"{int(min_time)}"
+        df = df[df['case_dt'] > min_time]
+        print(f"Filtering df to only include rows with case_dt > {min_time}. New length: {len(df)}")
+    else:
+        min_time = df['case_dt'].min()
+    if max_time is not None:
+        max_str = f"{int(max_time)}"
+        df = df[df['case_dt'] < max_time]
+        print(f"Filtering df to only include rows with case_dt < {max_time}. New length: {len(df)}")
+    else:
+        max_time = df['case_dt'].max()
+    return df, min_str, max_str, min_time, max_time
 # ----------------------------------------------------------------------------
 # helpers signal comaprison
 # ----------------------------------------------------------------------------
-def force_case_dt(df, time_df,params):
+def force_case_dt(df_source, time_df,params):
     """Force the case_dt to the value from time_df (because it may be wrong in files before 19/10/26)"""
-    if not params['force_case_dt']:
-        return df
+    df = df_source.copy()
+
+    #froce slot to be integer
+    df['slot'] = df['slot'].astype(int)
+
+    #remove duplicate unique_id and slot combinations 
+    df = df.drop_duplicates(subset=['unique_id', 'slot'])
+
     long = time_df.melt(
         id_vars='unique_id',
         value_vars=[f'case_dt_dateq{i}' for i in range(1, 14)],
@@ -256,7 +266,7 @@ def force_case_dt(df, time_df,params):
     long['slot'] = long['slot'].str.removeprefix('case_dt_dateq').astype(int)-1
 
     # Replace case_dt in df with the matching value
-    df = df.drop(columns='case_dt').merge(long, on=['unique_id', 'slot'], how='left')
+    df = df.drop(columns='case_dt', errors='ignore').merge(long, on=['unique_id', 'slot'], how='left')
     return df
 
 def _resolve_edges(case_dt, n_steps, step_is_years):
@@ -571,37 +581,19 @@ def get_args():
     parser.add_argument("--batches_to_test", type=int, default=50, help="Number of batches to process for benchmark")
     return parser.parse_args()
 
-def load_file(params,path=None):
-    if params["type_of_input"] == "DL":
-        if path is None:
-            df = pd.read_csv(params["input_file"])
-        else:
-            df = pd.read_csv(path) #i am loading per_modality
-    elif params["type_of_input"] == "feature":
-        df = pd.read_csv(params["input_file"])
-    elif params["type_of_input"] == "ML_on_features":
-        df = pd.read_csv(params["input_file"])
+def load_file(params):
+    path = params['input_file']
+    #check extension of the input file
+    _, ext = os.path.splitext(path)
+    #if the extension is .csv, load it with pandas read_csv if it is .parquet, load it with pandas read_parquet
+    if ext == ".csv":
+        df = pd.read_csv(path)
+    elif ext == ".parquet":
+        df = pd.read_parquet(path)
     return df
 
-'''def questionnaires_to_keep_wrapper(r, censor_time, original_data, sid, subject_images):
-    questionnaire_info = {q: {'case_dt_dateq': r[f'case_dt_dateq{q}']} for q in range(1, 14)}
-    keep = questionnaires_to_keep(r['last_avail_q'], censor_time, questionnaire_info,
-                                  original_data, sid, subject_images,
-                                  r['case_grid_pattern'], r['rempli_seulq12'])
-    return keep'''
+
 
 if __name__ == "__main__":
-    #check if params['input_file'] is a directory or a file
-    is_directory = os.path.isdir(params['input_file'])
-    if is_directory:
-        if params['per_modality'] == 'all_combinations':
-            modalities = build_modality_names(params['filter_modality'])
-        else:
-            modalities = params['per_modality']
-        for m in modalities:
-            print(f"Running analysis for modality: {m}")
-            path = os.path.join(params['input_file'], m, "per_step_predictions.csv")
-            main(path=path)
-    else:
-        main()
+    main()
     

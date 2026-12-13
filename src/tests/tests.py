@@ -1196,6 +1196,30 @@ def inspect_per_step_predictions():
     #get the number of rows where case_dt is
     print(f"Number of rows where 'case_dt' is not null: {merged_df['case_dt'].notnull().sum()}")
 
+def inspect_eval_results():
+    model = 'convnext_tiny'
+    version = '30'
+    modality = 'X_window+digit_window+text_window'
+    split = 'val'
+    axis = 'case_dt'
+    load_path = os.path.join("/home/a_morelli/models/model_training_logs/PD/", 
+                             f"{model}_model_results/checkpoints/v_{version}/", 
+                             f"evaluation_on_{split}/{modality}/", 
+                             f"posthoc_analysis/axis_{axis}/summary.pkl")
+    print(f"Loading summary from: {load_path}")
+
+    with open(load_path, "rb") as f:
+        summary = pickle.load(f)
+    print(f"Summary keys: {summary.keys()}")
+    print(f"Summary: {summary}")
+
+    df = pd.DataFrame.from_dict(
+        {(h, op): m for h, d in summary.items() for op, m in d.items()},
+        orient="index",
+    )
+    df.index.names = ["horizon", "op"]
+    print(df.round(3).to_string())
+
 # MARK: per_stepanalysis
 def _prepare_dt_df(force=True,preds_path="/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_21/per_step_predictions.csv"):
     from src.utils.data_loading import prepare_exclusion_sets_PD, return_file_paths, return_dt_path
@@ -2715,4 +2739,4 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    inspect_per_step_predictions()
+    inspect_eval_results()

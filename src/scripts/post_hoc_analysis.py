@@ -31,7 +31,7 @@ def get_input_folder_path(name):
     if name=="FE":
         input_file = os.path.join(HOME_PATH, "feature_extraction/17092026/trained_models/xgb/v_13")
     elif name=="deep":
-        input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_30")
+        input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_31")
         #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_26")
     return input_file
 
@@ -65,6 +65,7 @@ VERBOSE = True
 
 def main(path=None, modality=None, exp_params=None):
 
+    summary={}
     all_predictions_path = os.path.join(path, "per_step_predictions.csv")
     if not os.path.exists(all_predictions_path):
         print(f"[INFO] No per_step_predictions.csv found in {path}, running analysis only on pre_diag and full sequences predictions")
@@ -90,8 +91,7 @@ def main(path=None, modality=None, exp_params=None):
     #get the statistics of the time_column (case_dt, censoring_dt, age) for the split_to_examine
     time_column = params['time_axis']
     time_stats = df[time_column].describe()
-    print(f"[INFO] Statistics of the {time_column} column for split {params['split_to_examine']}: {time_stats}")
-    return
+    #print(f"[INFO] Statistics of the {time_column} column for split {params['split_to_examine']}: {time_stats}")
     
     #compute matched df
     matched_ids = get_matched_ids(df,exp_params, split=params['split_to_examine'])
@@ -99,6 +99,7 @@ def main(path=None, modality=None, exp_params=None):
 
     subfolder = 'posthoc_analysis'
     local_save_path = os.path.join(path, subfolder,'axis_' + params['time_axis'])
+    summary_save_path = os.path.join(local_save_path, "summary.pkl")
 
     if params['split_to_examine'] == 'val':
         all_thresholds = params['thresholds'] #on val i do the analysis for different thresholds
@@ -120,7 +121,9 @@ def main(path=None, modality=None, exp_params=None):
         params['per_censoring'] = force_censoring_parameters(os.path.dirname(threshold_dict_path))
 
     for cens in params['per_censoring']:
+        summary[cens] = {}
         for t in all_thresholds:
+            thresh_summary = {}
             combination_path = os.path.join(local_save_path, f"censoring_{cens}", f"threshold_{t}")
             os.makedirs(combination_path, exist_ok=True)
             log_path = os.path.join(combination_path, f"stats.txt")
@@ -150,6 +153,11 @@ def main(path=None, modality=None, exp_params=None):
                 out_analysis = analyze_results(all_probs, all_labels, df, split=params['split_to_examine'],threshold=threshold_arg, target=value, strategy=t, plot=True, 
                                                     out_dir_path=combination_path)
 
+                #append to summary
+                metrics_to_get = ["prevalence",'threshold','roc_auc', 'pr_auc', 'sensitivity', 'specificity', 'balanced_acc', "precision_positive"]
+                for metric in metrics_to_get:
+                    thresh_summary[metric] = out_analysis[metric]
+
                 threshold = out_analysis['threshold']
                 if params['split_to_examine'] == 'val':
                     #get the threshold from the results, I'll use it for the test evaluation
@@ -159,8 +167,15 @@ def main(path=None, modality=None, exp_params=None):
                 all_probs_matched, all_preds_matched, all_labels_matched = extract_probs_labels_from_results_df(result_df_matched, time_column=params['time_axis'])
 
                 print(f"[INFO] Analyzing matched data using same threshold established for unbalanced data {value}", flush=True)
-                analyze_results(all_probs_matched, all_labels_matched, df_matched, split=f"matched_{params['split_to_examine']}",threshold=threshold,
+                matched_out_analysis = analyze_results(all_probs_matched, all_labels_matched, df_matched, split=f"matched_{params['split_to_examine']}",threshold=threshold,
                                 target=value, strategy=t, plot=False, out_dir_path=combination_path)
+                thresh_summary['matched_acc'] = matched_out_analysis['accuracy']
+
+            summary[cens][t] = thresh_summary
+
+    #save the summary to a pickle file
+    with open(summary_save_path, "wb") as f:
+        pickle.dump(summary, f)
     
     #save the threshold_dict to a pickle file
     if params['split_to_examine'] == 'val':

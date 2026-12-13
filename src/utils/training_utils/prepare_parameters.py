@@ -324,10 +324,15 @@ def get_input_modality(name):
         return ['X_window','_X_window']+ ['digit_window' , '_digit_window']+ ['text_window', '_text_window']
     elif name=='window_3x_2d_1t':
         return ['X_window' for _ in range(3)]+['digit_window' for _ in range(2)]+ ['text_window']
-    elif name=='patch_view':
+    elif name=='c':
         n_x=20
         n_d=10
         n_t=6
+        return ['X_patch' for _ in range(n_x)]+ ['digit_patch' for _ in range(n_d)]+['text_patch' for _ in range(n_t)]
+    elif name=='patch_view_window_like':
+        n_x=27
+        n_d=18
+        n_t=9
         return ['X_patch' for _ in range(n_x)]+ ['digit_patch' for _ in range(n_d)]+['text_patch' for _ in range(n_t)]
     elif name=='patch_view_balanced':
         n_x=10

@@ -1,24 +1,32 @@
-Column: unique_id, Example value: A0A4K2Y5_0877, Unique values: 1032, Null values: 0
-Column: slot, Example value: 0, Unique values: 12, Null values: 0
-Column: true_label, Example value: 0, Unique values: 2, Null values: 0
-Column: predicted_label, Example value: 1.0, Unique values: 2, Null values: 0
-Column: probability_0, Example value: 0.43228686, Unique values: 7693, Null values: 0
-Column: probability_1, Example value: 0.56771314, Unique values: 7696, Null values: 0
-Column: has_modality_data, Example value: True, Unique values: 1, Null values: 0
+Loading summary from: /home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_30/evaluation_on_val/X_window+digit_window+text_window/posthoc_analysis/axis_case_dt/summary.pkl
+Summary keys: dict_keys([-5, -3, -1, 0, 'inf'])
+Summary: {-5: {'youden': {'threshold': 0.6031159, 'sensitivity': 0.3611111111111111, 'specificity': 0.8029115341545353, 'balanced_acc': 0.5820113226328232, 'roc_auc': 0.5505474679606819, 'pr_auc': 0.15775357162731168, 'matched_acc': 0.5526315789473685}, 'target_sensitivity': {'threshold': 0.26703125, 'sensitivity': 0.9074074074074074, 'specificity': 0.135498320268757, 'balanced_acc': 0.5214528638380822, 'roc_auc': 0.5505474679606819, 'pr_auc': 0.15775357162731168, 'matched_acc': 0.5105263157894737}}, -3: {'youden': {'threshold': 0.6031159, 'sensitivity': 0.4594594594594595, 'specificity': 0.7932166301969366, 'balanced_acc': 0.626338044828198, 'roc_auc': 0.6368896248546139, 'pr_auc': 0.18708252322312074, 'matched_acc': 0.6122448979591837}, 'target_sensitivity': {'threshold': 0.28854686, 'sensitivity': 0.9009009009009009, 'specificity': 0.2111597374179431, 'balanced_acc': 0.556030319159422, 'roc_auc': 0.6368896248546139, 'pr_auc': 0.18708252322312074, 'matched_acc': 0.5357142857142857}}, -1: {'youden': {'threshold': 0.6323701, 'sensitivity': 0.49107142857142855, 'specificity': 0.8019586507072906, 'balanced_acc': 0.6465150396393595, 'roc_auc': 0.6844201772112545, 'pr_auc': 0.247348518825572, 'matched_acc': 0.5989847715736041}, 'target_sensitivity': {'threshold': 0.3338307, 'sensitivity': 0.9017857142857143, 'specificity': 0.2622415669205658, 'balanced_acc': 0.5820136406031401, 'roc_auc': 0.6844201772112545, 'pr_auc': 0.247348518825572, 'matched_acc': 0.583756345177665}}, 0: {'youden': {'threshold': 0.62897027, 'sensitivity': 0.5535714285714286, 'specificity': 0.7880434782608695, 'balanced_acc': 0.670807453416149, 'roc_auc': 0.7174398291925467, 'pr_auc': 0.2979658718225707, 'matched_acc': 0.6548223350253807}, 'target_sensitivity': {'threshold': 0.3527607, 'sensitivity': 0.9017857142857143, 'specificity': 0.29782608695652174, 'balanced_acc': 0.599805900621118, 'roc_auc': 0.7174398291925467, 'pr_auc': 0.2979658718225707, 'matched_acc': 0.6091370558375635}}, 'inf': {'youden': {'threshold': 0.79188913, 'sensitivity': 0.24107142857142858, 'specificity': 0.9271739130434783, 'balanced_acc': 0.5841226708074534, 'roc_auc': 0.5369468167701863, 'pr_auc': 0.21702086265514542, 'matched_acc': 0.5888324873096447}, 'target_sensitivity': {'threshold': 0.24518837, 'sensitivity': 0.9017857142857143, 'specificity': 0.11304347826086956, 'balanced_acc': 0.5074145962732919, 'roc_auc': 0.5369468167701863, 'pr_auc': 0.21702086265514542, 'matched_acc': 0.5025380710659898}}}
+                            threshold  sensitivity  specificity  balanced_acc  roc_auc  pr_auc  matched_acc
+horizon op                                                                                                 
+-5      youden                  0.603        0.361        0.803         0.582    0.551   0.158        0.553
+        target_sensitivity      0.267        0.907        0.135         0.521    0.551   0.158        0.511
+-3      youden                  0.603        0.459        0.793         0.626    0.637   0.187        0.612
+        target_sensitivity      0.289        0.901        0.211         0.556    0.637   0.187        0.536
+-1      youden                  0.632        0.491        0.802         0.647    0.684   0.247        0.599
+        target_sensitivity      0.334        0.902        0.262         0.582    0.684   0.247        0.584
+0       youden                  0.629        0.554        0.788         0.671    0.717   0.298        0.655
+        target_sensitivity      0.353        0.902        0.298         0.600    0.717   0.298        0.609
+inf     youden                  0.792        0.241        0.927         0.584    0.537   0.217        0.589
+        target_sensitivity      0.245        0.902        0.113         0.507    0.537   0.217        0.503
 
 ----------------------------------------------
 |                SLURM EPILOG                |
 ----------------------------------------------
-Job ID: 6544920
+Job ID: 6545055
 Cluster: flamingo
 User/Group: a_morelli/gs_hpc_u1018
-Nodelist: n19
+Nodelist: n04
 Nodes: 1
 Cores per node: 2
-Job started at: 2026-12-12 18:47:52
-Job ended at:   2026-12-12 18:48:00
-Job Wall-clock time: 00:00:08
+Job started at: 2026-12-13 18:36:01
+Job ended at:   2026-12-13 18:36:10
+Job Wall-clock time: 00:00:09
 CPU Utilized: 00:00:07
-CPU Efficiency: 43.75% of 00:00:16 core-walltime
-Memory Utilized: 1.68 MB
-Memory Efficiency: 0.01% of 32.00 GB
+CPU Efficiency: 38.89% of 00:00:18 core-walltime
+Memory Utilized: 1.06 MB
+Memory Efficiency: 0.00% of 32.00 GB
