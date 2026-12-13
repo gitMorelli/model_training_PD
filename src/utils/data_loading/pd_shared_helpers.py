@@ -560,6 +560,9 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
                 return None
             mask, lookup_id = sampler.sample(subject_id, "val" if is_val else "train", return_source=True) #should i sample in a diff way if i am 
             #in cross-sectional mode? eg always own pattern?
+            if mask is None:
+                #paired_control mode: this subject is not used in this epoch (control not picked, or case without controls)
+                return None
             q_to_keep = [i for i in range(1, 14) if mask[i-1]]
         else:
             q_to_keep=questionnaires_to_keep(last_q, censor_time, questionnaire_info, train_df,subject_id, 

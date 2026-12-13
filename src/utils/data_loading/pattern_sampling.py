@@ -1,4 +1,7 @@
 import os
+import zlib
+import multiprocessing as mp
+from multiprocessing.context import get_spawning_popen
 import pandas as pd
 import numpy as np
 import torch
@@ -14,6 +17,8 @@ def build_pattern_sampler(params, legacy=None):
     years_before_diagnosis = params.get('censor_time', None) #pre_diagnosis, all_matched, 5y, ..
     case_pattern_matching = params.get('case_pattern_matching', None) #random_controls
     #random_controls selects at random from any available control pattern, own selects the case pattern 
+    #paired_control: in training, each epoch uses one case and one control per group, both with the control's pattern
+    #(the control changes every epoch, cycling through the group; val is unchanged)
     filter_modality = params.get('filter_modality', None) #if not None, it will filter the pattern_df to only keep the specified modality (hand_sentences_full, hand, X, number, number_random)
     modality_map = {
         'text': 'hand',
@@ -97,6 +102,9 @@ def build_pattern_sampler(params, legacy=None):
     sampler = PatternSampler.from_df(pattern_df, case_pattern_matching=case_pattern_matching, n_q=13,
                                      legacy=legacy) #cause the max_q is 12 after filtering with pre_diag and 
     #i want anyway to keep the max_q as 13
+    if case_pattern_matching == "paired_control":
+        sampler.enable_pairing(seed=params.get('seed', 0))
+        print(f"[DEBUG] Paired sampling on: {sampler.count_pairs()} cases with at least one control")
 
     # once, e.g. at the top of _make_subject_sequence_builder
     key_cols = ["unique_id", "q", "mod"]
@@ -146,6 +154,93 @@ class PatternSampler:
         self.rng = np.random.default_rng(seed)
         self._rng_pid = os.getpid()
 
+        # cases and their real controls (used only in paired mode)
+        self._case_controls = {self.row[u]: [self.row[m] for m in members]
+                               for u, members in pools.items() if members and members != [u]}
+        self.pairing = False
+        self._epoch = None
+
+    # MARK: paired sampling
+    def enable_pairing(self, seed=0, epoch=None):
+        """
+        Paired mode for the train split of sample(): each epoch, every case is used together
+        with ONE control of its group, and both get that control's pattern. The other controls
+        of the group are skipped (sample returns None). Within a group the control cycles
+        through a random order that changes every n_controls epochs, so each control is used
+        once every n_controls epochs. Val and all_patterns are unchanged.
+
+        The choice depends only on (seed, epoch, case id), so dataloader workers agree without
+        talking to each other. The epoch is a shared integer: set it with set_epoch() in the
+        main process (e.g. from a Lightning callback); workers see the new value.
+        """
+        self.pairing = True
+        self._pair_seed = int(seed) if seed is not None else 0
+        self._epoch = mp.Value("i", 0 if epoch is None else int(epoch))
+        self.exclude_from_pairing(())
+
+    def exclude_from_pairing(self, uids):
+        """Drop subjects (e.g. the training exclusion set) from pairing; a case with no control left is skipped."""
+        excluded = {self.row[u] for u in uids if u in self.row}
+        self._pair_pool, self._case_of = {}, {}
+        for case, controls in self._case_controls.items():
+            if case in excluded:
+                continue
+            pool = np.asarray([c for c in controls if c not in excluded], dtype=int)
+            if len(pool):
+                self._pair_pool[case] = pool
+                for c in pool:
+                    self._case_of[int(c)] = case
+
+    def disable_pairing(self):
+        """Back to random_controls sampling (e.g. when evaluating every training subject)."""
+        self.pairing = False
+
+    def set_epoch(self, epoch):
+        self._epoch.value = int(epoch)
+
+    @property
+    def epoch(self):
+        return int(self._epoch.value)
+
+    def count_pairs(self, uids=None):
+        """Number of cases (optionally only among `uids`) that have a control to pair with."""
+        if uids is None:
+            return len(self._pair_pool)
+        rows = {self.row[u] for u in uids if u in self.row}
+        return sum(r in rows for r in self._pair_pool)
+
+    def paired_control(self, case_uid, epoch=None):
+        """Control (unique_id) used with this case in this epoch, or None if the case has none."""
+        src = self._paired_row(self.row[case_uid], epoch)
+        return None if src < 0 else self.uids[src]
+
+    def _paired_row(self, case_row, epoch=None):
+        pool = self._pair_pool.get(case_row)
+        if pool is None:
+            return -1
+        e = self.epoch if epoch is None else int(epoch)
+        cycle, k = divmod(e, len(pool))
+        key = zlib.crc32(str(self.uids[case_row]).encode())
+        order = np.random.default_rng([self._pair_seed, cycle, key]).permutation(len(pool))
+        return int(pool[order[k]])
+
+    def _paired_src(self, row, epoch=None):
+        """Row whose pattern this subject uses in this epoch, or -1 if it is not used."""
+        if row in self._pair_pool:                          # case -> its control of the epoch
+            return self._paired_row(row, epoch)
+        case = self._case_of.get(row)                       # control -> used only if picked
+        if case is not None and self._paired_row(case, epoch) == row:
+            return row
+        return -1
+
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        # a shared Value can only be passed to a process being started (dataloader workers);
+        # anywhere else (saving to disk, deepcopy) keep the current epoch as a plain number
+        if state.get("_epoch") is not None and get_spawning_popen() is None:
+            state["_epoch"] = _FixedEpoch(state["_epoch"].value)
+        return state
+
     def __contains__(self, uid):
         return uid in self.row
 
@@ -193,7 +288,7 @@ class PatternSampler:
         ctrl_by_group = grp[is_ctrl].groupby(grp[is_ctrl]).groups   # group -> control uids
 
         pools = {}
-        if case_pattern_matching == "random_controls":
+        if case_pattern_matching in ("random_controls", "paired_control"):
             for u, g in grp[~is_ctrl].items():                         # cases
                 members = list(ctrl_by_group.get(g, []))
                 if not members:
@@ -220,6 +315,9 @@ class PatternSampler:
                        (legacy=True: own drop==0 steps only, as before the drop column;
                         legacy=None uses the value set when the sampler was built)
         otherwise:     random draw from the subject's pool, drop==0 steps only
+                       (paired mode, see enable_pairing: case -> the control of this epoch,
+                        control -> its own pattern if picked this epoch, else None;
+                        for a list of uids, skipped subjects get an all-False row and source None)
         """
         self._ensure_worker_rng()
         single = not isinstance(uids, (list, tuple, np.ndarray, pd.Index))
@@ -231,6 +329,18 @@ class PatternSampler:
             src = rows                                   # own pattern
             # every step with num_chunks>0, or drop==0 steps only in legacy mode
             out = self._own_bank(legacy)[src]
+        elif getattr(self, "pairing", False):
+            src = np.fromiter((self._paired_src(r) for r in rows), dtype=int, count=len(rows))
+            skipped = src < 0
+            if single and skipped[0]:
+                return (None, None) if return_source else None
+            out = self.bank[np.where(skipped, 0, src)]
+            out[skipped] = False
+            src_ids = self.uids[np.where(skipped, 0, src)]
+            src_ids[skipped] = None
+            if single:
+                out, src_ids = out[0], src_ids[0]
+            return (out, src_ids) if return_source else out
         else:
             lo, hi = self.ptr[rows], self.ptr[rows + 1]
             pick = lo + (self.rng.random(len(rows)) * (hi - lo)).astype(int)
@@ -270,3 +380,9 @@ class PatternSampler:
         if single:
             outs, srcs = outs[0], srcs[0]
         return (outs, srcs) if return_source else outs
+
+
+class _FixedEpoch:
+    """Stand-in for the shared epoch counter in a sampler pickled outside a worker start."""
+    def __init__(self, value):
+        self.value = int(value)
