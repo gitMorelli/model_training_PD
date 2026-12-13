@@ -136,6 +136,8 @@ def main():
             print("train_df after preprocessing:", train_df.head(), flush=True)
 
     val_exclusion_set = override_val_exclusion(train_df, val_exclusion_set, exp_params)
+
+    counts = setup_paired_sampling(pattern_sampler, train_df, exclusion_set, counts, write_log)
     
     #get_memory_usage(grid_dict, train_df, exclusion_set)
     train_loader,val_loader = get_loaders_helper(worker,prefetch_factor,exp_params,
@@ -155,7 +157,8 @@ def main():
     
     lit_model, shape, eval_cfg = litmodel_initialization(model,counts,write_log,define_optimization_groups,exp_params, exclusion_set, VERBOSE)
 
-    trainer, metrics_tracker = trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg)
+    trainer, metrics_tracker = trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg,
+                                                  pattern_sampler=pattern_sampler)
     
     exp_params['timestamp'] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
     exp_params['best_epoch'] = "N/A (Cancelled)"
@@ -327,7 +330,7 @@ def validity_checks(exp_params):
         raise ValueError("Error: you have selected grouped=False but the data_folder contains 'group' in its name. Please check your settings.")
     
 
-def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, cv=None):
+def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, cv=None, pattern_sampler=None):
     # names the module actually logs
     _MAX_METRICS = {"val/pr_auc", "val/f1_pos", "val/mcc", "val/acc", "val/balanced_acc",
                     "val_subject/pr_auc", "val_subject/balanced_accuracy"}
@@ -440,6 +443,9 @@ def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, c
 
     extra_callbacks = ([ClearCache(), ThroughputMonitor(), MemMonitor()]
                        if exp_params['debugging_callbacks'] else [])
+    sampler = pattern_sampler[0] if pattern_sampler is not None else None
+    if sampler is not None and getattr(sampler, "pairing", False):
+        extra_callbacks.append(PairedSamplingEpoch(sampler))   # tells the dataloader workers the epoch
     trainer = L.Trainer(
         **trainer_kwargs(shape, eval_cfg),
         max_steps=exp_params.get('max_steps', -1),
@@ -454,6 +460,40 @@ def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, c
         **extra_kwargs,
     )
     return trainer, metrics_tracker
+
+
+class PairedSamplingEpoch(Callback):
+    """Keeps the pattern sampler's shared epoch counter in step with training (paired_control mode).
+
+    The value is set before the first epoch and at the end of every epoch, so it is in place
+    before the dataloader workers start the next pass, whatever order Lightning uses internally.
+    """
+    def __init__(self, sampler):
+        self.sampler = sampler
+
+    def on_train_start(self, trainer, pl_module):
+        self.sampler.set_epoch(trainer.current_epoch)
+
+    def on_train_epoch_end(self, trainer, pl_module):
+        self.sampler.set_epoch(trainer.current_epoch + 1)
+
+
+def setup_paired_sampling(pattern_sampler, train_df, exclusion_set, counts, write_log):
+    """paired_control mode: drop excluded subjects from pairing and return the per-epoch class counts.
+
+    In this mode an epoch holds one case and one control per pair, so the counts used for the
+    class weights and for the number of optimizer steps become [n_pairs, n_pairs].
+    """
+    sampler = pattern_sampler[0] if pattern_sampler is not None else None
+    if sampler is None or not getattr(sampler, "pairing", False):
+        return counts
+    sampler.exclude_from_pairing(exclusion_set)
+    train_ids = set(train_df.loc[train_df['split'] == 'train', 'unique_id']) - set(exclusion_set)
+    n_pairs = sampler.count_pairs(train_ids)
+    if n_pairs == 0:
+        raise ValueError("paired_control: no training case has a control to pair with")
+    write_log(f"Paired sampling: {n_pairs} training pairs per epoch; class counts {list(counts)} -> [{n_pairs}, {n_pairs}]")
+    return [n_pairs, n_pairs]
 
 
 def debug(train_dataloader,val_dataloader,exp_params):
