@@ -32,7 +32,7 @@ def get_input_file_path(name):
         input_file = os.path.join(HOME_PATH, "feature_extraction/17092026/trained_models/xgb/v_13/results_per_step.csv")
     elif name=="trained_deep":
         input_file = os.path.join(HOME_PATH, "/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/",
-                                  "checkpoints/v_30/evaluation_on_val/",
+                                  "checkpoints/v_42/evaluation_on_val/",
                                   "X_window+digit_window+text_window/per_step_predictions.csv")
         #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_27")
         #input_file = os.path.join(HOME_PATH, "resnet18_model_results/checkpoints/v_36/per_step_predictions.csv")

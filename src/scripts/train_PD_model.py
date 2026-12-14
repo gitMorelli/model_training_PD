@@ -68,6 +68,8 @@ def main():
     cfg = load_config()
     exp_params = cfg.get("experiment", {})
     worker = cfg.get("num_workers", 4)
+    parallel_run = cfg.get("parallel_run", 1)
+    parallel_run_ext = f"_{parallel_run}" if parallel_run > 1 else ""
     exp_params["data_modality"] = get_input_modality(exp_params["data_modality_name"])
     exp_params['custom_pre_trained_weights'] = pre_trained_weights(exp_params.get('custom_pre_trained_weights_name', None))
     exp_params['synthetic_proportions'] = [1/len(ALL_SYNTHETIC_TRANSFORMS) for _ in range(len(ALL_SYNTHETIC_TRANSFORMS))]
@@ -85,7 +87,7 @@ def main():
     print(f"define_optimization_groups: {define_optimization_groups}", flush=True)
 
     OUTPUT_PATH = os.path.join(SOURCE_PATH,f"{exp_params['model']}_model_results")
-    CHECKPOINT_PATH = os.path.join(OUTPUT_PATH, "checkpoints")
+    CHECKPOINT_PATH = os.path.join(OUTPUT_PATH, f"checkpoints{parallel_run_ext}")
     exp_params['CHECKPOINT_PATH'] = CHECKPOINT_PATH
     exp_params['OUTPUT_PATH'] = OUTPUT_PATH
     exp_params['SOURCE_PATH'] = SOURCE_PATH
@@ -119,7 +121,7 @@ def main():
         restore(version_override, exp_params, CHECKPOINT_PATH, define_optimization_groups)
         return
     
-    write_log, current_version = logging_initialization(CHECKPOINT_PATH,OUTPUT_PATH) 
+    write_log, current_version = logging_initialization(CHECKPOINT_PATH,OUTPUT_PATH, parallel_run_ext=parallel_run_ext) 
     print(f"current_version: {current_version}", flush=True)
 
     train_df, exclusion_set, val_exclusion_set = load_and_modify_train_df(exp_params, exclusion_set, val_exclusion_set)
@@ -159,7 +161,7 @@ def main():
     lit_model, shape, eval_cfg = litmodel_initialization(model,counts,write_log,define_optimization_groups,exp_params, exclusion_set, VERBOSE)
 
     trainer, metrics_tracker = trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg,
-                                                  pattern_sampler=pattern_sampler)
+                                                  pattern_sampler=pattern_sampler, parallel_run_ext=parallel_run_ext)
     
     exp_params['timestamp'] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
     exp_params['best_epoch'] = "N/A (Cancelled)"
@@ -335,7 +337,8 @@ def validity_checks(exp_params):
         raise ValueError("Error: you have selected grouped=False but the data_folder contains 'group' in its name. Please check your settings.")
     
 
-def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, cv=None, pattern_sampler=None):
+def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, cv=None, pattern_sampler=None,
+                       parallel_run_ext=""):
     # names the module actually logs
     _MAX_METRICS = {"val/pr_auc", "val/f1_pos", "val/mcc", "val/acc", "val/balanced_acc",
                     "val_subject/pr_auc", "val_subject/balanced_accuracy"}
@@ -388,12 +391,12 @@ def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, c
 
     # ---- logger first, so paths are derived rather than reconstructed --------
     if cv is not None:
-        log_root = os.path.join(exp_params['SOURCE_PATH'], 'tensor_board_logging',
+        log_root = os.path.join(exp_params['SOURCE_PATH'], f'tensor_board_logging{parallel_run_ext}',
                                 exp_params['model'], str(current_version))
         tb_logger = TensorBoardLogger(save_dir=log_root, name='',
                                       log_graph=False, version=f'run_{cv}')
     else:
-        log_root = os.path.join(exp_params['SOURCE_PATH'], 'tensor_board_logging')
+        log_root = os.path.join(exp_params['SOURCE_PATH'], f'tensor_board_logging{parallel_run_ext}')
         tb_logger = TensorBoardLogger(save_dir=log_root, name=exp_params['model'],
                                       log_graph=False, version=current_version)
 
@@ -712,10 +715,10 @@ def logging_initialization(checkpoint_path, OUTPUT_PATH):
     print(f"Current experiment version: {current_version}")
 
     #Create the file to log all relevant information
-    log_folder = os.path.join(OUTPUT_PATH,"custom_logs")
+    log_folder = os.path.join(checkpoint_path,f"v_{current_version}")
     if not os.path.exists(log_folder):
         os.makedirs(log_folder)
-    log_file = os.path.join(log_folder,f"version_{current_version}_training_log.txt")
+    log_file = os.path.join(log_folder,f"training_log.txt")
     with open(log_file,'w') as f:
         f.write("Log file for experiment version: " + str(current_version) + "\n")
     #define a writign function that creates the file if it doesn't exist and append if it exists and write only if TRAIN==True

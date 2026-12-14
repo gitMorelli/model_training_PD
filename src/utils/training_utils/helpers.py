@@ -26,6 +26,8 @@ def load_config() -> dict:
     parser.add_argument("--config", required=True)
     parser.add_argument("--num_workers", type=int, default=None,
                         help="overrides data.init_args.num_workers")
+    parser.add_argument("--parallel_run", type=int, default=1,
+                            help="defines a parallel run number, used to do multiple parallel runs for models that share name")
     parser.add_argument("overrides", nargs="*", help="dotted.key=value, e.g. model.init_args.lr=1e-4")
     args = parser.parse_args()
     with open(args.config) as f:
@@ -37,4 +39,5 @@ def load_config() -> dict:
     if args.num_workers is not None:
         cfg.setdefault("data", {}).setdefault("init_args", {})["num_workers"] = args.num_workers'''
     cfg['num_workers'] = args.num_workers
+    cfg['parallel_run'] = args.parallel_run
     return cfg

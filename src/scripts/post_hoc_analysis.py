@@ -24,6 +24,7 @@ from src.utils.evaluation.binned_metrics import binned_metrics, plot_binned_metr
 from src.utils.file_utils import tee_stdout
 from src.utils.evaluation.analysis import get_threshold_from_results_df
 from src.utils.others import set_randomicity
+from src.tests.tests import inspect_eval_results
 
 
 HOME_PATH = "/home/a_morelli/models/model_training_logs/PD/"
@@ -31,14 +32,14 @@ def get_input_folder_path(name):
     if name=="FE":
         input_file = os.path.join(HOME_PATH, "feature_extraction/17092026/trained_models/xgb/v_13")
     elif name=="deep":
-        input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_30")
+        input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_38")
         #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_26")
     return input_file
 
 params = {
     #input info
     "input_folder":get_input_folder_path("deep"), 
-    "per_modality": ['X_window+digit_window+text_window'],#['X_window+digit_window+text_window'], #if "all_combinations" combinations are built
+    "per_modality": ['all_combinations'],#['X_window+digit_window+text_window'], #if "all_combinations" combinations are built
     #,'X_window','digit_window','text_window'
     "per_censoring" : [-5,-3,-1,0,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
     #recall to use (before diagnosis) negative values for case_dt and  positive values for censoring_dt 
@@ -216,6 +217,8 @@ def main(path=None, modality=None, exp_params=None):
                                 threshold=threshold, alpha=0.05, n_boot=2000, time_column=params['time_axis'])
                 u_name = int(upperbound) if upperbound != 'inf' else 'inf'
                 plot_binned_metrics(res, save_path=binned_metrics_path, save_name=f"binned_metrics_upperbound={u_name}")
+    
+    inspect_eval_results(summary_save_path, save_to_txt=True)
             
 
 # MARK: Helpers

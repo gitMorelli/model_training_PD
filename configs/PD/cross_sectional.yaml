@@ -123,7 +123,9 @@ experiment:
   num_epochs: 400
   max_steps: -1  # N or -1
   patience: 50  # always in epochs (even with fractional validation steps -> real patience will be 1/val_check_interval * patience)
-  stopping_metric: val/pr_auc  # val/pr_auc, val/loss, val/roc_auc, val/f1, val/mcc, val/accuracy
+  stopping_metric: val/pr_auc_smooth  # val/pr_auc, val/loss, val/roc_auc, val/f1, val/mcc, val/accuracy; add _smooth (e.g. val/pr_auc_smooth) to select and stop on the mean of the last smoothing_window validation checks
+  smoothing_window: 3  # validation checks averaged by a *_smooth stopping_metric (~1 epoch with val_check_interval 0.3)
+  save_top_k: 3  # best checkpoints kept (by stopping_metric); exp_params['best_checkpoint'] records the best one
   weight_decay: 0.01  # 1e-5 - 1e-8 (swin fine-tuning), 1e-2 (resnet fine-tuning), 0.05 (resnet from scratch)
   warmup_fraction: 0.05  # ~5% of total steps as warmup
   layers_to_unfreeze: [last_stage]  # last_stage (also unfreeze the classifier), all, classifier

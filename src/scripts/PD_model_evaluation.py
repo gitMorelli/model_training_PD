@@ -31,7 +31,7 @@ experiment = "PD" #"pre_trained_models/E3N" # "PD"
 SOURCE_PATH = f"/home/a_morelli/models/model_training_logs/{experiment}/"
 model_name = 'convnext_tiny'#'resnet18_32' #efficientnet_v2_s' #convnext_tiny'#'resnet50'#'FiveStageResidualStridedConvNet' #"FiveStageResidualStridedConvNet"
 CHECKPOINT_PATH = f"/home/a_morelli/models/model_training_logs/{experiment}/{model_name}_model_results/checkpoints"
-version='31'
+version='38'
 RUN_ON = 'val' # 'test'
 THRESHOLD_MODE = "youden" # "target_recall" # "youden"
 THRESHOLD_TARGET = 0.90
@@ -100,6 +100,8 @@ def main(exp_params):
 
         #load grid_files for selecting chunks from the images during the dataloading
         grid_dict = load_grid_dict(exp_params)
+        exp_params = force_pattern_sampler(exp_params, True) #if the run is old it doesn't have some keys and pattern_sampler is none -> if 
+        #with true i force to build the pattern sampler -> evaluate on all steps
         pattern_sampler = build_pattern_sampler(exp_params, legacy=False) #pattern sampler is a tuple (sampler, chunk_lookup)
         if pattern_sampler is not None and getattr(pattern_sampler[0], "pairing", False):
             pattern_sampler[0].disable_pairing()   #paired_control: predict on every training subject, as with random_controls
@@ -576,6 +578,16 @@ def cumulative_step_predictions(step_df, how="mean_logit", threshold=0.5, requir
     df["predicted_label"] = (p1 > threshold).astype(float)
     df["n_steps_seen"] = sid.groupby(sid).cumcount() + 1
     return df
+
+# MARK: compatiblity with old runs
+def force_pattern_sampler(params, force=False):
+    if force:
+        params['time_axis'] = params.get('time_axis', 'case') #can be case (time before diagnosis for the case), control (time before diagnosis for the control), or age
+        params['censor_time'] = params.get('censor_time', 'pre_diagnosis') #pre_diagnosis, all_matched, 5y, ..
+        params['case_pattern_matching'] = params.get('case_pattern_matching', 'random_controls') #random_controls
+        params['filter_modality'] = params.get('filter_modality', 'digit')
+
+    return params
 
 # MARK: Tests
 def check_for_determinism(outputs, val_loader, lit_model, trainer, exp_params, save_path, VERBOSE, CLASS_COL, 

@@ -15,13 +15,14 @@ def build_pattern_sampler(params, legacy=None):
         legacy = bool(params.get('legacy_pattern_sampling', False))
     time_axis = params.get('time_axis', None) #can be case (time before diagnosis for the case), control (time before diagnosis for the control), or age
     years_before_diagnosis = params.get('censor_time', None) #pre_diagnosis, all_matched, 5y, ..
+
     case_pattern_matching = params.get('case_pattern_matching', None) #random_controls
-    #random_controls selects at random from any available control pattern, own selects the case pattern 
-    #random_controls: by default each case cycles through all its controls' patterns across epochs
-    #(each control's pattern once every n_controls epochs); params['random_controls_iid']=True gives the old
-    #independent random draw per sample
-    #paired_control: in training, each epoch uses one case and one control per group, both with the control's pattern
-    #(the control changes every epoch, cycling through the group; val is unchanged)
+    #random_controls  -> selects at random from any available control pattern (cycles through all controls' patterns across epochs)
+        #set the option random_controls_iid=True to get the old independent random draw per sample (defaults to false)
+    #own -> selects the case pattern 
+    #None -> keep_questionnaires sampling
+    #paired_control -> selects one control pattern per case per epoch (the control changes every epoch, cycling through the group)
+    
     filter_modality = params.get('filter_modality', None) #if not None, it will filter the pattern_df to only keep the specified modality (hand_sentences_full, hand, X, number, number_random)
     modality_map = {
         'text': 'hand',

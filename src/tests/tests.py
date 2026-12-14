@@ -1196,16 +1196,19 @@ def inspect_per_step_predictions():
     #get the number of rows where case_dt is
     print(f"Number of rows where 'case_dt' is not null: {merged_df['case_dt'].notnull().sum()}")
 
-def inspect_eval_results():
-    model = 'convnext_tiny'
-    version = '30'
-    modality = 'X_window+digit_window+text_window'
-    split = 'val'
-    axis = 'case_dt'
-    load_path = os.path.join("/home/a_morelli/models/model_training_logs/PD/", 
-                             f"{model}_model_results/checkpoints/v_{version}/", 
-                             f"evaluation_on_{split}/{modality}/", 
-                             f"posthoc_analysis/axis_{axis}/summary.pkl")
+def inspect_eval_results(path=None, save_to_txt=False):
+    if path is None:
+        model = 'convnext_tiny'
+        version = '42'
+        modality = 'X_window+digit_window+text_window'
+        split = 'val'
+        axis = 'case_dt'
+        load_path = os.path.join("/home/a_morelli/models/model_training_logs/PD/", 
+                                f"{model}_model_results/checkpoints/v_{version}/", 
+                                f"evaluation_on_{split}/{modality}/", 
+                                f"posthoc_analysis/axis_{axis}/summary.pkl")
+    else:
+        load_path = path
     print(f"Loading summary from: {load_path}")
 
     with open(load_path, "rb") as f:
@@ -1218,7 +1221,15 @@ def inspect_eval_results():
         orient="index",
     )
     df.index.names = ["horizon", "op"]
-    print(df.round(3).to_string())
+
+    if save_to_txt:
+        save_path = os.path.join(os.path.dirname(load_path), "summary.txt")
+        with open(save_path, "w") as f:
+            f.write(df.round(3).to_string())
+        print(f"Summary saved to: {save_path}")
+    else:
+        print(df.round(3).to_string())
+    
 
 # MARK: per_stepanalysis
 def _prepare_dt_df(force=True,preds_path="/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_21/per_step_predictions.csv"):
@@ -2818,4 +2829,4 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    compare_predictions_diff_sampling()
+    inspect_eval_results()
