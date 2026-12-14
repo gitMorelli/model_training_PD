@@ -103,6 +103,8 @@ def main(exp_params):
         pattern_sampler = build_pattern_sampler(exp_params, legacy=False) #pattern sampler is a tuple (sampler, chunk_lookup)
         if pattern_sampler is not None and getattr(pattern_sampler[0], "pairing", False):
             pattern_sampler[0].disable_pairing()   #paired_control: predict on every training subject, as with random_controls
+        if pattern_sampler is not None and getattr(pattern_sampler[0], "cycling", False):
+            pattern_sampler[0].set_epoch(0)   #predict_on_train: cases use the first-epoch control (deterministic)
 
         exp_params['norm_mu'],exp_params['norm_std'] = get_mu_std(exp_params, verbose=VERBOSE)
 
