@@ -145,9 +145,10 @@ class NamedLRLogger(L.Callback):
 # MARK -------------- Optional Callbacks -------------------
 #tracking experiments
 class BestMetricTracker(L.Callback):
-    """Tracks best-so-far validation metrics. Selection now follows PR-AUC
-    (max), matching the ModelCheckpoint / EarlyStopping monitor, so best_epoch
-    points at the epoch whose checkpoint was saved."""
+    """Tracks best-so-far validation metrics. best_epoch follows the selection metric
+    (`anchor`, default val/pr_auc max); pass the ModelCheckpoint / EarlyStopping monitor
+    so best_epoch points at the epoch whose checkpoint was saved. The anchor is read in
+    on_validation_end, so it can also be a smoothed metric (e.g. val/pr_auc_smooth)."""
 
     # "higher is better"  -> logged metric name : attribute
     _MAX_METRICS = {
@@ -166,8 +167,10 @@ class BestMetricTracker(L.Callback):
     # metric that defines "the best epoch"
     _ANCHOR = ("val/pr_auc", "max")
 
-    def __init__(self):
+    def __init__(self, anchor=None):
         super().__init__()
+        if anchor is not None:
+            self._ANCHOR = tuple(anchor)                 # (metric, "max" | "min")
         for attr in self._MAX_METRICS.values():
             setattr(self, attr, float("-inf"))
         for attr in self._MIN_METRICS.values():
@@ -200,7 +203,13 @@ class BestMetricTracker(L.Callback):
             if v is not None:
                 setattr(self, attr, min(getattr(self, attr), v))
 
-        # anchor best_epoch to the selection metric
+    def on_validation_end(self, trainer, pl_module):
+        # anchor best_epoch to the selection metric; read here (not at epoch end) so a
+        # smoothed metric published by SmoothedMetric in this same hook is available
+        if trainer.sanity_checking:
+            return
+        metrics = trainer.callback_metrics
+        epoch = trainer.current_epoch
         anchor_key, anchor_mode = self._ANCHOR
         v = self._get(metrics, anchor_key)
         if v is not None:
@@ -216,6 +225,7 @@ class BestMetricTracker(L.Callback):
         d = {attr: getattr(self, attr)
              for attr in list(self._MAX_METRICS.values()) + list(self._MIN_METRICS.values())}
         d["best_epoch"] = self.best_epoch
+        d["best_anchor"] = self._anchor_best
         return d
 
 class ClearCache(L.Callback):
