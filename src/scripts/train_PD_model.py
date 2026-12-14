@@ -48,6 +48,7 @@ from src.utils.training_utils import (DataShape, EvalConfig, LossConfig, OptimCo
                          PDClassificationModule, PDRiskModule, attach_write_log,
                          default_callbacks, trainer_kwargs,
                          set_automatic_hyperparameters, get_optimization_groups)
+from src.utils.training_utils.pd_training.callbacks.smoothing import SmoothedMetric, split_smoothed_metric
 from src.utils.training_utils.pd_training.callbacks.diagnostics import (BestMetricTracker, ClearCache, 
                                                                         TimeLoader, MemMonitor, BatchTimer, ThroughputMonitor, WriteProbe,
                                                                         ParameterSummary)
@@ -180,6 +181,10 @@ def main():
     exp_params["best_val_loss"] = metrics_tracker.best_val_loss
     exp_params["best_val_acc"] = metrics_tracker.best_val_acc
     exp_params["best_train_acc"] = metrics_tracker.best_train_acc
+    #with save_top_k > 1 there are several best-*.ckpt files: record which one is the best
+    best_ckpt = next((cb.best_model_path for cb in trainer.checkpoint_callbacks
+                      if cb.monitor is not None and cb.best_model_path), None)
+    exp_params["best_checkpoint"] = os.path.basename(best_ckpt) if best_ckpt else None
     #copy the list_ids parquet file to the checkpoint folder with the name  -> i can check which csv was used for the training of this model
     base_name = os.path.basename(exp_params['list_of_ids_paths'])
     copy_path = os.path.join(CHECKPOINT_PATH,f'v_{current_version}', 'during_training_' + base_name)
@@ -370,7 +375,12 @@ def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, c
         return max(1, math.ceil(batches_per_epoch / int(v)))
 
     stopping_metric = exp_params['stopping_metric']
-    mode = _resolve_mode(stopping_metric)          # FIX 2/3: no unbound `mode`
+    # '<metric>_smooth' (e.g. val/pr_auc_smooth): select and stop on the mean of the last
+    # smoothing_window validation checks of <metric>, published by SmoothedMetric
+    base_metric, smoothed = split_smoothed_metric(stopping_metric)
+    mode = _resolve_mode(base_metric)          # FIX 2/3: no unbound `mode`
+    smoothing_callbacks = ([SmoothedMetric(base_metric, window=exp_params.get('smoothing_window', 3))]
+                           if smoothed else [])
 
     # ---- FIX 1: patience is in validation checks, not epochs -----------------
     runs_per_epoch = _val_runs_per_epoch(lit_model)
@@ -404,8 +414,8 @@ def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, c
         # into a subdirectory — the value is substituted, not the key.
         filename=f"best-{{epoch:02d}}-{{step:06d}}-{{{stopping_metric}:.4f}}",
         auto_insert_metric_name=False,
-        # FIX 6: more candidates than 1 when selecting from 4x as many points
-        save_top_k=exp_params.get('save_top_k', 1),
+        # keep a few candidates: the best single check of a noisy metric is often a lucky one
+        save_top_k=exp_params.get('save_top_k', 3),
         mode=mode,
         save_last=False,
         save_on_train_epoch_end=False,             # explicit: fire at validation end
@@ -425,7 +435,7 @@ def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, c
         mode=mode,
         verbose=True,
     )
-    metrics_tracker = BestMetricTracker()
+    metrics_tracker = BestMetricTracker(anchor=(stopping_metric, mode))   # best_epoch follows the monitor
 
     optional = ['precision', 'gradient_clip_val', 'fast_dev_run']
     extra_kwargs = {k: exp_params[k] for k in optional if exp_params.get(k) is not None}
@@ -452,8 +462,9 @@ def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, c
         min_epochs=exp_params.get('min_epochs', 1),   # FIX 6: blocks early stop + selection
         logger=tb_logger,
         accelerator="auto",
-        callbacks=default_callbacks(exp_params['lr_scheduling']) + [checkpoint_callback, early_stop_callback,
-                   metrics_tracker, periodic_ckpt] + extra_callbacks,
+        # smoothing first: it must publish <metric>_smooth before EarlyStopping reads it
+        callbacks=smoothing_callbacks + default_callbacks(exp_params['lr_scheduling']) + [checkpoint_callback,
+                   early_stop_callback, metrics_tracker, periodic_ckpt] + extra_callbacks,
         profiler="simple",
         enable_progress_bar=False,
         log_every_n_steps=exp_params.get('log_every_n_steps', 10),
