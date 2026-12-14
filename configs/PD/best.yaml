@@ -49,7 +49,7 @@ experiment:
   filter_modality: digit
   time_axis: case #null, case 
   case_pattern_matching: paired_control
-  #random_controls (at each epoch i use all controls and randomly sample a case)
+  #random_controls (at each epoch i use all controls; each case takes the pattern of one of its controls, cycling so that every control's pattern is used once every n_controls epochs; set random_controls_iid: true for the old independent random draw)
   #paired_control (at each epoch i use only one control and use the same pattern for the case and the control)
   match_modality_pattern: true
   match_num_chunks: true

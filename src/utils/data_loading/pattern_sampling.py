@@ -17,6 +17,9 @@ def build_pattern_sampler(params, legacy=None):
     years_before_diagnosis = params.get('censor_time', None) #pre_diagnosis, all_matched, 5y, ..
     case_pattern_matching = params.get('case_pattern_matching', None) #random_controls
     #random_controls selects at random from any available control pattern, own selects the case pattern 
+    #random_controls: by default each case cycles through all its controls' patterns across epochs
+    #(each control's pattern once every n_controls epochs); params['random_controls_iid']=True gives the old
+    #independent random draw per sample
     #paired_control: in training, each epoch uses one case and one control per group, both with the control's pattern
     #(the control changes every epoch, cycling through the group; val is unchanged)
     filter_modality = params.get('filter_modality', None) #if not None, it will filter the pattern_df to only keep the specified modality (hand_sentences_full, hand, X, number, number_random)
@@ -105,6 +108,12 @@ def build_pattern_sampler(params, legacy=None):
     if case_pattern_matching == "paired_control":
         sampler.enable_pairing(seed=params.get('seed', 0))
         print(f"[DEBUG] Paired sampling on: {sampler.count_pairs()} cases with at least one control")
+    elif case_pattern_matching == "random_controls":
+        if params.get('random_controls_iid', False):
+            print("[DEBUG] random_controls: independent random draw per sample (random_controls_iid)")
+        else:
+            sampler.enable_cycling(seed=params.get('seed', 0))
+            print("[DEBUG] random_controls: each case cycles through all its controls' patterns across epochs")
 
     # once, e.g. at the top of _make_subject_sequence_builder
     key_cols = ["unique_id", "q", "mod"]
@@ -154,28 +163,44 @@ class PatternSampler:
         self.rng = np.random.default_rng(seed)
         self._rng_pid = os.getpid()
 
-        # cases and their real controls (used only in paired mode)
+        # cases and their real controls (used by the epoch-aware modes)
         self._case_controls = {self.row[u]: [self.row[m] for m in members]
                                for u, members in pools.items() if members and members != [u]}
-        self.pairing = False
+        self.cycling = False      # random_controls: the case's pattern rotates through its pool across epochs
+        self.pairing = False      # paired_control: rotation + only the picked control is used
         self._epoch = None
 
-    # MARK: paired sampling
-    def enable_pairing(self, seed=0, epoch=None):
+    # MARK: epoch-aware sampling
+    def enable_cycling(self, seed=0, epoch=None):
         """
-        Paired mode for the train split of sample(): each epoch, every case is used together
-        with ONE control of its group, and both get that control's pattern. The other controls
-        of the group are skipped (sample returns None). Within a group the control cycles
-        through a random order that changes every n_controls epochs, so each control is used
-        once every n_controls epochs. Val and all_patterns are unchanged.
+        Cycled mode for the train split of sample() (default for random_controls): instead of an
+        independent random draw, each case uses the pattern of one control of its pool per epoch,
+        following a random order that is reshuffled every n_controls epochs. So every control's
+        pattern is used exactly once every n_controls epochs. Controls train on their own pattern
+        and every subject is used, as before. Val and all_patterns are unchanged.
 
         The choice depends only on (seed, epoch, case id), so dataloader workers agree without
         talking to each other. The epoch is a shared integer: set it with set_epoch() in the
-        main process (e.g. from a Lightning callback); workers see the new value.
+        main process (the SamplerEpoch callback in train_PD_model.py does it); workers see the
+        new value. If it is never set, epoch 0 is used and a warning is printed.
         """
-        self.pairing = True
+        self.cycling = True
         self._pair_seed = int(seed) if seed is not None else 0
-        self._epoch = mp.Value("i", 0 if epoch is None else int(epoch))
+        if self._epoch is None:
+            self._epoch = mp.Value("i", -1 if epoch is None else int(epoch))
+        elif epoch is not None:
+            self.set_epoch(epoch)
+        self._cycle_pool = {case: np.asarray(controls, dtype=int)
+                            for case, controls in self._case_controls.items()}
+
+    def enable_pairing(self, seed=0, epoch=None):
+        """
+        Paired mode for the train split of sample(): the cycled rotation (see enable_cycling), but
+        each epoch every case is used together with ONLY the control picked for it, and both get
+        that control's pattern. The other controls of the group are skipped (sample returns None).
+        """
+        self.enable_cycling(seed=seed, epoch=epoch)
+        self.pairing = True
         self.exclude_from_pairing(())
 
     def exclude_from_pairing(self, uids):
@@ -192,7 +217,7 @@ class PatternSampler:
                     self._case_of[int(c)] = case
 
     def disable_pairing(self):
-        """Back to random_controls sampling (e.g. when evaluating every training subject)."""
+        """Stop skipping controls (e.g. when evaluating every training subject); cases keep cycling."""
         self.pairing = False
 
     def set_epoch(self, epoch):
@@ -200,22 +225,38 @@ class PatternSampler:
 
     @property
     def epoch(self):
-        return int(self._epoch.value)
+        value = int(self._epoch.value)
+        if value < 0:
+            if not getattr(self, "_warned_epoch", False):
+                print("[pattern sampler] warning: epoch never set (is the SamplerEpoch callback missing?); "
+                      "using epoch 0, so the control rotation does not advance", flush=True)
+                self._warned_epoch = True
+            return 0
+        return value
 
     def count_pairs(self, uids=None):
-        """Number of cases (optionally only among `uids`) that have a control to pair with."""
+        """Number of cases (optionally only among `uids`) that have a control to pair with (paired mode)."""
         if uids is None:
             return len(self._pair_pool)
         rows = {self.row[u] for u in uids if u in self.row}
         return sum(r in rows for r in self._pair_pool)
 
-    def paired_control(self, case_uid, epoch=None):
-        """Control (unique_id) used with this case in this epoch, or None if the case has none."""
-        src = self._paired_row(self.row[case_uid], epoch)
+    def control_for(self, case_uid, epoch=None):
+        """Control (unique_id) whose pattern this case uses in this epoch, or None if it has none."""
+        src = self._cycled_row(self.row[case_uid], epoch)
         return None if src < 0 else self.uids[src]
 
-    def _paired_row(self, case_row, epoch=None):
-        pool = self._pair_pool.get(case_row)
+    def paired_control(self, case_uid, epoch=None):
+        """Same as control_for (kept for compatibility)."""
+        return self.control_for(case_uid, epoch)
+
+    def _rotation_pool(self, case_row):
+        if self.pairing:
+            return self._pair_pool.get(case_row)          # exclusions applied
+        return self._cycle_pool.get(case_row)             # full pool, as random_controls
+
+    def _cycled_row(self, case_row, epoch=None):
+        pool = self._rotation_pool(case_row)
         if pool is None:
             return -1
         e = self.epoch if epoch is None else int(epoch)
@@ -224,12 +265,17 @@ class PatternSampler:
         order = np.random.default_rng([self._pair_seed, cycle, key]).permutation(len(pool))
         return int(pool[order[k]])
 
+    def _cycled_src(self, row, epoch=None):
+        """Cycled mode: row whose pattern this subject uses (cases -> control of the epoch, others -> own)."""
+        src = self._cycled_row(row, epoch)
+        return src if src >= 0 else int(self.pool_idx[self.ptr[row]])
+
     def _paired_src(self, row, epoch=None):
-        """Row whose pattern this subject uses in this epoch, or -1 if it is not used."""
+        """Paired mode: row whose pattern this subject uses in this epoch, or -1 if it is not used."""
         if row in self._pair_pool:                          # case -> its control of the epoch
-            return self._paired_row(row, epoch)
+            return self._cycled_row(row, epoch)
         case = self._case_of.get(row)                       # control -> used only if picked
-        if case is not None and self._paired_row(case, epoch) == row:
+        if case is not None and self._cycled_row(case, epoch) == row:
             return row
         return -1
 
@@ -314,7 +360,8 @@ class PatternSampler:
         split="val":   own pattern; every step with num_chunks>0, flagged or not
                        (legacy=True: own drop==0 steps only, as before the drop column;
                         legacy=None uses the value set when the sampler was built)
-        otherwise:     random draw from the subject's pool, drop==0 steps only
+        otherwise:     the subject's pool, drop==0 steps only: an independent random draw, or
+                       (cycled mode, see enable_cycling) the case's control of this epoch
                        (paired mode, see enable_pairing: case -> the control of this epoch,
                         control -> its own pattern if picked this epoch, else None;
                         for a list of uids, skipped subjects get an all-False row and source None)
@@ -341,6 +388,9 @@ class PatternSampler:
             if single:
                 out, src_ids = out[0], src_ids[0]
             return (out, src_ids) if return_source else out
+        elif getattr(self, "cycling", False):
+            src = np.fromiter((self._cycled_src(r) for r in rows), dtype=int, count=len(rows))
+            out = self.bank[src]
         else:
             lo, hi = self.ptr[rows], self.ptr[rows + 1]
             pick = lo + (self.rng.random(len(rows)) * (hi - lo)).astype(int)

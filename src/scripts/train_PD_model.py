@@ -444,8 +444,8 @@ def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, c
     extra_callbacks = ([ClearCache(), ThroughputMonitor(), MemMonitor()]
                        if exp_params['debugging_callbacks'] else [])
     sampler = pattern_sampler[0] if pattern_sampler is not None else None
-    if sampler is not None and getattr(sampler, "pairing", False):
-        extra_callbacks.append(PairedSamplingEpoch(sampler))   # tells the dataloader workers the epoch
+    if sampler is not None and getattr(sampler, "cycling", False):
+        extra_callbacks.append(SamplerEpoch(sampler))   # tells the dataloader workers the epoch
     trainer = L.Trainer(
         **trainer_kwargs(shape, eval_cfg),
         max_steps=exp_params.get('max_steps', -1),
@@ -462,8 +462,9 @@ def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, c
     return trainer, metrics_tracker
 
 
-class PairedSamplingEpoch(Callback):
-    """Keeps the pattern sampler's shared epoch counter in step with training (paired_control mode).
+class SamplerEpoch(Callback):
+    """Keeps the pattern sampler's shared epoch counter in step with training
+    (random_controls cycling and paired_control, where the case's control rotates across epochs).
 
     The value is set before the first epoch and at the end of every epoch, so it is in place
     before the dataloader workers start the next pass, whatever order Lightning uses internally.

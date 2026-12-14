@@ -1,12 +1,16 @@
-"""Paired sampling (case_pattern_matching="paired_control") in PatternSampler (no project data, no torch).
+"""Epoch-aware sampling in PatternSampler (no project data, no torch):
+random_controls cycling (default), random_controls_iid, and paired_control.
 
-    python -m src.utils.data_loading.tests.paired_sampling_test
+    python -m src.utils.data_loading.tests.epoch_sampling_test
 """
+import contextlib
 import importlib.util
+import io
 import multiprocessing as mp
 import pathlib
 import pickle
 import sys
+import tempfile
 import types
 
 import numpy as np
@@ -43,6 +47,31 @@ def _toy_df(seed=0, n_groups=30):
     return df
 
 
+def _check_builder(ps, df):
+    """build_pattern_sampler picks the mode from params."""
+    pat = df[df["drop"] == 0].drop(columns=["drop", "group"]).copy()
+    pat["mod"] = "number_random"
+    pat["num_intersection"] = pat["num_chunks"]
+    pat["case_id"] = pat["unique_id"].str[:3] + "0" + pat["unique_id"].str[4:]
+    pat["case_dt"], pat["case_dt_case"] = -1.0, -1.0
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "pattern.csv"
+        pat.to_csv(path, index=False)
+        ps.return_pattern_df_path = lambda _: str(path)
+        base = dict(time_axis="case", censor_time="all", filter_modality="digit", list_of_ids_paths="x", seed=1)
+        modes = {}
+        with contextlib.redirect_stdout(io.StringIO()):
+            for name, extra in [("random_controls", {}),
+                                ("random_controls_iid", {"random_controls_iid": True}),
+                                ("paired_control", {}), ("own", {})]:
+                cpm = "random_controls" if name == "random_controls_iid" else name
+                sampler, _ = ps.build_pattern_sampler({**base, "case_pattern_matching": cpm, **extra})
+                modes[name] = (sampler.cycling, sampler.pairing)
+    assert modes == {"random_controls": (True, False), "random_controls_iid": (False, False),
+                     "paired_control": (True, True), "own": (False, False)}, modes
+    print("build_pattern_sampler: cycling by default for random_controls, off with random_controls_iid")
+
+
 def _picks(sampler, uids, epoch=None):
     """uid -> (mask, source) for subjects used in this epoch (others are skipped)."""
     if epoch is not None:
@@ -72,15 +101,60 @@ def main():
     cases = [u for u in groups.index if u[3] == "0"]
     uids = list(groups.index)
 
-    # random_controls is unchanged: no pairing, same draws as a sampler built the same way
+    # random_controls_iid (from_df alone): independent draws, same as a sampler built the same way
     rc1 = ps.PatternSampler.from_df(df, n_q=13, seed=3, case_pattern_matching="random_controls")
     rc2 = ps.PatternSampler.from_df(df, n_q=13, seed=3, case_pattern_matching="random_controls")
-    assert not rc1.pairing
+    assert not rc1.pairing and not rc1.cycling
     a = rc1.sample(uids, "train", return_source=True)
     b = rc2.sample(uids, "train", return_source=True)
     assert (a[0] == b[0]).all() and (a[1] == b[1]).all()
     assert all(rc1.sample(u, "train") is not None for u in uids)
-    print("random_controls: unchanged, every subject sampled")
+    print("random_controls_iid: independent draws, every subject sampled")
+
+    # random_controls cycling: every subject every epoch, controls own pattern,
+    # each case uses every control of its pool exactly once per cycle
+    sc = ps.PatternSampler.from_df(df, n_q=13, case_pattern_matching="random_controls")
+    sc.enable_cycling(seed=7)
+    used = {c: [] for c in cases}
+    for epoch in range(12):
+        sc.set_epoch(epoch)
+        masks, srcs = sc.sample(uids, "train", return_source=True)
+        for u, m, src in zip(uids, masks, srcs):
+            assert src is not None
+            assert (m == sc.bank[sc.row[src]]).all()
+            if u in used:
+                pool = sc._cycle_pool.get(sc.row[u])
+                if pool is None:                 # case without controls -> own pattern
+                    assert src == u
+                else:
+                    assert src in set(sc.uids[pool]) and src == sc.control_for(u)
+                    used[u].append(src)
+            else:
+                assert src == u                  # controls: own pattern
+        for u in uids:                           # single-uid call agrees with the list call
+            assert sc.sample(u, "train", return_source=True)[1] == srcs[uids.index(u)]
+            m, s_ = sc.sample(u, "val", return_source=True)
+            assert s_ == u and (m == sc.val_bank[sc.row[u]]).all()
+    for case, ctrls in used.items():
+        if not ctrls:
+            continue
+        n = len(sc._cycle_pool[sc.row[case]])
+        assert len(set(ctrls)) == n, (case, ctrls)                    # every control used
+        for start in range(0, len(ctrls) - n + 1, n):
+            assert len(set(ctrls[start:start + n])) == n, (case, ctrls)
+    print("random_controls cycling: every control's pattern used once per cycle, all subjects kept, val unchanged")
+
+    # epoch never set -> warning, epoch 0
+    sw = ps.PatternSampler.from_df(df, n_q=13, case_pattern_matching="random_controls")
+    sw.enable_cycling(seed=7)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        first = sw.sample(cases[1], "train", return_source=True)[1]
+        sw.sample(cases[2], "train")
+    assert buf.getvalue().count("epoch never set") == 1 and first == sw.control_for(cases[1], epoch=0)
+    print("random_controls cycling: warns once if the epoch is never set")
+
+    _check_builder(ps, df)
 
     sp = ps.PatternSampler.from_df(df, n_q=13, case_pattern_matching="paired_control")
     sp.enable_pairing(seed=7)
@@ -148,7 +222,7 @@ def main():
     sp2.set_epoch(5)
     assert sp.epoch == 4
     print("paired_control: pickling works")
-    print("ALL PAIRED SAMPLING CHECKS PASSED")
+    print("ALL EPOCH SAMPLING CHECKS PASSED")
 
 
 if __name__ == "__main__":
