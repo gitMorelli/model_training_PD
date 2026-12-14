@@ -49,6 +49,7 @@ from src.utils.training_utils import (DataShape, EvalConfig, LossConfig, OptimCo
                          default_callbacks, trainer_kwargs,
                          set_automatic_hyperparameters, get_optimization_groups)
 from src.utils.training_utils.pd_training.callbacks.smoothing import SmoothedMetric, split_smoothed_metric
+from src.utils.training_utils.pd_training.callbacks.sampler_epoch import SamplerEpoch
 from src.utils.training_utils.pd_training.callbacks.diagnostics import (BestMetricTracker, ClearCache, 
                                                                         TimeLoader, MemMonitor, BatchTimer, ThroughputMonitor, WriteProbe,
                                                                         ParameterSummary)
@@ -474,23 +475,6 @@ def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, c
         **extra_kwargs,
     )
     return trainer, metrics_tracker
-
-
-class SamplerEpoch(Callback):
-    """Keeps the pattern sampler's shared epoch counter in step with training
-    (random_controls cycling and paired_control, where the case's control rotates across epochs).
-
-    The value is set before the first epoch and at the end of every epoch, so it is in place
-    before the dataloader workers start the next pass, whatever order Lightning uses internally.
-    """
-    def __init__(self, sampler):
-        self.sampler = sampler
-
-    def on_train_start(self, trainer, pl_module):
-        self.sampler.set_epoch(trainer.current_epoch)
-
-    def on_train_epoch_end(self, trainer, pl_module):
-        self.sampler.set_epoch(trainer.current_epoch + 1)
 
 
 def setup_paired_sampling(pattern_sampler, train_df, exclusion_set, counts, write_log):
