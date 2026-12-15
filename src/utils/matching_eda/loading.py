@@ -183,6 +183,19 @@ def preprocess_all_info(ai, notes):
     return ai
 
 
+def exclusion_masks(ai):
+    """Selection criteria on the preprocessed all_info (codes 9 kept), indexed by ident_projet:
+    aexclure == 1; filling rule (q11 == 9 & q12 == 0) | q11 == 0, among the non-aexclure subjects."""
+    idx = ai.index
+    excl = ai[C.EXCLUDE_COL].eq(1) if C.EXCLUDE_COL in ai.columns else pd.Series(False, index=idx)
+    q11 = ai["rempli_seulq11"] if "rempli_seulq11" in ai.columns else pd.Series(np.nan, index=idx)
+    q12 = ai["rempli_seulq12"] if "rempli_seulq12" in ai.columns else pd.Series(np.nan, index=idx)
+    rule_a = q11.eq(9) & q12.eq(0)
+    rule_b = q11.eq(0)
+    fill = ~excl & (rule_a | rule_b)
+    return {"aexclure": excl, "rule_a": rule_a, "rule_b": rule_b, "fill": fill, "ineligible": excl | fill}
+
+
 def fill_from_all_info(df, ai_cov, cols, who, notes, rows_per_subject=False):
     """Fill covariates absent or missing in df from all_info (by ident_projet). Returns df and,
     per column, how it was sourced. Values already in df are kept and compared with all_info."""
@@ -447,6 +460,24 @@ def build_tables(raw, notes, time_axis=C.DEFAULT_TIME_AXIS):
     if ai is not None:
         um, how = fill_from_all_info(um, ai_cov, C.ALL_INFO_COVARIATES, "unmatched", notes)
         cov_source["unmatched"].update(how)
+    n_ineligible = 0
+    if ai is not None and C.POOL_ELIGIBLE_ONLY:
+        inel = exclusion_masks(ai)["ineligible"]
+        drop = um[C.PID].map(inel).fillna(False).astype(bool)
+        n_ineligible = int(drop.sum())
+        pd_col = next((c for c in C.ALL_INFO_PD_COLS if c in ai.columns), None)
+        n_pd = int(um.loc[drop, C.PID].map(ai[pd_col]).eq(1).sum()) if pd_col else 0
+        notes.add(f"pre-matching pool: {n_ineligible} unmatched-file subjects left out because they meet an "
+                  f"exclusion criterion (aexclure or filling rule; {n_pd} of them PD). "
+                  "Set config.POOL_ELIGIBLE_ONLY = False to keep them")
+        um = um[~drop]
+    if ai is not None:
+        pd_col = next((c for c in C.ALL_INFO_PD_COLS if c in ai.columns), None)
+        if pd_col:
+            n_pd_um = int(um[C.PID].map(ai[pd_col]).eq(1).sum())
+            if n_pd_um:
+                notes.add(f"{n_pd_um} subjects of the unmatched pool are PD in all_info but are treated as "
+                          "potential (non-PD) controls", "warning")
     um = _fill(um, age_extra, age_cov)
     um = add_birth_year(um, notes)
     um[C.PD] = 0
@@ -467,7 +498,7 @@ def build_tables(raw, notes, time_axis=C.DEFAULT_TIME_AXIS):
     prov = provenance(raw, time_axis, col, age_cols, age_cov, cov_source)
     return {"matched": tr, "obs": obs, "pool": pool, "modalities": mods,
             "has_chunks": "num_chunks" in pat.columns, "n_overlap_unmatched_training": n_overlap,
-            "all_info": ai, "provenance": prov}
+            "all_info": ai, "provenance": prov, "n_unmatched_ineligible": n_ineligible}
 
 
 def provenance(raw, time_axis, pat_cols, age_cols, age_cov, cov_source):
