@@ -94,13 +94,14 @@ def overview(tables):
 
 def build(tables, res, out_dir, paths):
     b, a, pdv, ob, it = res["balance"], res["balance"]["age"], res["pd"], res["obs"], res["integrity"]
+    cf = res.get("cohort")
     h = [f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>Matching EDA</title><style>{CSS}</style>"
          "</head><body>",
          "<h1>PD case-control matching: exploratory data analysis</h1>",
          f"<p class='muted'><b>Time axis: {html.escape(tables.get('time_axis', 'case_dt'))}</b>. "
          f"Generated {datetime.datetime.now():%Y-%m-%d %H:%M}. Inputs: "
          + ", ".join(html.escape(os.path.basename(str(v))) for v in paths.values() if v) + "</p>",
-         "<nav><a href='#notes'>Notes</a><a href='#integrity'>Integrity</a><a href='#balance'>Covariates</a>"
+         "<nav><a href='#notes'>Notes</a><a href='#cohort'>Cohort</a><a href='#integrity'>Integrity</a><a href='#balance'>Covariates</a>"
          "<a href='#age'>Age per q</a><a href='#pd'>PD development</a><a href='#obs'>Observation pattern</a></nav>",
          "<p class='muted'>Conventions: <b>before matching</b> = cases vs every other subject of the matched + "
          "unmatched pool (one row per subject). <b>After matching</b> = cases vs matched controls, controls "
@@ -113,6 +114,13 @@ def build(tables, res, out_dir, paths):
         h.append(f"<p class='note {level}'>[{level}] {html.escape(msg)}</p>")
     h += ["<h3>Overview</h3>", table(overview(tables))]
 
+    if cf is not None:
+        h += ["<h2 id='cohort'>0. Cohort selection</h2>",
+              f"<p class='muted'>From final_table_with_all_info; PD status from {html.escape(cf['pd_source'])}. "
+              "Step 4 applies to the subjects left after step 2; rempli_seulq11 / q12 NaN count as 9.</p>",
+              table(cf["flow"]), "<h3>aexclure vs prevalent cases (cas_prev_dg1)</h3>",
+              table(cf["aexclure_vs_prevalent"]), "<h3>Consistency with the matched / unmatched files</h3>",
+              table(cf["checks"])]
     h += ["<h2 id='integrity'>1. Integrity and matching quality</h2>", table(it["checks"]),
           "<h3>Matching ratio</h3>", table(it["ratio"]), img(it["figures"]["ratio"]),
           "<h3>Agreement with the case on the matching rules (control rows)</h3>",
@@ -166,6 +174,9 @@ def build(tables, res, out_dir, paths):
         h += [f"<h3>Most frequent {k.replace('_', ' ')}s (q1 ... q13)</h3>", table(t)]
     if ob.get("chunks") is not None:
         h += ["<h3>Text chunks per usable image</h3>", img(ob["figures"]["chunks"]), table(ob["chunks"])]
+    h += ["<h2 id='columns'>Columns used</h2>",
+          "<p class='muted'>Also saved as columns_used.log / columns_used.csv next to this report.</p>",
+          table(tables["provenance"].frame(), max_rows=500)]
     h += ["<p class='muted'>All tables are also saved as CSV in the <code>tables/</code> folder and all "
           "figures as PNG in <code>figures/</code>.</p></body></html>"]
     path = os.path.join(out_dir, "matching_eda_summary.html")

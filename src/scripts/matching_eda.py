@@ -24,6 +24,8 @@ PATHS["dt"] = return_dt_path(PATHS["training"])
 PATHS["age"] = return_age_path(PATHS["training"])
 PATHS["pattern"] = return_pattern_df_path(PATHS["training"])
 PATHS["censoring"] = return_censoring_dt_path(PATHS["training"])  # case's diagnosis date per set member
+# whole cohort: covariates of the unmatched subjects + exclusion flags (aexclure, cas_prev_dg1, rempli_seul*)
+PATHS["all_info"] = os.path.join(ID_LISTS, "final_table_with_all_info_8_7_26.csv")
 
 # "case_dt" (default, dt file) or "censoring_dt" (calendar time relative to the case's diagnosis date)
 TIME_AXIS = "case_dt"
