@@ -1,0 +1,63 @@
+[info] loaded training: 12043 rows x 69 cols (PD_training_set_20_07_26.parquet)
+[info] loaded dt: 12043 rows x 21 cols (dt_19_11_26.parquet)
+[info] loaded pattern: 782795 rows x 22 cols (pattern_df_20261204_115429.csv)
+[info] loaded unmatched: 87036 rows x 7 cols (final_table_for_matching_splitted_13_7_26_pre_training.parquet)
+[info] loaded age: 98069 rows x 17 cols (age_df_10_12_26.parquet)
+[info] loaded censoring: 12043 rows (case's diagnosis date date_suivi_diag1_quest)
+[info] loaded all_info: 98995 rows, columns ['actprofq2', 'aexclure', 'cas_prev_dg1', 'diag_park_final1_quest', 'etudegp', 'ident_projet', 'lateralite', 'profq2', 'rempli_seulq11', 'rempli_seulq12'] (final_table_with_all_info_8_7_26.csv)
+[info] time axis: case_dt
+[info] all_info profq2 after preprocessing: 0: 21182, 1: 62013, 9: 15800
+[info] all_info actprofq2 after preprocessing: 0: 24926, 1: 73853, 9: 216
+[info] all_info etudegp after preprocessing: 1: 13433, 2: 47516, 3: 34316, 9: 3730
+[info] all_info lateralite after preprocessing: 0: 63565, 1: 5512, 9: 29918
+[info] all_info rempli_seulq11 after preprocessing: 0: 2500, 1: 62498, 9: 33997
+[info] all_info rempli_seulq12 after preprocessing: 0: 2732, 1: 58299, 9: 37964
+[info] etudegp: 445 values coded 9 recoded to missing
+[info] profq2: 1737 values coded 9 recoded to missing
+[info] lateralite: 1928 values coded 9 recoded to missing
+[info] training: profq2 file vs preprocessed all_info differ for 0 of 10306 rows; 0 missing values filled from all_info
+[info] training: actprofq2 not in the file, taken from all_info (12037 of 12043 rows non-missing)
+[info] training: etudegp file vs preprocessed all_info differ for 0 of 11598 rows; 0 missing values filled from all_info
+[info] training: lateralite file vs preprocessed all_info differ for 0 of 10115 rows; 0 missing values filled from all_info
+[info] training: rempli_seulq11 not in the file, taken from all_info (9168 of 12043 rows non-missing)
+[info] training: rempli_seulq12 file vs preprocessed all_info differ for 0 of 8160 rows; 0 missing values filled from all_info
+[info] age file provides ['relative_age', 'birth_date', 'follow_up_time'] for 98069 subjects
+[info] relative_age: training file vs age file differ for 0 of 11033 subjects
+[info] birth_date: training file vs age file differ for 0 of 11033 subjects
+[info] follow_up_time: training file vs age file differ for 0 of 11033 subjects
+[info] cases: age at diagnosis from the censoring file vs age_at_d differ by > 1 week for 0 of 1103 cases
+[info] modalities analysed: ['X', 'hand', 'hand_sentences_full', 'number']
+[info] rempli_seulq11: 30394 values coded 9 recoded to missing
+[info] unmatched: profq2 not in the file, taken from all_info (73665 of 87036 subjects non-missing)
+[info] unmatched: actprofq2 not in the file, taken from all_info (86902 of 87036 subjects non-missing)
+[info] unmatched: etudegp not in the file, taken from all_info (83804 of 87036 subjects non-missing)
+[info] unmatched: lateralite not in the file, taken from all_info (59822 of 87036 subjects non-missing)
+[info] unmatched: rempli_seulq11 file vs preprocessed all_info differ for 0 of 56642 subjects; 0 missing values filled from all_info
+[info] unmatched: rempli_seulq12 file vs preprocessed all_info differ for 0 of 53554 subjects; 0 missing values filled from all_info
+[info] pre-matching pool: 2926 unmatched-file subjects left out because they meet an exclusion criterion (aexclure or filling rule; 97 of them PD). Set config.POOL_ELIGIBLE_ONLY = False to keep them
+--- cohort ---
+[info] cohort selection: PD status from all_info diag_park_final1_quest; 2926 subjects (97 PD) excluded by the filling rule, 926 by aexclure (32 prevalent)
+--- integrity ---
+--- balance ---
+--- pd ---
+--- obs ---
+done in 42s -> /home/a_morelli/vscode_projects/model_training/results/eda/case_dt
+columns used: /home/a_morelli/vscode_projects/model_training/results/eda/case_dt/columns_used.log
+summary: /home/a_morelli/vscode_projects/model_training/results/eda/case_dt/matching_eda_summary.html
+
+----------------------------------------------
+|                SLURM EPILOG                |
+----------------------------------------------
+Job ID: 6561687
+Cluster: flamingo
+User/Group: a_morelli/gs_hpc_u1018
+Nodelist: n03
+Nodes: 1
+Cores per node: 8
+Job started at: 2026-12-15 17:23:14
+Job ended at:   2026-12-15 17:24:07
+Job Wall-clock time: 00:00:53
+CPU Utilized: 00:00:49
+CPU Efficiency: 11.56% of 00:07:04 core-walltime
+Memory Utilized: 1.16 GB
+Memory Efficiency: 14.44% of 8.00 GB

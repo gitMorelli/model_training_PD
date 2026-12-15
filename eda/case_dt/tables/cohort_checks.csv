@@ -1,0 +1,7 @@
+check,n
+pool subjects not found in all_info,0
+pool subjects with aexclure == 1,0
+pool subjects meeting the filling exclusion rule,0
+unmatched-file subjects left out of the pre-matching pool (ineligible),2926
+prevalent cases (cas_prev_dg1 == 1) not flagged aexclure,0
+PD subjects left after both exclusions but not the case of any set,0

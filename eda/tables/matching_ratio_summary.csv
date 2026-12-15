@@ -1,0 +1,5 @@
+split,n_sets,mean_controls,median_controls,min_controls,max_controls,sets_with_0_controls,sets_with_1_control,share_at_least_controls,sets_with_0_strict_controls
+all,1103,9.918404351767906,10.0,0,10,1,0,0.07815356489945155,31
+train,865,9.986127167630057,10.0,6,10,0,0,0.0654086594119009,19
+val,99,9.434343434343434,10.0,0,10,1,0,0.1841541755888651,9
+test,139,9.841726618705035,10.0,6,10,0,0,0.08625730994152046,3

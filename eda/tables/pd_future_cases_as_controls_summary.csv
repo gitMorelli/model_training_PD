@@ -1,0 +1,16 @@
+statistic,value
+control_rows_with_PD,96.0
+distinct_subjects,83.0
+share_of_control_rows,0.008775137111517367
+sets_with_a_future_case_control,94.0
+of_which_also_a_case_elsewhere,83.0
+PD_subjects_never_used_as_case,0.0
+rows_where_own_dx_not_after_index,96.0
+years_to_own_dx_n,96.0
+years_to_own_dx_mean,0.0
+years_to_own_dx_sd,0.0
+years_to_own_dx_min,0.0
+years_to_own_dx_q25,0.0
+years_to_own_dx_median,0.0
+years_to_own_dx_q75,0.0
+years_to_own_dx_max,0.0

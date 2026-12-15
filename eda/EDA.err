@@ -1,0 +1,2 @@
+/home/a_morelli/vscode_projects/model_training/src/utils/matching_eda/loading.py:233: FutureWarning: The behavior of array concatenation with empty entries is deprecated. In a future version, this will no longer exclude empty items when determining the result dtype. To retain the old behavior, exclude the empty entries before the concat operation.
+  df[c] = df[c].combine_first(src[c].reindex(df.index))

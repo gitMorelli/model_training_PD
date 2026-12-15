@@ -1,0 +1,12 @@
+check,value
+subjects_in_training_file,11033.0
+subjects_in_more_than_one_split,0.0
+matched_sets,1103.0
+sets_not_exactly_one_case,0.0
+sets_spanning_more_than_one_split,0.0
+subjects_in_both_unmatched_and_training_files,0.0
+distinct_control_subjects,10013.0
+control_rows,10940.0
+mean_sets_per_control_subject,1.0925796464596025
+max_sets_per_control_subject,4.0
+cases_also_used_as_controls,83.0
