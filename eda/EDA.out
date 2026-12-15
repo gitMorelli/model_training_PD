@@ -48,16 +48,16 @@ summary: /home/a_morelli/vscode_projects/model_training/results/eda/case_dt/matc
 ----------------------------------------------
 |                SLURM EPILOG                |
 ----------------------------------------------
-Job ID: 6561687
+Job ID: 6561968
 Cluster: flamingo
 User/Group: a_morelli/gs_hpc_u1018
-Nodelist: n03
+Nodelist: n06
 Nodes: 1
 Cores per node: 8
-Job started at: 2026-12-15 17:23:14
-Job ended at:   2026-12-15 17:24:07
-Job Wall-clock time: 00:00:53
+Job started at: 2026-12-15 18:48:42
+Job ended at:   2026-12-15 18:49:38
+Job Wall-clock time: 00:00:56
 CPU Utilized: 00:00:49
-CPU Efficiency: 11.56% of 00:07:04 core-walltime
-Memory Utilized: 1.16 GB
-Memory Efficiency: 14.44% of 8.00 GB
+CPU Efficiency: 10.94% of 00:07:28 core-walltime
+Memory Utilized: 1.36 GB
+Memory Efficiency: 17.06% of 8.00 GB

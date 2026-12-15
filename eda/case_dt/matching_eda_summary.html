@@ -12,7 +12,7 @@ td.flag{background:#fde7d9;font-weight:600} td.sig{background:#dbe9fa}
 details{margin:6px 0} summary{cursor:pointer;color:#257de0}
 </style></head><body>
 <h1>PD case-control matching: exploratory data analysis</h1>
-<p class='muted'><b>Time axis: case_dt</b>. Generated 2026-12-15 17:24. Inputs: PD_training_set_20_07_26.parquet, dt_19_11_26.parquet, pattern_df_20261204_115429.csv, final_table_for_matching_splitted_13_7_26_pre_training.parquet, age_df_10_12_26.parquet, dt_11_12_26.parquet, final_table_with_all_info_8_7_26.csv</p>
+<p class='muted'><b>Time axis: case_dt</b>. Generated 2026-12-15 18:49. Inputs: PD_training_set_20_07_26.parquet, dt_19_11_26.parquet, pattern_df_20261204_115429.csv, final_table_for_matching_splitted_13_7_26_pre_training.parquet, age_df_10_12_26.parquet, dt_11_12_26.parquet, final_table_with_all_info_8_7_26.csv</p>
 <nav><a href='#notes'>Notes</a><a href='#cohort'>Cohort</a><a href='#integrity'>Integrity</a><a href='#balance'>Covariates</a><a href='#age'>Age per q</a><a href='#pd'>PD development</a><a href='#obs'>Observation pattern</a></nav>
 <p class='muted'>Conventions: <b>before matching</b> = cases vs every other subject of the matched + unmatched pool (one row per subject). <b>After matching</b> = cases vs matched controls, controls weighted 1/k within their set so each set counts once. SMD cells with |SMD| &gt; 0.1 are shaded orange; p &lt; 0.05 shaded blue. Within-set tests: CMH stratified by set (binary), paired case minus mean-of-controls differences with Wilcoxon signed-rank (continuous). Pre-diagnosis = wave dated before the case's diagnosis.</p>
 <h2 id='notes'>Data notes</h2>
