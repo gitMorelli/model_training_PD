@@ -143,8 +143,8 @@ def build_tables(raw, notes):
     tr = add_birth_year(tr, notes)
 
     dt = raw["dt"].copy()
-    keep = [C.UID] + [c for c in C.DT_COLS + [C.AGE_DX] if c in dt.columns]
-    missing_dt = [c for c in C.DT_COLS + [C.AGE_DX] if c not in dt.columns]
+    keep = [C.UID] + [c for c in C.DT_COLS + [C.AGE_DX, C.AGE_CENSOR] if c in dt.columns]
+    missing_dt = [c for c in C.DT_COLS + [C.AGE_DX, C.AGE_CENSOR] if c not in dt.columns]
     if missing_dt:
         notes.add(f"dt file lacks columns {missing_dt}", "warning")
     dt = dt[keep].drop_duplicates(C.UID)
@@ -152,6 +152,10 @@ def build_tables(raw, notes):
     if n_no_dt:
         notes.add(f"{n_no_dt} training rows have no entry in the dt file", "warning")
     tr = tr.merge(dt, on=C.UID, how="left", suffixes=("", "_dt"))
+    for c in [C.AGE_DX, C.AGE_CENSOR]:
+        if c not in tr.columns:
+            tr[c] = np.nan
+    tr[C.FU_AFTER_INDEX] = tr[C.AGE_CENSOR] - tr[C.AGE_DX]
 
     age = raw["age"].copy()
     if C.PID not in age.columns and C.UID in age.columns:

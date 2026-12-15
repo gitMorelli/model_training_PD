@@ -30,7 +30,9 @@ SPLIT = "split"
 CASE = "case_control"      # 1 = the case of the set, 0 = control
 PD = "diag_park_final1_quest"
 AT_LEAST = "at_least_warning"
-AGE_DX = "age_at_date_suivi_diagnosis"   # dt file: age at the (case's) diagnosis date
+AGE_DX = "age_at_d"                         # dt file: age at the case's diagnosis date (index date)
+AGE_CENSOR = "age_at_date_suivi_diagnosis"  # dt file: age at the subject's own censoring time
+FU_AFTER_INDEX = "years_followed_after_index"  # derived: AGE_CENSOR - AGE_DX
 DT_COLS = [f"case_dt_dateq{q}" for q in QS]   # dt file: years from the case's diagnosis (<0 = before)
 AGE_COLS = [f"age_q{q}" for q in QS]          # age file
 

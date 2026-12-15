@@ -52,12 +52,14 @@ def case_table(tables):
     cases = cases.merge(rc, on=C.UID, how="left")
     cases["dx_interval"] = cases["last_wave_before_dx"].map(_dx_interval)
     cases["age_at_dx"] = cases[C.AGE_DX]
+    cases["age_at_censoring"] = cases[C.AGE_CENSOR]
+    cases["censoring_minus_dx_years"] = cases[C.FU_AFTER_INDEX]
     cases["dx_year"] = cases["birth_year"] + cases["age_at_dx"]
     return cases
 
 
 def summaries(cases):
-    num = ["age_at_dx", "dx_year", "n_dt_pre"] + \
+    num = ["age_at_dx", "age_at_censoring", "censoring_minus_dx_years", "dx_year", "n_dt_pre"] + \
           [c for c in cases.columns if c.startswith("n_") and (c.endswith("_pre") or c.endswith("_post"))
            and c != "n_dt_pre" and c != "n_controls_in_set"] + \
           ["earliest_rempli_years_before_dx", "latest_rempli_years_before_dx", "span_rempli_years",
@@ -205,7 +207,8 @@ def run(tables, out_dir):
     save_csv(interval, out_dir, "pd_dx_interval")
     save_csv(pd.DataFrame([fut_s]).T.reset_index().rename(columns={"index": "statistic", 0: "value"}),
              out_dir, "pd_future_cases_as_controls_summary")
-    save_csv(fut[[C.UID, C.PID, C.SET, C.SPLIT, C.AGE_DX, "own_age_at_dx", "years_from_index_to_own_dx"]],
+    save_csv(fut[[C.UID, C.PID, C.SET, C.SPLIT, C.AGE_DX, C.AGE_CENSOR, "own_age_at_dx",
+                  "years_from_index_to_own_dx"]],
              out_dir, "pd_future_cases_as_controls_rows")
     figs = plots(cases, cov, labels, fut, tables["modalities"], out_dir)
     return {"cases": cases, "summary": summ, "coverage": cov, "future": fut_s, "interval": interval,
