@@ -81,6 +81,10 @@ ALL_INFO_COVARIATES = ["profq2", "actprofq2", "etudegp", "lateralite", "rempli_s
 EXCLUDE_COL = "aexclure"          # 1 = excluded at the first selection step
 PREVALENT_COL = "cas_prev_dg1"    # 1 = prevalent PD case (expected to be excluded by aexclure)
 ALL_INFO_PD_COLS = ["diag_park_final1_quest"]   # PD status in all_info (first found); optional
+# True: the pre-matching pool keeps only subjects eligible for matching, i.e. leaves out unmatched-file
+# subjects with aexclure == 1 or meeting the filling rule (they are in that file but were never
+# considered for matching). False: every subject of the unmatched file is a potential control.
+POOL_ELIGIBLE_ONLY = True
 
 # covariates read from the age file (fill the pre-matching pool, checked against the training file)
 AGE_FILE_COVARIATES = ["relative_age", "birth_date", "follow_up_time"]

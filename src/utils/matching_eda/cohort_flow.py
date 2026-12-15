@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from . import config as C
+from .loading import exclusion_masks
 from .plotting import save_csv
 
 
@@ -43,17 +44,13 @@ def run(tables, out_dir):
     is_pd, pd_src = _pd_status(ai, tables)
     is_pd = is_pd.fillna(False).astype(bool)
     allm = pd.Series(True, index=ai.index)
-    excl = ai[C.EXCLUDE_COL].eq(1) if C.EXCLUDE_COL in ai.columns else pd.Series(False, index=ai.index)
+    m = exclusion_masks(ai)
+    excl, rule_a, rule_b, fill_excl = m["aexclure"], m["rule_a"], m["rule_b"], m["fill"]
     prev = ai[C.PREVALENT_COL].eq(1) if C.PREVALENT_COL in ai.columns else pd.Series(np.nan, index=ai.index)
     for c in (C.EXCLUDE_COL, C.PREVALENT_COL):
         if c not in ai.columns:
             notes.add(f"all_info has no {c} column", "warning")
-    q11 = ai["rempli_seulq11"] if "rempli_seulq11" in ai.columns else pd.Series(np.nan, index=ai.index)
-    q12 = ai["rempli_seulq12"] if "rempli_seulq12" in ai.columns else pd.Series(np.nan, index=ai.index)
-    rule_a = q11.eq(9) & q12.eq(0)
-    rule_b = q11.eq(0)
     after1 = ~excl
-    fill_excl = after1 & (rule_a | rule_b)
     after2 = after1 & ~fill_excl
 
     pool = tables["pool"]
@@ -93,13 +90,15 @@ def run(tables, out_dir):
         {"check": "pool subjects with aexclure == 1", "n": int(pool_ids.map(excl).fillna(False).sum())},
         {"check": "pool subjects meeting the filling exclusion rule",
          "n": int(pool_ids.map(fill_excl).fillna(False).sum())},
+        {"check": "unmatched-file subjects left out of the pre-matching pool (ineligible)",
+         "n": int(tables.get("n_unmatched_ineligible", 0))},
         {"check": "prevalent cases (cas_prev_dg1 == 1) not flagged aexclure",
          "n": int((prev.eq(1) & ~excl).sum())},
         {"check": "PD subjects left after both exclusions but not the case of any set",
          "n": int((after2 & is_pd & ~pd.Series(as_case, index=ai.index)).sum())},
     ])
     for r in chk.itertuples():
-        if r.n and r.check != "PD subjects left after both exclusions but not the case of any set":
+        if r.n and not r.check.startswith(("PD subjects left", "unmatched-file subjects left out")):
             notes.add(f"cohort selection: {r.check} = {r.n}", "warning")
     notes.add(f"cohort selection: PD status from {pd_src}; {int(fill_excl.sum())} subjects "
               f"({int((fill_excl & is_pd).sum())} PD) excluded by the filling rule, "
