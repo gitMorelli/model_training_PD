@@ -20,6 +20,9 @@ DEFAULT_PATHS = {
     "age": "/home/a_morelli/datasets/id_lists/age_df_08_12_26.parquet",
     # per unique_id: date_suivi_diag1_quest = the CASE's diagnosis date, for every member of the set
     "censoring": "/home/a_morelli/datasets/id_lists/censoring_dt_df/dt_11_12_26.parquet",
+    # whole cohort: covariates of the unmatched subjects (absent from the unmatched file) and the
+    # exclusion flags for the cohort-selection statistics. None = skip both.
+    "all_info": "/home/a_morelli/datasets/id_lists/final_table_with_all_info_8_7_26.csv",
 }
 
 # ---- id columns ----
@@ -67,8 +70,16 @@ MISSING9_COLS = ["etudegp", "profq2", "actprofq2", "lateralite", "rempli_seulq11
 CATEGORICAL_COVARIATES = ["etudegp", "profq2", "actprofq2", "lateralite", "rempli_seulq11", "rempli_seulq12"]
 CONTINUOUS_COVARIATES = ["relative_age", "follow_up_time", "birth_year", "age_q1"]
 MATCHING_VARIABLES = ["etudegp", "profq2", "relative_age"]   # exact / exact / +-1 year
-AGREEMENT_INFO_VARIABLES = ["lateralite"]                   # not matched on; agreement reported for info
+AGREEMENT_INFO_VARIABLES = ["lateralite", "actprofq2"]      # not matched on; agreement reported for info
 RELATIVE_AGE_TOLERANCE = 1.0
+
+# ---- final_table_with_all_info ----
+# covariates taken from it (preprocessed as for the matched files: profq2 "ENE..." -> 1, NaN -> 9,
+# other -> 0; the others NaN -> 9) where the training / unmatched files do not have them
+ALL_INFO_COVARIATES = ["profq2", "actprofq2", "etudegp", "lateralite", "rempli_seulq11", "rempli_seulq12"]
+EXCLUDE_COL = "aexclure"          # 1 = excluded at the first selection step
+PREVALENT_COL = "cas_prev_dg1"    # 1 = prevalent PD case (expected to be excluded by aexclure)
+ALL_INFO_PD_COLS = ["diag_park_final1_quest"]   # PD status in all_info (first found); optional
 
 # covariates read from the age file (fill the pre-matching pool, checked against the training file)
 AGE_FILE_COVARIATES = ["relative_age", "birth_date", "follow_up_time"]

@@ -29,19 +29,40 @@ class Notes(list):
         self.append((level, msg))
 
 
+class Provenance(list):
+    """Which column is used, from which file, and for what. Saved as columns_used.log / .csv."""
+
+    def add(self, column, source, path, used_for, how=""):
+        self.append({"column": column, "source": source, "file": path or "", "used_for": used_for,
+                     "how": how})
+
+    def frame(self):
+        return pd.DataFrame(self, columns=["column", "source", "file", "used_for", "how"])
+
+
+def _qrange(cols):
+    """case_dt_dateq1 ... case_dt_dateq13 -> 'case_dt_dateq1..13'."""
+    cols = list(cols)
+    if len(cols) > 2:
+        stem = cols[0].rstrip("0123456789")
+        if all(c.startswith(stem) and c[len(stem):].isdigit() for c in cols):
+            return f"{stem}{cols[0][len(stem):]}..{cols[-1][len(stem):]}"
+    return ", ".join(cols)
+
+
 def _read(path, usecols=None):
     ext = os.path.splitext(path)[1].lower()
     if ext == ".parquet":
         df = pd.read_parquet(path)
         return df[[c for c in df.columns if usecols(c)]] if usecols else df
-    if ext in (".csv", ".txt"):
-        return pd.read_csv(path, low_memory=False, usecols=usecols)
+    if ext in (".csv", ".txt"):     # ids as text: keeps leading zeros
+        return pd.read_csv(path, low_memory=False, usecols=usecols, dtype={C.PID: str, C.UID: str})
     raise ValueError(f"Unsupported file type: {path}")
 
 
 def _to01(s):
     """Booleans / 'True' / 1.0 / NaN -> float 0/1 (NaN -> 0)."""
-    if s.dtype == object:
+    if not pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
         s = s.map(lambda v: {"true": 1, "false": 0}.get(str(v).strip().lower(), v))
     return pd.to_numeric(s, errors="coerce").fillna(0).astype(float).clip(0, 1)
 
@@ -114,7 +135,72 @@ def load_inputs(paths=None, notes=None, time_axis=C.DEFAULT_TIME_AXIS):
         raw["censoring"] = _read(paths["censoring"], usecols=lambda c: c in wanted)
         notes.add(f"loaded censoring: {raw['censoring'].shape[0]} rows (case's diagnosis date {C.INDEX_DATE}"
                   + (" and censoring_dt_dateq* as time axis)" if time_axis == "censoring_dt" else ")"))
+    raw["all_info"] = None
+    if paths.get("all_info"):
+        wanted = {C.PID, C.UID, C.EXCLUDE_COL, C.PREVALENT_COL, *C.ALL_INFO_COVARIATES, *C.ALL_INFO_PD_COLS}
+        raw["all_info"] = _read(paths["all_info"], usecols=lambda c: c in wanted)
+        notes.add(f"loaded all_info: {raw['all_info'].shape[0]} rows, columns "
+                  f"{sorted(raw['all_info'].columns)} ({os.path.basename(paths['all_info'])})")
+    raw["paths"] = paths
     return raw, notes
+
+
+def preprocess_all_info(ai, notes):
+    """Same preprocessing as for the matched files. Keeps code 9 (needed by the exclusion rule);
+    recode_missing turns it into NaN later for the covariate statistics."""
+    ai = ai.copy()
+    if C.PID not in ai.columns and C.UID in ai.columns:
+        ai[C.PID], _ = split_uid(ai[C.UID])
+    ai[C.PID] = ai[C.PID].astype(str)
+    n_dup = int(ai[C.PID].duplicated().sum())
+    if n_dup:
+        notes.add(f"all_info has {n_dup} duplicated ident_projet rows; keeping the first", "warning")
+    ai = ai.drop_duplicates(C.PID).set_index(C.PID)
+    if "profq2" in ai.columns:
+        if not pd.api.types.is_numeric_dtype(ai["profq2"]):
+            ai["profq2"] = ai["profq2"].apply(
+                lambda x: 1 if isinstance(x, str) and x.startswith("ENE") else (9 if pd.isna(x) else 0)
+            ).astype(int)
+        else:
+            notes.add("all_info profq2 is already numeric: used as is (no ENE mapping)", "warning")
+            ai["profq2"] = ai["profq2"].fillna(9)
+    for c in C.ALL_INFO_COVARIATES:
+        if c in ai.columns and c != "profq2":
+            ai[c] = pd.to_numeric(ai[c], errors="coerce").fillna(9)
+    for c in C.ALL_INFO_COVARIATES:
+        if c in ai.columns:
+            vc = ai[c].value_counts().sort_index()
+            notes.add(f"all_info {c} after preprocessing: " + ", ".join(f"{int(k)}: {v}" for k, v in vc.items()))
+    for c in [C.EXCLUDE_COL, C.PREVALENT_COL] + C.ALL_INFO_PD_COLS:
+        if c in ai.columns:
+            ai[c] = pd.to_numeric(ai[c], errors="coerce")
+    return ai
+
+
+def fill_from_all_info(df, ai_cov, cols, who, notes, rows_per_subject=False):
+    """Fill covariates absent or missing in df from all_info (by ident_projet). Returns df and,
+    per column, how it was sourced. Values already in df are kept and compared with all_info."""
+    how = {}
+    for c in cols:
+        if c not in ai_cov.columns:
+            continue
+        src = df[C.PID].astype(str).map(ai_cov[c])
+        if c not in df.columns:
+            df[c] = src
+            how[c] = "all_info"
+            notes.add(f"{who}: {c} not in the file, taken from all_info "
+                      f"({int(src.notna().sum())} of {len(df)} {'rows' if rows_per_subject else 'subjects'} non-missing)")
+            continue
+        cur = pd.to_numeric(df[c], errors="coerce")
+        both = cur.notna() & src.notna()
+        n_bad = int((cur[both] != src[both]).sum())
+        n_fill = int((cur.isna() & src.notna()).sum())
+        df[c] = cur.fillna(src)
+        how[c] = "file" + (", missing filled from all_info" if n_fill else "")
+        notes.add(f"{who}: {c} file vs preprocessed all_info differ for {n_bad} of {int(both.sum())} "
+                  f"{'rows' if rows_per_subject else 'subjects'}; {n_fill} missing values filled from all_info",
+                  "warning" if n_bad else "info")
+    return df, how
 
 
 def _fill(df, src, cols):
@@ -196,6 +282,14 @@ def build_tables(raw, notes, time_axis=C.DEFAULT_TIME_AXIS):
         else:
             notes.add(f"column {c} missing from the training file; set to 0", "warning")
             tr[c] = 0
+    ai = preprocess_all_info(raw["all_info"], notes) if raw.get("all_info") is not None else None
+    cov_source = {"training": {c: "file" for c in C.CATEGORICAL_COVARIATES if c in tr.columns},
+                  "unmatched": {}}
+    if ai is not None:
+        ai_cov = recode_missing(ai[[c for c in C.ALL_INFO_COVARIATES if c in ai.columns]].copy())
+        tr = recode_missing(tr, notes)
+        tr, how = fill_from_all_info(tr, ai_cov, C.ALL_INFO_COVARIATES, "training", notes, rows_per_subject=True)
+        cov_source["training"].update(how)
     tr = recode_missing(tr, notes)
     tr = add_birth_year(tr, notes)
 
@@ -341,7 +435,12 @@ def build_tables(raw, notes, time_axis=C.DEFAULT_TIME_AXIS):
         notes.add(f"{overlap.sum()} subjects are in BOTH the unmatched and the training file; "
                   "kept as training subjects in the pre-matching pool", "warning")
         um = um[~overlap]
+    um[C.PID] = um[C.PID].astype(str)
+    cov_source["unmatched"] = {c: "file" for c in C.CATEGORICAL_COVARIATES if c in um.columns}
     um = recode_missing(um, notes)
+    if ai is not None:
+        um, how = fill_from_all_info(um, ai_cov, C.ALL_INFO_COVARIATES, "unmatched", notes)
+        cov_source["unmatched"].update(how)
     um = _fill(um, age_extra, age_cov)
     um = add_birth_year(um, notes)
     um[C.PD] = 0
@@ -351,7 +450,7 @@ def build_tables(raw, notes, time_axis=C.DEFAULT_TIME_AXIS):
     pool = pd.concat([subj, um[keep]], ignore_index=True, sort=False)
     pool = pool.merge(age, on=C.PID, how="left")
     pool["weight"] = 1.0
-    for c in ["relative_age", "follow_up_time", "birth_year"]:
+    for c in ["relative_age", "follow_up_time", "birth_year"] + C.CATEGORICAL_COVARIATES:
         if c in pool.columns:
             miss = pool.loc[pool["source"] == "unmatched", c].isna().mean()
             if miss > 0.5:
@@ -359,8 +458,85 @@ def build_tables(raw, notes, time_axis=C.DEFAULT_TIME_AXIS):
                           "use only subjects where it is available", "warning")
 
     tr = tr.copy()
+    prov = provenance(raw, time_axis, col, age_cols, age_cov, cov_source)
     return {"matched": tr, "obs": obs, "pool": pool, "modalities": mods,
-            "has_chunks": "num_chunks" in pat.columns, "n_overlap_unmatched_training": n_overlap}
+            "has_chunks": "num_chunks" in pat.columns, "n_overlap_unmatched_training": n_overlap,
+            "all_info": ai, "provenance": prov}
+
+
+def provenance(raw, time_axis, pat_cols, age_cols, age_cov, cov_source):
+    p, P = Provenance(), raw["paths"]
+    tr = raw["training"]
+    p.add(C.UID, "training", P["training"], "subject x matched set id",
+          f"split into {C.PID} (subject) and {C.SET} (matched set)")
+    for c, u in [(C.SPLIT, "train / val / test split"), (C.CASE, "case (1) or control (0) of the set"),
+                 (C.PD, "PD status"), (C.AT_LEAST, "control selected with the relaxed 'at least' rule")]:
+        if c in tr.columns:
+            p.add(c, "training", P["training"], u)
+    for c in ["relative_age", "follow_up_time", "birth_date"]:
+        if c in tr.columns:
+            p.add(c, "training", P["training"], "covariate, matched rows",
+                  "birth_year derived from birth_date" if c == "birth_date" else "")
+    for c, how in cov_source["training"].items():
+        p.add(c, "training" if how.startswith("file") else "all_info",
+              P["training"] if how.startswith("file") else P.get("all_info"), "covariate, matched rows",
+              "9 / NaN = missing" + ("" if how == "file" else f"; {how}"))
+    dt = raw["dt"]
+    dtc = [c for c in C.DT_COLS if c in dt.columns]
+    p.add(_qrange(dtc), "dt", P["dt"], "time of each questionnaire relative to the case's diagnosis"
+          + (" (replaced, see censoring)" if time_axis == "censoring_dt" else " (time axis)"),
+          "< 0 = before diagnosis; NaN = questionnaire missing")
+    for c, u in [(C.AGE_DX, "the case's age at diagnosis"), (C.AGE_CENSOR, "the subject's age at censoring")]:
+        if c in dt.columns:
+            p.add(c, "dt", P["dt"], u)
+    for k, v in pat_cols.items():
+        if v is not None:
+            p.add(v, "pattern", P["pattern"], {"mod": "modality (number_random excluded)",
+                                               "rempli": "questionnaire filled",
+                                               "grid": "grid file exists",
+                                               "avail": "usable image (> 0 chunks)",
+                                               "num_chunks": "text chunks per image"}[k])
+    p.add("q", "pattern", P["pattern"], "questionnaire wave")
+    um = raw["unmatched"]
+    p.add(C.PID if C.PID in um.columns else C.UID, "unmatched", P["unmatched"], "subjects not selected")
+    if C.SPLIT in um.columns:
+        p.add(C.SPLIT, "unmatched", P["unmatched"], "split of the unmatched subjects")
+    for c, how in cov_source["unmatched"].items():
+        p.add(c, "unmatched" if how.startswith("file") else "all_info",
+              P["unmatched"] if how.startswith("file") else P.get("all_info"), "covariate, unmatched subjects",
+              "9 / NaN = missing" + ("" if how == "file" else f"; {how}"))
+    p.add(_qrange(age_cols), "age", P["age"], "age at each questionnaire")
+    for c in age_cov:
+        p.add(c, "age", P["age"], "covariate, pre-matching pool (checked against the training file)",
+              "fills training values only where missing")
+    if raw.get("censoring") is not None:
+        cs = raw["censoring"]
+        if C.INDEX_DATE in cs.columns:
+            p.add(C.INDEX_DATE, "censoring", P["censoring"], "the case's diagnosis date, per set member",
+                  f"{C.AGE_AT_INDEX} = date - birth_date")
+        cc = [c for c in C.CENSORING_DT_COLS if c in cs.columns]
+        if cc:
+            p.add(_qrange(cc), "censoring", P["censoring"], "time axis (time_axis='censoring_dt')",
+                  "sign flipped: < 0 = before the case's diagnosis date")
+    ai = raw.get("all_info")
+    if ai is not None:
+        if "profq2" in ai.columns:
+            p.add("profq2", "all_info", P["all_info"], "preprocessing",
+                  "'ENE...' -> 1, NaN -> 9, other -> 0")
+        for c, u in [(C.EXCLUDE_COL, "cohort selection: first exclusion"),
+                     (C.PREVALENT_COL, "cohort selection: prevalent cases"),
+                     ("rempli_seulq11", "cohort selection: filling rule"),
+                     ("rempli_seulq12", "cohort selection: filling rule")] + \
+                [(c, "cohort selection: PD status") for c in C.ALL_INFO_PD_COLS]:
+            if c in ai.columns:
+                p.add(c, "all_info", P["all_info"], u, "NaN -> 9" if c.startswith("rempli") else "")
+    for c, how in [("birth_year", "from birth_date"), (C.AGE_AT_INDEX, f"({C.INDEX_DATE} - birth_date) / 365.25"),
+                   (C.FU_AFTER_INDEX, f"{C.AGE_CENSOR} - {C.AGE_AT_INDEX}"),
+                   ("weight", "1 for cases, 1/k for the k controls of a set"),
+                   ("set_dt_q*", "median over the set of the time axis, per wave"),
+                   ("pre_dx", "wave before the case's diagnosis (own time, else set timeline)")]:
+        p.add(c, "derived", "", "", how)
+    return p
 
 
 def load(paths=None, notes=None, time_axis=C.DEFAULT_TIME_AXIS):
