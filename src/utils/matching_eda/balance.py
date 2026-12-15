@@ -210,7 +210,25 @@ def distribution_plots(tables, out_dir):
 # ----------------------------------------------------------------------------
 # Age at each observation q
 # ----------------------------------------------------------------------------
+AGE_SCOPES = [("all", "All waves"),
+              ("pre_dx", "Waves before the case's diagnosis"),
+              ("post_dx", "Waves after the case's diagnosis")]
+
+
+def _scope(obs, scope):
+    """Rows of the observation table in a scope (pre_dx = wave before the case's diagnosis, own time
+    axis if the questionnaire exists, else the set timeline)."""
+    if scope == "pre_dx":
+        return obs[obs["pre_dx"] == 1]
+    if scope == "post_dx":
+        return obs[obs["pre_dx"] == 0]
+    return obs
+
+
 def age_by_q(tables, out_dir):
+    """Age at each questionnaire, cases vs controls, on all waves and separately on the waves before
+    and after the case's diagnosis. 'Before matching' exists only for all waves: potential controls
+    have no index date. SMD denominator = pre-matching pooled SD at that q, the same for every scope."""
     pool, obs = tables["pool"], tables["obs"]
     p1, p0 = pool[pool["is_case"] == 1], pool[pool["is_case"] == 0]
     rows, wrows = [], []
@@ -219,90 +237,108 @@ def age_by_q(tables, out_dir):
         if a not in pool.columns:
             continue
         den = pooled_sd(_col(p1, a), None, _col(p0, a), None)
-        oq = obs[obs["q"] == q]
-        subsets = {
-            "pre": (p1[a].values, None, p0[a].values, None),
-        }
-        for name, mask in [("post", np.ones(len(oq), bool)),
-                           ("post_observed", oq["rempli"].values == 1),
-                           ("post_grid", oq["grid_any"].values == 1),
-                           ("post_usable", oq["usable_any"].values == 1)]:
-            d = reweight_controls(oq[mask])
-            c1, c0 = d[d[C.CASE] == 1], d[d[C.CASE] == 0]
-            subsets[name] = (c1["age"].values, c1["weight"].values, c0["age"].values, c0["weight"].values)
-        for name, (x1, w1, x0, w0) in subsets.items():
-            rows.append(dict(q=q, view=name, n_case=int(np.isfinite(pd.to_numeric(x1, errors="coerce")).sum()),
-                             n_control=int(np.isfinite(pd.to_numeric(x0, errors="coerce")).sum()),
-                             mean_age_case=wmean(x1, w1), mean_age_control=wmean(x0, w0),
-                             diff=wmean(x1, w1) - wmean(x0, w0), smd=smd(x1, w1, x0, w0, den)))
-        # within-set differences
-        for name, d in [("all", oq), ("both_observed", oq[oq["rempli"] == 1])]:
-            c1 = d[d[C.CASE] == 1].groupby(C.SET)["age"].mean()
-            c0 = d[d[C.CASE] == 0].groupby(C.SET)["age"].mean()
-            diff = (c1 - c0).dropna()
-            ad = diff.abs()
-            wrows.append(dict(q=q, subset=name, n_sets=len(diff), mean_diff=diff.mean(),
-                              sd_diff=diff.std(), median_diff=diff.median(),
-                              p5=diff.quantile(0.05) if len(diff) else np.nan,
-                              p95=diff.quantile(0.95) if len(diff) else np.nan,
-                              max_abs=ad.max() if len(diff) else np.nan,
-                              share_abs_gt_1y=(ad > 1).mean() if len(diff) else np.nan,
-                              share_abs_gt_2y=(ad > 2).mean() if len(diff) else np.nan,
-                              diff_values=diff.values))
+        for scope, _ in AGE_SCOPES:
+            oq = _scope(obs[obs["q"] == q], scope)
+            subsets = {"pre": (p1[a].values, None, p0[a].values, None)} if scope == "all" else {}
+            for name, mask in [("post", np.ones(len(oq), bool)),
+                               ("post_observed", oq["rempli"].values == 1),
+                               ("post_grid", oq["grid_any"].values == 1),
+                               ("post_usable", oq["usable_any"].values == 1)]:
+                d = reweight_controls(oq[mask])
+                c1, c0 = d[d[C.CASE] == 1], d[d[C.CASE] == 0]
+                subsets[name] = (c1["age"].values, c1["weight"].values, c0["age"].values, c0["weight"].values)
+            for name, (x1, w1, x0, w0) in subsets.items():
+                rows.append(dict(scope=scope, q=q, view=name,
+                                 n_case=int(np.isfinite(pd.to_numeric(x1, errors="coerce")).sum()),
+                                 n_control=int(np.isfinite(pd.to_numeric(x0, errors="coerce")).sum()),
+                                 mean_age_case=wmean(x1, w1), mean_age_control=wmean(x0, w0),
+                                 diff=wmean(x1, w1) - wmean(x0, w0), smd=smd(x1, w1, x0, w0, den)))
+            # within-set differences: case age - mean age of its controls, sets with both present
+            for name, d in [("all", oq), ("both_observed", oq[oq["rempli"] == 1])]:
+                c1 = d[d[C.CASE] == 1].groupby(C.SET)["age"].mean()
+                c0 = d[d[C.CASE] == 0].groupby(C.SET)["age"].mean()
+                diff = (c1 - c0).dropna()
+                ad = diff.abs()
+                has = len(diff) > 0
+                wrows.append(dict(scope=scope, q=q, subset=name, n_sets=len(diff), mean_diff=diff.mean(),
+                                  sd_diff=diff.std(), median_diff=diff.median(),
+                                  p5=diff.quantile(0.05) if has else np.nan,
+                                  p95=diff.quantile(0.95) if has else np.nan,
+                                  max_abs=ad.max() if has else np.nan,
+                                  share_abs_gt_1y=(ad > 1).mean() if has else np.nan,
+                                  share_abs_gt_2y=(ad > 2).mean() if has else np.nan,
+                                  diff_values=diff.values))
     t = pd.DataFrame(rows)
     w = pd.DataFrame(wrows)
     save_csv(t, out_dir, "age_by_q_balance")
     save_csv(w.drop(columns="diff_values"), out_dir, "age_by_q_within_set_difference")
     figs = {}
 
-    # SMD by q
-    fig, ax = plt.subplots(figsize=(7.5, 3.6))
-    ax.axhspan(-C.SMD_THRESHOLD, C.SMD_THRESHOLD, color=C.GRID, alpha=0.6, lw=0)
-    ax.axhline(0, color=C.MUTED, lw=0.8)
-    for view, key, ls, lab in [("pre", "pool_control", "-", "Before matching"),
-                               ("post", "control", "-", "After matching"),
-                               ("post_observed", "control", "--", "After matching, questionnaire filled"),
-                               ("post_usable", "control", ":", "After matching, usable image (any modality)")]:
-        d = t[t["view"] == view]
-        ax.plot(d["q"], d["smd"], color=C.COLORS[key], ls=ls, marker="o", ms=4, label=lab)
-    ax.set_xticks(C.QS)
-    ax.set_xlabel("questionnaire q")
-    ax.set_ylabel("SMD of age (cases - controls)")
-    ax.set_title("Age at each questionnaire: standardized difference (band: |SMD| < 0.1)")
-    legend_below(ax, ncol=2)
+    # SMD by q, one panel per scope
+    lines = [("pre", "pool_control", "-", "Before matching (all waves only)"),
+             ("post", "control", "-", "After matching"),
+             ("post_observed", "control", "--", "After matching, questionnaire filled"),
+             ("post_usable", "control", ":", "After matching, usable image (any modality)")]
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.0), sharey=True)
+    for ax, (scope, title) in zip(axes, AGE_SCOPES):
+        ax.axhspan(-C.SMD_THRESHOLD, C.SMD_THRESHOLD, color=C.GRID, alpha=0.6, lw=0)
+        ax.axhline(0, color=C.MUTED, lw=0.8)
+        for view, key, ls, lab in lines:
+            d = t[(t["scope"] == scope) & (t["view"] == view)]
+            if len(d):
+                ax.plot(d["q"], d["smd"], color=C.COLORS[key], ls=ls, marker="o", ms=4, label=lab)
+        ax.set_xticks(C.QS)
+        ax.set_xlabel("questionnaire q")
+        ax.set_title(title)
+    axes[0].set_ylabel("SMD of age (cases - controls)")
+    h, lab = axes[0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="lower center", ncol=4, bbox_to_anchor=(0.5, -0.04))
+    fig.suptitle("Age at each questionnaire: standardized difference (band: |SMD| < 0.1)")
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
     figs["smd"] = save(fig, out_dir, "age_by_q_smd")
 
-    # distributions by q
-    fig, ax = plt.subplots(figsize=(11, 4.2))
-    oq_post = obs.copy()
-    groups = [
-        ("case", {q: (p1[f"age_q{q}"].values, None) for q in C.QS if f"age_q{q}" in p1.columns}),
-        ("pool_control", {q: (p0[f"age_q{q}"].values, None) for q in C.QS if f"age_q{q}" in p0.columns}),
-        ("control", {q: (oq_post.loc[(oq_post["q"] == q) & (oq_post[C.CASE] == 0), "age"].values,
-                         oq_post.loc[(oq_post["q"] == q) & (oq_post[C.CASE] == 0), "weight"].values)
-                     for q in C.QS}),
-    ]
-    grouped_bxp(ax, C.QS, groups)
-    ax.set_xlabel("questionnaire q")
-    ax.set_ylabel("age at questionnaire (years)")
-    ax.set_title("Age at each questionnaire (boxes p25-p75, whiskers p5-p95)")
-    ax.grid(axis="x", visible=False)
-    legend_below(ax)
+    # distributions by q, one row per scope
+    fig, axes = plt.subplots(3, 1, figsize=(11, 11), sharex=True)
+    for ax, (scope, title) in zip(axes, AGE_SCOPES):
+        o = _scope(obs, scope)
+        cases = {q: (o.loc[(o["q"] == q) & (o[C.CASE] == 1), "age"].values, None) for q in C.QS}
+        ctrl = {}
+        for q in C.QS:
+            d = reweight_controls(o[o["q"] == q])
+            d = d[d[C.CASE] == 0]
+            ctrl[q] = (d["age"].values, d["weight"].values)
+        groups = [("case", cases)]
+        if scope == "all":
+            groups.append(("pool_control", {q: (p0[f"age_q{q}"].values, None) for q in C.QS
+                                            if f"age_q{q}" in p0.columns}))
+        groups.append(("control", ctrl))
+        grouped_bxp(ax, C.QS, groups)
+        ax.set_ylabel("age at questionnaire (years)")
+        ax.set_title(title)
+        ax.grid(axis="x", visible=False)
+        ax.legend(loc="upper left", fontsize=8, ncol=3)
+    axes[-1].set_xlabel("questionnaire q")
+    fig.suptitle("Age at each questionnaire (boxes p25-p75, whiskers p5-p95)")
+    fig.tight_layout()
     figs["box"] = save(fig, out_dir, "age_by_q_distribution")
 
-    # within-set differences
-    fig, ax = plt.subplots(figsize=(11, 3.8))
-    ax.axhline(0, color=C.MUTED, lw=0.8)
-    groups = [(("All matched rows", C.COLORS["control"]),
-               {r.q: (r.diff_values, None) for r in w[w["subset"] == "all"].itertuples()}),
-              (("Case and control both filled q", C.COLORS["case"]),
-               {r.q: (r.diff_values, None) for r in w[w["subset"] == "both_observed"].itertuples()})]
-    grouped_bxp(ax, C.QS, groups)
-    ax.set_xlabel("questionnaire q")
-    ax.set_ylabel("case age - mean control age (years)")
-    ax.set_title("Within matched set age difference at each questionnaire")
-    ax.grid(axis="x", visible=False)
-    legend_below(ax, ncol=2)
+    # within-set differences, one row per scope
+    fig, axes = plt.subplots(3, 1, figsize=(11, 10), sharex=True, sharey=True)
+    for ax, (scope, title) in zip(axes, AGE_SCOPES):
+        ws = w[w["scope"] == scope]
+        ax.axhline(0, color=C.MUTED, lw=0.8)
+        groups = [(("All matched rows", C.COLORS["control"]),
+                   {r.q: (r.diff_values, None) for r in ws[ws["subset"] == "all"].itertuples()}),
+                  (("Case and control both filled q", C.COLORS["case"]),
+                   {r.q: (r.diff_values, None) for r in ws[ws["subset"] == "both_observed"].itertuples()})]
+        grouped_bxp(ax, C.QS, groups)
+        ax.set_ylabel("case age - mean control age (years)")
+        ax.set_title(title)
+        ax.grid(axis="x", visible=False)
+        ax.legend(loc="upper left", fontsize=8, ncol=2)
+    axes[-1].set_xlabel("questionnaire q")
+    fig.suptitle("Within matched set age difference at each questionnaire")
+    fig.tight_layout()
     figs["within"] = save(fig, out_dir, "age_by_q_within_set_difference")
     return {"table": t, "within": w.drop(columns="diff_values"), "figures": figs}
 

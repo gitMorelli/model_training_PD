@@ -136,11 +136,19 @@ def build(tables, res, out_dir, paths):
           table(b["table"][b["table"]["split"] != "all"].drop(columns=["imbalanced"]), max_rows=1000),
           "</details>", img(b["figures"].get("categorical")), img(b["figures"].get("continuous"))]
 
-    at = a["table"].pivot_table(index="q", columns="view", values="smd", aggfunc="first").reset_index()
-    at.columns = ["q"] + [f"smd_{c}" for c in at.columns[1:]]
+    at = a["table"].pivot_table(index="q", columns=["scope", "view"], values="smd", aggfunc="first")
+    order = [(s_, v) for s_ in ("all", "pre_dx", "post_dx")
+             for v in ("pre", "post", "post_observed", "post_grid", "post_usable") if (s_, v) in at.columns]
+    at = at[order]
+    at.columns = [f"smd {s_}: {v}" for s_, v in at.columns]
+    at = at.reset_index()
     h += ["<h2 id='age'>3. Age at each questionnaire</h2>", img(a["figures"]["smd"]), table(at),
+          "<p class='muted'>Columns: scope (all waves / waves before / after the case's diagnosis) and "
+          "view (pre = before matching; post = after matching; observed / grid / usable = only waves "
+          "with a filled questionnaire / grid file / usable image). 'Before matching' exists only for "
+          "all waves: potential controls have no diagnosis date.</p>",
           img(a["figures"]["box"]), "<h3>Within-set age difference (case - mean of its controls)</h3>",
-          img(a["figures"]["within"]), table(a["within"], max_rows=40),
+          img(a["figures"]["within"]), table(a["within"], max_rows=120),
           "<h3>Timing relative to the case's diagnosis</h3>", img(b["tbd"]["figures"]["tbd"]),
           table(b["tbd"]["table"], max_rows=40)]
 
