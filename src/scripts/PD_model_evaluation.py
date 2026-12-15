@@ -30,8 +30,10 @@ from torch.utils.data import DataLoader
 experiment = "PD" #"pre_trained_models/E3N" # "PD"
 SOURCE_PATH = f"/home/a_morelli/models/model_training_logs/{experiment}/"
 model_name = 'convnext_tiny'#'resnet18_32' #efficientnet_v2_s' #convnext_tiny'#'resnet50'#'FiveStageResidualStridedConvNet' #"FiveStageResidualStridedConvNet"
-CHECKPOINT_PATH = f"/home/a_morelli/models/model_training_logs/{experiment}/{model_name}_model_results/checkpoints"
-version='38'
+parallel_run=2
+parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
+CHECKPOINT_PATH = f"/home/a_morelli/models/model_training_logs/{experiment}/{model_name}_model_results/checkpoints{parallel_run_ext}/"
+version='2'
 RUN_ON = 'val' # 'test'
 THRESHOLD_MODE = "youden" # "target_recall" # "youden"
 THRESHOLD_TARGET = 0.90

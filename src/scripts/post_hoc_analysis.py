@@ -32,7 +32,10 @@ def get_input_folder_path(name):
     if name=="FE":
         input_file = os.path.join(HOME_PATH, "feature_extraction/17092026/trained_models/xgb/v_13")
     elif name=="deep":
-        input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_38")
+        parallel_run=1
+        version=44
+        parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
+        input_file = os.path.join(HOME_PATH, f"convnext_tiny_model_results/checkpoints{parallel_run_ext}/v_{version}")
         #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_26")
     return input_file
 

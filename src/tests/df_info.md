@@ -3,6 +3,16 @@
 q in [1-13] \
 subject_id example G0S4S9P6_0849 
 
+# unmatched
+final_table_for_matching_splitted_13_7_26_pre_training.parquet
+Column: grid_pattern, Example value: 1111111111100, Unique values: 3104, Null values: 0
+Column: avail_pattern, Example value: 1111111111100, Unique values: 2053, Null values: 0
+Column: unique_id, Example value: B5K5R6F2, Unique values: 87036, Null values: 0
+Column: split, Example value: train, Unique values: 3, Null values: 0
+Column: rempli_seulq11, Example value: 0, Unique values: 3, Null values: 0
+Column: rempli_seulq12, Example value: 0.0, Unique values: 2, Null values: 33482
+Column: case_grid_pattern, Example value: 1111111111100, Unique values: 3104, Null values: 0
+
 # matched data
 Column: unique_id
 Column: split

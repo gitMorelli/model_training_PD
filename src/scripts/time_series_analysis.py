@@ -31,8 +31,11 @@ def get_input_file_path(name):
     elif name=="trained_features":
         input_file = os.path.join(HOME_PATH, "feature_extraction/17092026/trained_models/xgb/v_13/results_per_step.csv")
     elif name=="trained_deep":
+        parallel_run=4
+        version=1
+        parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
         input_file = os.path.join(HOME_PATH, "/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/",
-                                  "checkpoints/v_42/evaluation_on_val/",
+                                  f"checkpoints{parallel_run_ext}/v_{version}/evaluation_on_val/",
                                   "X_window+digit_window+text_window/per_step_predictions.csv")
         #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_27")
         #input_file = os.path.join(HOME_PATH, "resnet18_model_results/checkpoints/v_36/per_step_predictions.csv")

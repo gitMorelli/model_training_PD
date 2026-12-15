@@ -121,7 +121,7 @@ def main():
         restore(version_override, exp_params, CHECKPOINT_PATH, define_optimization_groups)
         return
     
-    write_log, current_version = logging_initialization(CHECKPOINT_PATH,OUTPUT_PATH, parallel_run_ext=parallel_run_ext) 
+    write_log, current_version = logging_initialization(CHECKPOINT_PATH,OUTPUT_PATH) 
     print(f"current_version: {current_version}", flush=True)
 
     train_df, exclusion_set, val_exclusion_set = load_and_modify_train_df(exp_params, exclusion_set, val_exclusion_set)
@@ -156,7 +156,7 @@ def main():
         if i == 300: break'''
     
     if exp_params['debug_imgs']:
-        debug(train_loader,val_loader,exp_params)
+        debug(train_loader,val_loader,exp_params, parallel_run_ext=parallel_run_ext)
     
     lit_model, shape, eval_cfg = litmodel_initialization(model,counts,write_log,define_optimization_groups,exp_params, exclusion_set, VERBOSE)
 
@@ -511,12 +511,12 @@ def setup_paired_sampling(pattern_sampler, train_df, exclusion_set, counts, writ
     return [n_pairs, n_pairs]
 
 
-def debug(train_dataloader,val_dataloader,exp_params):
+def debug(train_dataloader,val_dataloader,exp_params, parallel_run_ext=""):
     batch = next(iter(train_dataloader))
     debug_print_batch_meta(batch)
 
-    debug_images_PD(mean=exp_params['norm_mu'], std=exp_params['norm_std'], loader=train_dataloader, out_dir=os.path.join(SAVE_DEBUG_PATH,'train'))
-    debug_images_PD(mean=exp_params['norm_mu'], std=exp_params['norm_std'], loader=val_dataloader, out_dir=os.path.join(SAVE_DEBUG_PATH,'val'))
+    debug_images_PD(mean=exp_params['norm_mu'], std=exp_params['norm_std'], loader=train_dataloader, out_dir=os.path.join(SAVE_DEBUG_PATH+parallel_run_ext,'train'))
+    debug_images_PD(mean=exp_params['norm_mu'], std=exp_params['norm_std'], loader=val_dataloader, out_dir=os.path.join(SAVE_DEBUG_PATH+parallel_run_ext,'val'))
 
 def litmodel_initialization(model, counts,write_log, define_optimization_groups,exp_params, exclusion_set, verbose):
     additional_kwargs={

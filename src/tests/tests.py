@@ -1229,6 +1229,19 @@ def inspect_eval_results(path=None, save_to_txt=False):
         print(f"Summary saved to: {save_path}")
     else:
         print(df.round(3).to_string())
+
+def inspect_unmatched_data():
+    path = "/home/a_morelli/datasets/id_lists/final_table_for_matching_splitted_13_7_26_pre_training.parquet"
+    df = pd.read_parquet(path)
+
+    _show_columns(df, show_head=False)
+
+    #unique values of the profq2 column
+    print(f"Unique values of the 'profq2' column: {df['profq2'].unique()}")
+    #unique values of the etudegp column
+    print(f"Unique values of the 'etudegp' column: {df['etudegp'].unique()}")
+    #unique values of the lateralite column
+    print(f"Unique values of the 'lateralite' column: {df['lateralite'].unique()}")
     
 
 # MARK: per_stepanalysis
@@ -2829,4 +2842,4 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    inspect_eval_results()
+    inspect_unmatched_data()
