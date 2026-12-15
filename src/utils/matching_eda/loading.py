@@ -101,7 +101,7 @@ def _mode(s):
 
 
 # ----------------------------------------------------------------------------
-def load_inputs(paths=None, notes=None):
+def load_inputs(paths=None, notes=None, time_axis=C.DEFAULT_TIME_AXIS):
     paths = {**C.DEFAULT_PATHS, **(paths or {})}
     notes = notes if notes is not None else Notes()
     raw = {}
@@ -110,9 +110,10 @@ def load_inputs(paths=None, notes=None):
         notes.add(f"loaded {k}: {raw[k].shape[0]} rows x {raw[k].shape[1]} cols ({os.path.basename(paths[k])})")
     raw["censoring"] = None
     if paths.get("censoring"):
-        raw["censoring"] = _read(paths["censoring"], usecols=lambda c: c in {C.UID, C.INDEX_DATE})
-        notes.add(f"loaded censoring: {raw['censoring'].shape[0]} rows (used only for the case's diagnosis "
-                  f"date, {C.INDEX_DATE})")
+        wanted = {C.UID, C.INDEX_DATE} | (set(C.CENSORING_DT_COLS) if time_axis == "censoring_dt" else set())
+        raw["censoring"] = _read(paths["censoring"], usecols=lambda c: c in wanted)
+        notes.add(f"loaded censoring: {raw['censoring'].shape[0]} rows (case's diagnosis date {C.INDEX_DATE}"
+                  + (" and censoring_dt_dateq* as time axis)" if time_axis == "censoring_dt" else ")"))
     return raw, notes
 
 
@@ -156,7 +157,30 @@ def add_age_at_index(tr, cens, notes):
     return tr
 
 
-def build_tables(raw, notes):
+def use_censoring_time_axis(tr, cens, notes):
+    """Replace case_dt_dateq* with -censoring_dt_dateq* (calendar time relative to the case's diagnosis
+    date, negative before it), so the rest of the analysis is unchanged."""
+    cols = [c for c in C.CENSORING_DT_COLS if cens is not None and c in cens.columns]
+    if len(cols) != len(C.CENSORING_DT_COLS):
+        raise ValueError("time_axis='censoring_dt' needs paths['censoring'] with columns censoring_dt_dateq1..13")
+    cd = cens[[C.UID] + cols].drop_duplicates(C.UID).set_index(C.UID)
+    new = -cd.reindex(tr[C.UID]).to_numpy(dtype=float)
+    old = tr[C.DT_COLS].to_numpy(dtype=float)
+    both = np.isfinite(new) & np.isfinite(old)
+    diff = np.abs(new - old)[both]
+    notes.add(f"time axis = censoring_dt: case_dt replaced by -censoring_dt for every wave. Over the "
+              f"{both.sum()} (row, q) with both values, |difference| median = "
+              f"{np.median(diff) if diff.size else np.nan:.3f} y, p95 = "
+              f"{np.quantile(diff, 0.95) if diff.size else np.nan:.3f} y", "warning")
+    n_gain = int((np.isfinite(new) & ~np.isfinite(old)).sum())
+    if n_gain:
+        notes.add(f"censoring_dt has a value for {n_gain} (row, q) where case_dt is missing "
+                  "(questionnaire date known but case_dt not computed)")
+    tr[C.DT_COLS] = new
+    return tr
+
+
+def build_tables(raw, notes, time_axis=C.DEFAULT_TIME_AXIS):
     covs = list(dict.fromkeys(C.CATEGORICAL_COVARIATES + ["relative_age", "follow_up_time", "birth_date"]))
 
     # ---------------- matched (training) table ----------------
@@ -188,6 +212,8 @@ def build_tables(raw, notes):
     for c in [C.AGE_DX, C.AGE_CENSOR]:
         if c not in tr.columns:
             tr[c] = np.nan
+    if time_axis == "censoring_dt":
+        tr = use_censoring_time_axis(tr, raw.get("censoring"), notes)
 
     age = raw["age"].copy()
     if C.PID not in age.columns and C.UID in age.columns:
@@ -337,10 +363,14 @@ def build_tables(raw, notes):
             "has_chunks": "num_chunks" in pat.columns, "n_overlap_unmatched_training": n_overlap}
 
 
-def load(paths=None, notes=None):
-    raw, notes = load_inputs(paths, notes)
+def load(paths=None, notes=None, time_axis=C.DEFAULT_TIME_AXIS):
+    if time_axis not in C.TIME_AXES:
+        raise ValueError(f"time_axis must be one of {C.TIME_AXES}, got {time_axis!r}")
+    raw, notes = load_inputs(paths, notes, time_axis)
+    notes.add(f"time axis: {time_axis}")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", category=pd.errors.PerformanceWarning)
-        tables = build_tables(raw, notes)
+        tables = build_tables(raw, notes, time_axis)
     tables["notes"] = notes
+    tables["time_axis"] = time_axis
     return tables

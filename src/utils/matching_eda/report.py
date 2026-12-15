@@ -97,7 +97,8 @@ def build(tables, res, out_dir, paths):
     h = [f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>Matching EDA</title><style>{CSS}</style>"
          "</head><body>",
          "<h1>PD case-control matching: exploratory data analysis</h1>",
-         f"<p class='muted'>Generated {datetime.datetime.now():%Y-%m-%d %H:%M}. Inputs: "
+         f"<p class='muted'><b>Time axis: {html.escape(tables.get('time_axis', 'case_dt'))}</b>. "
+         f"Generated {datetime.datetime.now():%Y-%m-%d %H:%M}. Inputs: "
          + ", ".join(html.escape(os.path.basename(str(v))) for v in paths.values() if v) + "</p>",
          "<nav><a href='#notes'>Notes</a><a href='#integrity'>Integrity</a><a href='#balance'>Covariates</a>"
          "<a href='#age'>Age per q</a><a href='#pd'>PD development</a><a href='#obs'>Observation pattern</a></nav>",

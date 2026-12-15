@@ -12,12 +12,16 @@ from .loading import load, Notes
 from .plotting import set_style
 
 
-def run_matching_eda(out_dir, paths=None, sections=("integrity", "balance", "pd", "obs")):
+def run_matching_eda(out_dir, paths=None, sections=("integrity", "balance", "pd", "obs"),
+                     time_axis=C.DEFAULT_TIME_AXIS):
+    """time_axis: "case_dt" (default, dt file) or "censoring_dt" (censoring file, calendar time relative
+    to the case's diagnosis date). It decides which waves are "before diagnosis" and the years before
+    diagnosis used everywhere."""
     paths = {**C.DEFAULT_PATHS, **(paths or {})}
     os.makedirs(out_dir, exist_ok=True)
     set_style()
     t0 = time.time()
-    tables = load(paths, Notes())
+    tables = load(paths, Notes(), time_axis)
     res = {}
     steps = [("integrity", integrity.run), ("balance", balance.run), ("pd", pd_development.run),
              ("obs", observation_pattern.run)]

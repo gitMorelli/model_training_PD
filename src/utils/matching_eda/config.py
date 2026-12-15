@@ -38,6 +38,14 @@ INDEX_DATE = "date_suivi_diag1_quest"       # censoring file: the case's diagnos
 AGE_AT_INDEX = "age_at_index"               # derived: (INDEX_DATE - birth_date), each member's own age
 FU_AFTER_INDEX = "years_followed_after_index"  # derived: AGE_CENSOR - AGE_AT_INDEX
 DT_COLS = [f"case_dt_dateq{q}" for q in QS]   # dt file: years from the case's diagnosis (<0 = before)
+CENSORING_DT_COLS = [f"censoring_dt_dateq{q}" for q in QS]  # censoring file: years BEFORE the case's
+                                                            # diagnosis date (>0 = before), calendar-aligned
+
+# Time axis used for "before diagnosis" and "years before diagnosis" everywhere in the analysis:
+#   "case_dt"      dt file (default; what the training code uses)
+#   "censoring_dt" censoring file, sign flipped so that < 0 = before the case's diagnosis date
+TIME_AXES = ("case_dt", "censoring_dt")
+DEFAULT_TIME_AXIS = "case_dt"
 AGE_COLS = [f"age_q{q}" for q in QS]          # age file
 
 # ---- pattern-file columns: first name found is used ----
