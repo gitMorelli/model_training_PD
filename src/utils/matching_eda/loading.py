@@ -108,6 +108,11 @@ def load_inputs(paths=None, notes=None):
     for k in ["training", "dt", "pattern", "unmatched", "age"]:
         raw[k] = _read(paths[k])
         notes.add(f"loaded {k}: {raw[k].shape[0]} rows x {raw[k].shape[1]} cols ({os.path.basename(paths[k])})")
+    raw["censoring"] = None
+    if paths.get("censoring"):
+        raw["censoring"] = _read(paths["censoring"], usecols=lambda c: c in {C.UID, C.INDEX_DATE})
+        notes.add(f"loaded censoring: {raw['censoring'].shape[0]} rows (used only for the case's diagnosis "
+                  f"date, {C.INDEX_DATE})")
     return raw, notes
 
 
@@ -121,6 +126,34 @@ def _fill(df, src, cols):
             df[c] = np.nan if c != "birth_date" else pd.NaT
         df[c] = df[c].combine_first(src[c].reindex(df.index))
     return df.reset_index()
+
+
+def add_age_at_index(tr, cens, notes):
+    """Each set member's age at the case's diagnosis date (censoring file), and its follow-up after it."""
+    tr[C.AGE_AT_INDEX] = np.nan
+    if cens is None or C.INDEX_DATE not in cens.columns:
+        notes.add(f"no censoring file with {C.INDEX_DATE}: age at the case's diagnosis and follow-up after "
+                  "it are not available", "warning")
+    else:
+        idx = cens[[C.UID, C.INDEX_DATE]].drop_duplicates(C.UID).rename(columns={C.INDEX_DATE: "index_date"})
+        idx["index_date"] = pd.to_datetime(idx["index_date"], errors="coerce")
+        tr = tr.drop(columns=["index_date"], errors="ignore").merge(idx, on=C.UID, how="left")
+        n_miss = int(tr["index_date"].isna().sum())
+        if n_miss:
+            notes.add(f"{n_miss} training rows have no case diagnosis date in the censoring file", "warning")
+        n_multi = int(tr.groupby(C.SET)["index_date"].nunique().gt(1).sum())
+        if n_multi:
+            notes.add(f"{n_multi} matched sets have more than one case diagnosis date in the censoring file",
+                      "warning")
+        d = tr["index_date"]
+        tr[C.AGE_AT_INDEX] = d.dt.year + (d.dt.dayofyear - 1) / 365.25 - tr["birth_year"]
+        cs = tr[C.CASE] == 1
+        err = (tr.loc[cs, C.AGE_AT_INDEX] - tr.loc[cs, C.AGE_DX]).abs().dropna()
+        n_bad = int((err > 0.02).sum())
+        notes.add(f"cases: age at diagnosis from the censoring file vs {C.AGE_DX} differ by > 1 week for "
+                  f"{n_bad} of {len(err)} cases", "warning" if n_bad else "info")
+    tr[C.FU_AFTER_INDEX] = tr[C.AGE_CENSOR] - tr[C.AGE_AT_INDEX]
+    return tr
 
 
 def build_tables(raw, notes):
@@ -155,7 +188,6 @@ def build_tables(raw, notes):
     for c in [C.AGE_DX, C.AGE_CENSOR]:
         if c not in tr.columns:
             tr[c] = np.nan
-    tr[C.FU_AFTER_INDEX] = tr[C.AGE_CENSOR] - tr[C.AGE_DX]
 
     age = raw["age"].copy()
     if C.PID not in age.columns and C.UID in age.columns:
@@ -184,6 +216,14 @@ def build_tables(raw, notes):
             n_bad = int((diff & both).sum())
             notes.add(f"{c}: training file vs age file differ for {n_bad} of {int(both.sum())} subjects",
                       "warning" if n_bad else "info")
+    if "birth_date" in age_extra.columns:      # several rows per subject: map, don't align on index
+        from_age = tr[C.PID].map(age_extra["birth_date"])
+        if "birth_date" not in tr.columns:
+            tr["birth_date"] = from_age
+        elif not pd.api.types.is_numeric_dtype(tr["birth_date"]):
+            tr["birth_date"] = pd.to_datetime(tr["birth_date"], errors="coerce").fillna(from_age)
+        tr = add_birth_year(tr, notes)
+    tr = add_age_at_index(tr, raw.get("censoring"), notes)
     age = age[[C.PID] + age_cols]
     tr = tr.merge(age, on=C.PID, how="left")
     n_no_age = tr[age_cols].isna().all(axis=1).sum()

@@ -69,7 +69,7 @@ def variable_lists(tables):
     subjects where they are available (see the data notes)."""
     m = tables["matched"]
     cat = [v for v in C.CATEGORICAL_COVARIATES if v in m.columns and m[v].notna().any()]
-    cont = [v for v in C.CONTINUOUS_COVARIATES + [C.AGE_DX] if v in m.columns and m[v].notna().any()]
+    cont = [v for v in C.CONTINUOUS_COVARIATES + [C.AGE_AT_INDEX] if v in m.columns and m[v].notna().any()]
     return cat, cont
 
 

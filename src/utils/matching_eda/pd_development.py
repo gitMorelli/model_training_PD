@@ -101,15 +101,16 @@ def future_cases_as_controls(tables):
     m, pool = tables["matched"], tables["pool"]
     ctrl = m[(m[C.CASE] == 0) & (m[C.PD] == 1)].copy()
     own_dx = m[m[C.CASE] == 1].groupby(C.PID)[C.AGE_DX].first()
-    ctrl["own_age_at_dx"] = ctrl[C.PID].map(own_dx)
-    ctrl["years_from_index_to_own_dx"] = ctrl["own_age_at_dx"] - ctrl[C.AGE_DX]
+    # own age at diagnosis: from the set where the subject is the case, else its own censoring age
+    ctrl["own_age_at_dx"] = ctrl[C.PID].map(own_dx).fillna(ctrl[C.AGE_CENSOR])
+    ctrl["years_from_index_to_own_dx"] = ctrl["own_age_at_dx"] - ctrl[C.AGE_AT_INDEX]
     never_case = pool[(pool[C.PD] == 1) & (pool["is_case"] == 0)]
     s = {
         "control_rows_with_PD": len(ctrl),
         "distinct_subjects": ctrl[C.PID].nunique(),
         "share_of_control_rows": len(ctrl) / max((m[C.CASE] == 0).sum(), 1),
         "sets_with_a_future_case_control": ctrl[C.SET].nunique(),
-        "of_which_also_a_case_elsewhere": ctrl.loc[ctrl["own_age_at_dx"].notna(), C.PID].nunique(),
+        "of_which_also_a_case_elsewhere": ctrl.loc[ctrl[C.PID].isin(own_dx.index), C.PID].nunique(),
         "PD_subjects_never_used_as_case": len(never_case),
         "rows_where_own_dx_not_after_index": int((ctrl["years_from_index_to_own_dx"] <= 0).sum()),
     }
@@ -207,7 +208,7 @@ def run(tables, out_dir):
     save_csv(interval, out_dir, "pd_dx_interval")
     save_csv(pd.DataFrame([fut_s]).T.reset_index().rename(columns={"index": "statistic", 0: "value"}),
              out_dir, "pd_future_cases_as_controls_summary")
-    save_csv(fut[[C.UID, C.PID, C.SET, C.SPLIT, C.AGE_DX, C.AGE_CENSOR, "own_age_at_dx",
+    save_csv(fut[[C.UID, C.PID, C.SET, C.SPLIT, C.AGE_DX, C.AGE_AT_INDEX, C.AGE_CENSOR, "own_age_at_dx",
                   "years_from_index_to_own_dx"]],
              out_dir, "pd_future_cases_as_controls_rows")
     figs = plots(cases, cov, labels, fut, tables["modalities"], out_dir)

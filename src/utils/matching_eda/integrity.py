@@ -81,7 +81,7 @@ def exactness(tables):
     for v in ["etudegp", "profq2"] + C.AGREEMENT_INFO_VARIABLES:
         if v in m.columns:
             rows[f"{v}_agreement"] = _same(ctrl[v], ctrl[C.SET].map(case[v]))
-    for v in ["relative_age", "follow_up_time", "birth_year", C.AGE_DX, C.AGE_CENSOR, "age_q1"]:
+    for v in ["relative_age", "follow_up_time", "birth_year", C.AGE_AT_INDEX, C.AGE_CENSOR, "age_q1"]:
         if v in m.columns:
             rows[f"delta_{v}"] = pd.to_numeric(ctrl[v], errors="coerce") - \
                 pd.to_numeric(ctrl[C.SET].map(case[v]), errors="coerce")
@@ -114,7 +114,7 @@ def exactness(tables):
         if "relative_age_within_tol" in d:
             r["relative_age |delta| <= tol"] = d["relative_age_within_tol"].mean()
             r["relative_age max |delta|"] = d["delta_relative_age"].abs().max()
-        for v in ["follow_up_time", "birth_year", C.AGE_DX, C.AGE_CENSOR]:
+        for v in ["follow_up_time", "birth_year", C.AGE_AT_INDEX, C.AGE_CENSOR]:
             c = f"delta_{v}"
             if c in d:
                 r[f"{v} mean |delta|"] = d[c].abs().mean()
