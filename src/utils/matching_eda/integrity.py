@@ -81,10 +81,11 @@ def exactness(tables):
     for v in ["etudegp", "profq2"] + C.AGREEMENT_INFO_VARIABLES:
         if v in m.columns:
             rows[f"{v}_agreement"] = _same(ctrl[v], ctrl[C.SET].map(case[v]))
-    for v in ["relative_age", "follow_up_time", "birth_year", C.AGE_DX, "age_q1"]:
+    for v in ["relative_age", "follow_up_time", "birth_year", C.AGE_AT_INDEX, C.AGE_CENSOR, "age_q1"]:
         if v in m.columns:
             rows[f"delta_{v}"] = pd.to_numeric(ctrl[v], errors="coerce") - \
                 pd.to_numeric(ctrl[C.SET].map(case[v]), errors="coerce")
+    rows[C.FU_AFTER_INDEX] = pd.to_numeric(ctrl[C.FU_AFTER_INDEX], errors="coerce")
     if "delta_relative_age" in rows:
         rows["relative_age_within_tol"] = rows["delta_relative_age"].abs() <= C.RELATIVE_AGE_TOLERANCE + 1e-9
 
@@ -113,11 +114,14 @@ def exactness(tables):
         if "relative_age_within_tol" in d:
             r["relative_age |delta| <= tol"] = d["relative_age_within_tol"].mean()
             r["relative_age max |delta|"] = d["delta_relative_age"].abs().max()
-        for v in ["follow_up_time", "birth_year", C.AGE_DX]:
+        for v in ["follow_up_time", "birth_year", C.AGE_AT_INDEX, C.AGE_CENSOR]:
             c = f"delta_{v}"
             if c in d:
                 r[f"{v} mean |delta|"] = d[c].abs().mean()
                 r[f"{v} p95 |delta|"] = d[c].abs().quantile(0.95)
+        fu = d[C.FU_AFTER_INDEX]
+        r["censored before the case's diagnosis"] = (fu < -1 / 365.25).mean() if fu.notna().any() else np.nan
+        r["follow-up after the case's diagnosis, median (y)"] = fu.median()
         r["rempli pattern identical (pre-dx)"] = d["pattern_identical"].mean()
         r["rempli pattern superset (pre-dx)"] = d["pattern_superset"].mean()
         summ.append(r)

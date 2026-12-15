@@ -11,7 +11,7 @@ import datetime
 import os
 
 from src.utils.matching_eda import run_matching_eda
-from src.utils.data_loading import return_age_path,return_dt_path, return_pattern_df_path
+from src.utils.data_loading import return_age_path,return_dt_path, return_pattern_df_path, return_censoring_dt_path
 
 ID_LISTS = "/home/a_morelli/datasets/id_lists"
 
@@ -23,9 +23,13 @@ PATHS = {
 PATHS["dt"] = return_dt_path(PATHS["training"])
 PATHS["age"] = return_age_path(PATHS["training"])
 PATHS["pattern"] = return_pattern_df_path(PATHS["training"])
+PATHS["censoring"] = return_censoring_dt_path(PATHS["training"])  # case's diagnosis date per set member
 
-OUT_DIR = os.path.join("/home/a_morelli/vscode_projects/model_training/results/eda")
+# "case_dt" (default, dt file) or "censoring_dt" (calendar time relative to the case's diagnosis date)
+TIME_AXIS = "case_dt"
+
+OUT_DIR = os.path.join("/home/a_morelli/vscode_projects/model_training/results/eda", TIME_AXIS)
 os.makedirs(OUT_DIR, exist_ok=True)
 
 if __name__ == "__main__":
-    run_matching_eda(OUT_DIR, PATHS)
+    run_matching_eda(OUT_DIR, PATHS, time_axis=TIME_AXIS)
