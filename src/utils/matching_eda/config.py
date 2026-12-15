@@ -8,6 +8,7 @@ corresponding entry below.
 """
 
 QS = list(range(1, 14))                     # questionnaire waves q1..q13
+CSV_ENCODINGS = ["utf-8", "cp1252"]         # tried in order when reading a CSV
 
 DEFAULT_PATHS = {
     # ---- training (matched) subjects ----

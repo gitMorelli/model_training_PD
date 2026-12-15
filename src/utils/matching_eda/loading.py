@@ -56,7 +56,13 @@ def _read(path, usecols=None):
         df = pd.read_parquet(path)
         return df[[c for c in df.columns if usecols(c)]] if usecols else df
     if ext in (".csv", ".txt"):     # ids as text: keeps leading zeros
-        return pd.read_csv(path, low_memory=False, usecols=usecols, dtype={C.PID: str, C.UID: str})
+        for enc in C.CSV_ENCODINGS:  # cohort exports are cp1252 (accents), others utf-8
+            try:
+                return pd.read_csv(path, low_memory=False, usecols=usecols, dtype={C.PID: str, C.UID: str},
+                                   encoding=enc)
+            except UnicodeDecodeError:
+                continue
+        raise ValueError(f"Could not decode {path} with any of {C.CSV_ENCODINGS}")
     raise ValueError(f"Unsupported file type: {path}")
 
 
