@@ -201,7 +201,7 @@ def main(cfg = None, source_path=None):
     #save the exp_params dictionary to a pickle file in the checkpoint folder
     with open(os.path.join(CHECKPOINT_PATH,f'v_{current_version}', 'exp_params.pkl'), 'wb') as f:
         pickle.dump(exp_params, f)
-    return current_version
+    return int(current_version)   # numpy int when read from experiments_log.csv
 
 #### test functions ######
 

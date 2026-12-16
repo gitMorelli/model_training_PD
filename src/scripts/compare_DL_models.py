@@ -10,12 +10,10 @@ from src.scripts.train_PD_model import main as PD_train_main
 from src.scripts.post_hoc_analysis import main as post_hoc_main
 
 def main():
-    comparison_source = "/home/a_morelli/models/model_training_logs/PD/comparisons_DL"
-    comparison_dir = os.path.join(comparison_source, "comparison_16_12_26")
-    progress_file = os.path.join(comparison_dir, "progress.json")
-
-
     args = get_args()
+    # results of every run (checkpoints, evaluation, post-hoc) and progress.json go here
+    comparison_dir = args.comparison_dir
+    progress_file = os.path.join(comparison_dir, "progress.json")
     comparison_folder = args.configs_folder
     # post_hoc_params.yaml lives in the configs folder, next to the experiment configs
     post_hoc_params_file = os.path.join(comparison_folder, "post_hoc_params.yaml")
@@ -46,8 +44,9 @@ def main():
                 print(f"  Resuming from step '{this_step}' with version {saved_version}")
 
         # Step 1: Train the model
+        # every step reads/writes <comparison_dir>/<model>_model_results/checkpoints{_parallel_run}/v_<version>
         if this_step is None:
-            current_version = PD_train_main(source_path=full_path, cfg=this_args)
+            current_version = int(PD_train_main(cfg=this_args, source_path=comparison_dir))
             update_progress(progress_file, uid, step='train', current_version=current_version)
             this_step = 'train'  # Update last_step to reflect that training has been completed
             this_args['version'] = current_version  # Update the version in this_args for subsequent steps
@@ -55,14 +54,14 @@ def main():
         # Step 2: Evaluate the model
         if this_step == 'train':
             print(f"Processing {uid} (step: evaluation)")
-            PD_eval_main(full_path, cfg=this_args)
+            PD_eval_main(this_args, source_path=comparison_dir)
             update_progress(progress_file, uid, step='val')
             this_step = 'val'  # Update last_step to reflect that evaluation has been completed
         
         # Step 3: Post-hoc analysis
         if this_step == 'val':
             print(f"Processing {uid} (step: post-hoc analysis)")
-            post_hoc_main(full_path, cfg=this_args)
+            post_hoc_main(source_path=comparison_dir, cfg=this_args)
             update_progress(progress_file, uid, step='post', finished=True)
 
 
@@ -109,7 +108,7 @@ def prepare_args(cfg_path, cfg_key, args, post_hoc_params=None):
     cfg['parallel_run'] = args.parallel_run
     cfg['num_workers'] = args.num_workers
     # Copy so changes made inside one run don't leak into the next
-    cfg['post_hoc'] = copy.deepcopy(post_hoc_params or {})
+    cfg['post_hoc_analysis'] = copy.deepcopy(post_hoc_params or {})
 
     return cfg
 
@@ -156,7 +155,7 @@ def update_progress(progress_file, uid, step=None, finished=False, current_versi
     if step is not None:
         entry["step"] = step
     if current_version is not None:
-        entry["current_version"] = current_version
+        entry["current_version"] = int(current_version)   # may be a numpy int (read from experiments_log.csv)
     entry["finished"] = finished
     progress[uid] = entry
 
@@ -218,6 +217,9 @@ def get_args():
     parser.add_argument("--num_workers", type=int, default=8, help="Number of DataLoader workers")
     parser.add_argument("--configs_folder", type=str, default="configs/comparison_DL", help="Folder containing configuration files")
     parser.add_argument("--parallel_run", type=int, default=1, help="Number of parallel run ")
+    parser.add_argument("--comparison_dir", type=str,
+                        default="/home/a_morelli/models/model_training_logs/PD/comparisons_DL/comparison_16_12_26",
+                        help="Folder for the results of every run and progress.json")
     return parser.parse_args()
 
 if __name__ == "__main__":

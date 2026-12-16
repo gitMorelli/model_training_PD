@@ -100,12 +100,14 @@ def main(source_path=None, cfg=None):
                 print(f"[WARNING] Path {path} does not exist, skipping modality {m}") #should skip the combinations that are not in 
                 #the correct order (eg X+digit is present but not digit+X)
                 continue
-            process_single(path=path, modality=m,exp_params=exp_params)
+            process_single(path=path, modality=m,exp_params=exp_params, params=params)
     else:
-        process_single(path=params['input_folder'], modality=None,exp_params=None)
+        process_single(path=params['input_folder'], modality=None,exp_params=None, params=params)
 
 
-def process_single(path=None, modality=None, exp_params=None):
+def process_single(path=None, modality=None, exp_params=None, params=None):
+    if params is None:
+        raise ValueError("process_single needs the post-hoc params (built in main)")
 
     summary={}
     all_predictions_path = os.path.join(path, "per_step_predictions.csv")
