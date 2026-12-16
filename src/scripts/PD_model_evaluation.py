@@ -429,7 +429,8 @@ def return_model_info(params):
     print(f"  warmup_fraction: {params['warmup_fraction']}")
     print(f"Head parameters: {params['model_parameters']}")
 
-def prepare_balanced_validation(worker,prefetch_factor,exp_params, grid_dict, transform, pattern_sampler=None, CLASS_COL=None):
+def prepare_balanced_validation(worker,prefetch_factor,exp_params, grid_dict, transform, pattern_sampler=None, CLASS_COL=None,
+                                SHARD_PATTERN_train=None, SHARD_PATTERN_val=None):
     exp_params_temp=exp_params.copy()
     exp_params_temp['balance_validation'] = True
     exp_params_temp['balancing_factor'] = 1.0
@@ -771,5 +772,5 @@ def compare_censor_pre_diag(outputs, val_loader, lit_model, trainer, exp_params,
 
 
 if __name__ == "__main__":
-    main(exp_params)
+    main()
     
