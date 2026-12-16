@@ -66,6 +66,7 @@ def main(source_path=None, cfg=None):
             "thresholds" : {
                 'youden': None,
                 'target_sensitivity':0.9,
+                'fixed': 0.5
             },
             #this is used if the file path is a directory -> i have per modality results
             "split_to_examine":'val',
@@ -193,7 +194,7 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
                 result_df = select_data_n_years_before_diagnosis(df, dt_years=c, time_column=params['time_axis'])
                 all_probs, all_preds, all_labels = extract_probs_labels_from_results_df(result_df, time_column=params['time_axis'])
 
-                threshold_arg = value if params['split_to_examine'] == 'test' else None
+                threshold_arg = value if params['split_to_examine'] == 'test' or t=='fixed' else None
                 out_analysis = analyze_results(all_probs, all_labels, df, split=params['split_to_examine'],threshold=threshold_arg, target=value, strategy=t, plot=True, 
                                                     out_dir_path=combination_path)
 

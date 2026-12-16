@@ -12,15 +12,16 @@ from src.scripts.post_hoc_analysis import main as post_hoc_main
 def main():
     args = get_args()
     # results of every run (checkpoints, evaluation, post-hoc) and progress.json go here
+    # The comparison directory is where all the results will be stored
     comparison_dir = args.comparison_dir
     progress_file = os.path.join(comparison_dir, "progress.json")
-    comparison_folder = args.configs_folder
+    config_folder = args.configs_folder
     # post_hoc_params.yaml lives in the configs folder, next to the experiment configs
-    post_hoc_params_file = os.path.join(comparison_folder, "post_hoc_params.yaml")
+    post_hoc_params_file = os.path.join(config_folder, "post_hoc_params.yaml")
     post_hoc_params = load_post_hoc_params(post_hoc_params_file)
 
     run_ids = get_experiment_version_association(
-        comparison_folder, exclude_files=[post_hoc_params_file]
+        config_folder, exclude_files=[post_hoc_params_file]
     )[1] #dict of entries like "3f9a1c0b7e2d": ("/home/you/comparison/exp_a.yaml", 1),
     run_ids_keys = run_ids.keys()
     progress, unprocessed = load_progress(progress_file, run_ids=run_ids_keys)
