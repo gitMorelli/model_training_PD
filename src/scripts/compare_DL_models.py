@@ -9,6 +9,27 @@ from src.scripts.PD_model_evaluation import main as PD_eval_main
 from src.scripts.train_PD_model import main as PD_train_main
 from src.scripts.post_hoc_analysis import main as post_hoc_main
 
+# Every config file defines its runs as:
+#   0           the `experiment` section as it is (always run)
+#   1, 2, ...   the `experiment` section updated with explore[1], explore[2], ...
+BASE_CONFIG = 0
+
+
+def _is_base(cfg_key):
+    return str(cfg_key) == str(BASE_CONFIG)
+
+
+def _read_explore(data, file_path):
+    """`explore` as a dict ({} if missing or empty); 0 is reserved for the base experiment."""
+    explore = data.get("explore") or {}
+    if not isinstance(explore, dict):
+        raise ValueError(f"'explore' in {file_path} must map config numbers to overrides, "
+                         f"got {type(explore).__name__}")
+    if any(_is_base(k) for k in explore):
+        raise ValueError(f"'explore' in {file_path} has key {BASE_CONFIG}: config {BASE_CONFIG} is the "
+                         f"`experiment` section itself; number the explored configs 1, 2, ...")
+    return explore
+
 def main():
     args = get_args()
     # results of every run (checkpoints, evaluation, post-hoc) and progress.json go here
@@ -91,7 +112,10 @@ def prepare_args(cfg_path, cfg_key, args, post_hoc_params=None):
         with open(file_path, "r", encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
 
-        explore = data.get("explore") or {}
+        explore = _read_explore(data, file_path)
+        experiment = copy.deepcopy(data.get("experiment") or {})
+        if _is_base(cfg_key):
+            return experiment                       # config 0: the experiment section as it is
 
         # Accept 1 or "1" (keys read from the YAML are ints, ones from JSON or a CLI are strings)
         if cfg_key not in explore and str(cfg_key).isdigit() and int(cfg_key) in explore:
@@ -99,8 +123,7 @@ def prepare_args(cfg_path, cfg_key, args, post_hoc_params=None):
         if cfg_key not in explore:
             raise KeyError(f"Configuration {cfg_key!r} not found in 'explore' of {file_path}")
 
-        experiment = copy.deepcopy(data.get("experiment") or {})
-        overrides = explore[cfg_key] or {}
+        overrides = explore[cfg_key] or {}         # `1:` with nothing under it = the base experiment
 
         return _deep_update(experiment, overrides)
 
@@ -187,7 +210,7 @@ def get_experiment_version_association(folder_path, exclude_files=None):
         and p.resolve() not in excluded
     )
 
-    n_configs = {}   # full file_path -> number of configurations in "explore"
+    n_configs = {}   # full file_path -> number of configurations (base + explore)
     run_ids = {}     # stable id -> (full file_path, configuration number)
 
     for p in yaml_files:
@@ -197,8 +220,12 @@ def get_experiment_version_association(folder_path, exclude_files=None):
         with open(p, "r", encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
 
-        explore = data.get("explore") or {}
-        config_keys = sorted(explore.keys(), key=_config_sort_key)
+        if not isinstance(data, dict) or not data.get("experiment"):
+            print(f"[WARNING] {full_path}: no 'experiment' section, not an experiment config - skipped")
+            continue
+        explore = _read_explore(data, full_path)
+        # config 0 (the experiment section) always runs, then the explored ones
+        config_keys = [BASE_CONFIG] + sorted(explore.keys(), key=_config_sort_key)
         n_configs[full_path] = len(config_keys)
 
         for cfg in config_keys:
@@ -208,7 +235,7 @@ def get_experiment_version_association(folder_path, exclude_files=None):
             run_ids[uid] = (full_path, cfg)
 
     for path, n in n_configs.items():
-        print(f"{path}: {n} configurations")
+        print(f"{path}: {n} configurations (0 = experiment, {n - 1} from explore)")
 
     return n_configs, run_ids
 
