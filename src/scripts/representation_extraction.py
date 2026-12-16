@@ -15,10 +15,12 @@ from src.utils.data_loading import prepare_loaders_PD, prepare_exclusion_sets_PD
 from src.utils.data_loading import return_file_paths, load_grid_dict
 from src.utils.training_utils import set_automatic_hyperparameters
 from src.utils.training_utils import get_input_modality
+from src.utils.data_loading import build_pattern_sampler
 
 VERBOSE = True
 SAVE_FOLDER_PATH = "/home/a_morelli/models/model_training_logs/PD/representation_extraction"
 QUESTIONNAIRES_TO_INCLUDE_HANDEDNESS = [str(q) for q in range(1,14)]
+
 
 
 def main():
@@ -34,9 +36,15 @@ def main():
     SHARD_PATTERN_val = os.path.join(params['data_folder'],"val/worker*_shard-*.tar")
     SHARD_PATTERN_test = os.path.join(params['data_folder'],"test/worker*_shard-*.tar")
 
+    grid_dict = load_grid_dict(params)
+    pattern_sampler = build_pattern_sampler(params, legacy=False) #pattern sampler is a tuple (sampler, chunk_lookup)
+    if pattern_sampler is not None and getattr(pattern_sampler[0], "pairing", False):
+        pattern_sampler[0].disable_pairing()   #paired_control: predict on every training subject, as with random_controls
+    if pattern_sampler is not None and getattr(pattern_sampler[0], "cycling", False):
+        pattern_sampler[0].set_epoch(0)   #predict_on_train: cases use the first-epoch control (deterministic)
+
     params['norm_mu'],params['norm_std'] = get_mu_std(params, verbose=VERBOSE)
     max_batches=None #None for running all
-    grid_dict = load_grid_dict(params)
 
     exclusion_set, val_exclusion_set, _ = prepare_exclusion_sets_PD(
         params, verbose=VERBOSE, class_col=params['class_col'])
@@ -54,14 +62,15 @@ def main():
                   exp_params=params, grid_dict=grid_dict,
                   transform=transform, train_df=train_df, persistent_workers=False, 
                   one_only=True,
-                  merge_shards=params.get('merge_shards', False))
+                  merge_shards=params.get('merge_shards', False),
+                  pattern_sampler=pattern_sampler)
 
     specs = {
         'train': lambda: prepare_loaders_PD(
             exclusion_set=exclusion_set, val_exclusion_set=val_exclusion_set,
             SHARD_PATTERN_train=SHARD_PATTERN_train,
             SHARD_PATTERN_val=SHARD_PATTERN_val,
-            force_val=False, **common)[0], #here at each pass the images will be different because of random sampling
+            force_val=True, **common)[0], #here at each pass the images will be different because of random sampling
         'val':   lambda: prepare_loaders_PD(
             exclusion_set=val_exclusion_set, val_exclusion_set=val_exclusion_set,
             SHARD_PATTERN_train=SHARD_PATTERN_val,
@@ -105,10 +114,10 @@ def create_row(qs, sid, smodalities, srepresentations, label=None):
         mods = smodalities[i]
         if isinstance(mods, str):
             mods = [mods]
-        for modality, rep in zip(mods, srepresentations[i], strict=True):   # <- [i]
+        for j, (modality, rep) in enumerate(zip(mods, srepresentations[i], strict=True)):   # <- [i]
             rows.append({"subject_id": sid, "q": q, "modality": modality,
                          "rep": rep.numpy(),
-                         "label": None if label is None else label.item()})
+                         "label": None if label is None else label.item(), "modality_index": j})
     return rows
 
 def extract_loader(model, loader, create_row, slot_to_q=None, max_batches=None,

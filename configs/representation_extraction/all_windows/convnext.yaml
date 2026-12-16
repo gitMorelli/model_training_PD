@@ -1,4 +1,16 @@
 experiment:
+  #variable
+  model: convnext_tiny  # convnext_tiny
+  data_modality_name: all_windows
+  custom_transform: null  # '2xcrop_resize_normalize', 'crop_normalize', 'pad_resize_normalize', null
+  # if not null overrides the transform defined for the model with a custom one
+  input_size: 224
+  norm_mu: imagenet  # imagenet, handedness, mnist, PD_window
+  norm_std: imagenet
+  batch_size: 2
+  seed: 42
+
+  ########### Fixed #########
   problem: PD  # handedness, PD
   debug: false
 
@@ -29,28 +41,25 @@ experiment:
   majority_class_id: 0
   threshold_num: 1
   num_classes: 1  # 1 for BCE loss, 2 for crossentropy
-  filter_missing: all  # 'all', 'last_q'
-  # if 'all' remove only ids with grid_pattern=0000..00 13 times,
-  # if 'last_q' with the first last_q equal to 0
-  censor_time: all_matched
-  # options: 'all', 'all_matched', 'first_and_last', 'successive', 'last_successive_and_previous',
-  #          'last_and_successive', 'pre_diagnosis', 'pre_diagnosis_1y', 'last_and_previous'
-  # censor time is set automatically to 'all' for pre_training==true and problem in [handedness]
-  filter_modality: digit
+  
+  #pattern matching
+  filter_missing: all 
+  censor_time: all
+  filter_modality: digit 
+  time_axis: case 
+  case_pattern_matching: random_controls #makes no difference in validation
+  match_modality_pattern: true #makes no difference because in validation i use own pattern -> intersection with own
+  match_num_chunks: true 
+
+  cross_sectional_train: false  # if true the model is trained on single images, not sequences
+  cross_sectional_steps_per_subject: 1 # if cross_sectional_train is true, this is the number of samples per subject used at each epoch
 
   # model definition
-  model: convnext_tiny  # convnext_tiny
-  data_modality_name: window_3x_2d_1t
   custom_pre_trained_weights: null  # was pre_trained_weights(None) -- resolve in code
   load_full_model: false  # if true loads backbone+head, if false only the backbone (the head is initialized randomly)
   pretrained: true  # e.g. for resnet if true loads the imagenet weights for the backbone, if false loads the backbone with random weights
 
   # transforms definitions
-  custom_transform: null  # '2xcrop_resize_normalize', 'crop_normalize', 'pad_resize_normalize', null
-  # if not null overrides the transform defined for the model with a custom one
-  input_size: 224
-  norm_mu: imagenet  # imagenet, handedness, mnist, PD_window
-  norm_std: imagenet
   apply_augmentation: null  # null, 'random_crop_half'; if data_modality is a list the transform for each view mode will be determined in the code based on the view name
   invert_color: true
   to_grayscale: true  # if true converts the images to grayscale (1 channel) before feeding them to the model
@@ -58,9 +67,7 @@ experiment:
   random_drop: null  # null or a float between 0 and 1; if null no random drop is applied, if float random drop is applied with the given probability to each questionnaire
 
   # training params definition
-  batch_size: 8
-  seed: 42
-  accumulate_grad_batches: 8  # effective batch = batch_size * accumulate_grad_batches, or null
+  accumulate_grad_batches: 1  # effective batch = batch_size * accumulate_grad_batches, or null
 
   prefetch_factor: 4
 

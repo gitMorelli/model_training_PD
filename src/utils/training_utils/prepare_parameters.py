@@ -324,6 +324,11 @@ def get_input_modality(name):
         return ['X_window','_X_window']+ ['digit_window' , '_digit_window']+ ['text_window', '_text_window']
     elif name=='window_3x_2d_1t':
         return ['X_window' for _ in range(3)]+['digit_window' for _ in range(2)]+ ['text_window']
+    elif name=='all_windows':
+        n_x = 12
+        n_d = 10
+        n_t = 5
+        return ['X_window' for _ in range(n_x)]+['digit_window' for _ in range(n_d)]+ ['text_window' for _ in range(n_t)]
     elif name=='c':
         n_x=20
         n_d=10
@@ -338,6 +343,11 @@ def get_input_modality(name):
         n_x=10
         n_d=10
         n_t=10
+        return ['X_patch' for _ in range(n_x)]+ ['digit_patch' for _ in range(n_d)]+['text_patch' for _ in range(n_t)]
+    elif name=='all_patches':
+        n_x=108
+        n_d=90
+        n_t=45
         return ['X_patch' for _ in range(n_x)]+ ['digit_patch' for _ in range(n_d)]+['text_patch' for _ in range(n_t)]
 
 

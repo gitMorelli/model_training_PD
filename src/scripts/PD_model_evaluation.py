@@ -18,7 +18,7 @@ from src.utils.data_loading import prepare_exclusion_sets_PD, load_grid_dict, pr
 from src.utils.data_loading import build_pattern_sampler
 from src.utils.image_processing import  get_mu_std
 from src.utils.training_utils import PDClassificationModule, PDRiskModule, load_legacy_state_dict
-from src.scripts.train_PD_model import model_initialization, load_and_modify_train_df, _selected_properties_get_dims
+from src.scripts.train_PD_model import model_initialization, load_and_modify_train_df, _selected_properties_get_dims, get_loaders_helper
 from src.utils.tabular_data_utils import preprocess_PD_csv
 from src.utils.evaluation import analyze_results, plot_probability_trajectories
 from src.utils.file_utils import tee_stdout, get_last_best_checkpoint
@@ -27,13 +27,14 @@ from src.utils.data_loading.map_style_dataset.pd_indexed import build_pd_dataset
 from torch.utils.data import DataLoader
 
 
+
 experiment = "PD" #"pre_trained_models/E3N" # "PD"
 SOURCE_PATH = f"/home/a_morelli/models/model_training_logs/{experiment}/"
 model_name = 'convnext_tiny'#'resnet18_32' #efficientnet_v2_s' #convnext_tiny'#'resnet50'#'FiveStageResidualStridedConvNet' #"FiveStageResidualStridedConvNet"
-parallel_run=2
+parallel_run=3
 parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
 CHECKPOINT_PATH = f"/home/a_morelli/models/model_training_logs/{experiment}/{model_name}_model_results/checkpoints{parallel_run_ext}/"
-version='2'
+version='3'
 RUN_ON = 'val' # 'test'
 THRESHOLD_MODE = "youden" # "target_recall" # "youden"
 THRESHOLD_TARGET = 0.90
@@ -127,7 +128,7 @@ def main(exp_params):
         model, transform = model_initialization(None,exp_params,verbose=VERBOSE,val=True, **exp_params['model_parameters'],
                                                 n_local=n_local, n_global=n_global)
 
-        train_loader,val_loader,_,_= prepare_loaders_PD(worker,prefetch_factor,exp_params,exclusion_set,val_exclusion_set, grid_dict, transform, 
+        train_loader,val_loader,_,_= get_loaders_helper(worker,prefetch_factor,exp_params,exclusion_set,val_exclusion_set, grid_dict, transform, 
                                                         SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val, train_df=train_df,
                                                         running_eval=True, pattern_sampler=pattern_sampler)
         
