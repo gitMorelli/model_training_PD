@@ -108,7 +108,11 @@ def _read_and_release(make_loader, model,create_row, max_batches, split):
         del loader
         gc.collect()
 
-def create_row(qs, sid, smodalities, srepresentations, label=None):
+def create_row(qs, sid, smodalities, srepresentations, label=None, smask=None):
+    """One row per view. modality_index = position of the view in the step (all_windows:
+    X_window 0..11, digit_window 12..21, text_window 22..26), i.e. the order in which the
+    windows were cut (chunks in order, force_val=True). present = view_mask: False for a view
+    imputed with a blank image because the modality is missing at that step."""
     rows = []
     for i, q in enumerate(qs):
         mods = smodalities[i]
@@ -117,7 +121,8 @@ def create_row(qs, sid, smodalities, srepresentations, label=None):
         for j, (modality, rep) in enumerate(zip(mods, srepresentations[i], strict=True)):   # <- [i]
             rows.append({"subject_id": sid, "q": q, "modality": modality,
                          "rep": rep.numpy(),
-                         "label": None if label is None else label.item(), "modality_index": j})
+                         "label": None if label is None else label.item(), "modality_index": j,
+                         "present": True if smask is None else bool(smask[i, j])})
     return rows
 
 def extract_loader(model, loader, create_row, slot_to_q=None, max_batches=None,
@@ -153,6 +158,9 @@ def extract_loader(model, loader, create_row, slot_to_q=None, max_batches=None,
     with torch.inference_mode():
         for batch in loader:
             frames, seq_ids, slot_ids, lengths, labels, resizing_factors, subject_ids, modalities, *_ = batch
+            view_mask = getattr(batch, "view_mask", None)   # (N, k), False = imputed view
+            if view_mask is not None:
+                view_mask = view_mask.cpu()
             seq_ids  = seq_ids.cpu()
             slot_ids = slot_ids.cpu()
             lengths  = lengths.cpu()
@@ -197,7 +205,8 @@ def extract_loader(model, loader, create_row, slot_to_q=None, max_batches=None,
                 srepresentations = representations[sel]
                 #print('smodalities:', smodalities)
                 #print('srepresentations',srepresentations.shape)
-                row = create_row(qs, sid, smodalities, srepresentations, label=label)
+                smask = view_mask[sel] if view_mask is not None else None
+                row = create_row(qs, sid, smodalities, srepresentations, label=label, smask=smask)
                 if isinstance(row, list):
                     list_of_rows.extend(row)
                 else:

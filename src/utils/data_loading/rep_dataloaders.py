@@ -146,11 +146,23 @@ class RepSequenceDataset(Dataset):
                   If a (subject, q, modality) cell has fewer rows than n_views the remaining
                   views are zero + view_mask=False; if it has more, `random_pick=True` samples
                   n_views of them each epoch (augmentation), otherwise the first n are taken.
+                  E.g. reps extracted with 'all_windows' (12 X windows) and a model trained
+                  on 'window_3x_2d_1t': train draws 3 of the 12 X windows at random every
+                  epoch, val always uses windows 0, 1, 2 - the same windows the image
+                  pipeline cuts in validation (chunks in order).
+    index_col   : position of the view in the extracted step ('modality_index'); rows of a
+                  cell are ordered by it, so "the first n" are the first windows cut. If the
+                  column is missing the table order is used.
+    present_col : False for views imputed with a blank image during extraction (modality
+                  missing at that step). Those rows are dropped, so the views are zero +
+                  view_mask=False, as in the image pipeline; the step itself is kept.
+                  If the column is missing every row is treated as present.
     labels      : optional {subject_id: label}; otherwise read from `label_col` (one value
                   per subject). Subjects with label -1 / missing are dropped.
     """
     def __init__(self, df, view_groups, subject_col='subject_id', label_col='label', labels=None,
                  q_col='q', modality_col='modality', rep_col='rep',
+                 index_col='modality_index', present_col='present',
                  exclusion_set=(), random_pick=False, verbose=True):
         self.names = list(view_groups) # ['X', 'digit', 'text']
         self.n_per = [int(view_groups[m]) for m in self.names] # [3,2,1]
@@ -165,17 +177,33 @@ class RepSequenceDataset(Dataset):
             print(f'[RepSequenceDataset] ignoring modalities not in view_groups: {sorted(unknown)}')
         df = df[df[modality_col].isin(self.names)].reset_index(drop=True)
 
+        # imputed views (blank images) are not parsed: their cells stay empty -> masked
+        if present_col in df.columns:
+            present = df[present_col].fillna(True).astype(bool).to_numpy()
+        else:
+            present = np.ones(len(df), dtype=bool)
+        n_imputed = int((~present).sum())
+
         # parse every representation once and keep them in one contiguous tensor
-        reps = [parse_rep(r) for r in df[rep_col]]
+        reps = [parse_rep(r) for r in df.loc[present, rep_col]]
         dims = {r.shape[0] for r in reps}
         if len(dims) != 1:
             raise ValueError(f'representations have different lengths: {sorted(dims)}')
-        self.reps = torch.from_numpy(np.stack(reps))              # (n_rows, D)
+        self.reps = torch.from_numpy(np.stack(reps))              # (n_present_rows, D)
         self.feat_dim = self.reps.shape[1]
 
-        df = df.assign(_row=np.arange(len(df)), #_row is an index that i will use to match back to the representations (which remains in the same order in self.reps)
+        # _row: position in self.reps (-1 for imputed rows, which keep only their step)
+        row_idx = np.full(len(df), -1, dtype=np.int64)
+        row_idx[present] = np.arange(int(present.sum()))
+        df = df.assign(_row=row_idx,
                        _mod=df[modality_col].map({m: i for i, m in enumerate(self.names)}),
                        _q=df[q_col].astype(int))
+        if index_col in df.columns:
+            # groupby keeps this order inside every cell -> rows[:n] = first windows cut
+            df = df.sort_values(index_col, kind='stable')
+        elif verbose:
+            print(f'[RepSequenceDataset] no {index_col!r} column: views of a cell keep the table order')
+        n_short = {m: 0 for m in self.names}                  # cells with fewer rows than views
 
         self.items, n_excl, n_unlab = [], 0, 0
         for sid, g in df.groupby(subject_col, sort=True):
@@ -193,14 +221,23 @@ class RepSequenceDataset(Dataset):
             if pd.isna(lab) or int(lab) == -1:
                 n_unlab += 1
                 continue
-            qs = sorted(g['_q'].unique().tolist())
+            qs = sorted(g['_q'].unique().tolist())          # steps, imputed rows included
+            g = g[g['_row'] >= 0]
             cells = {key: torch.tensor(rows.to_numpy(), dtype=torch.long)
                      for key, rows in g.groupby(['_q', '_mod'])['_row']}
+            for (_, m), rows in cells.items():
+                if len(rows) < self.n_per[m]:
+                    n_short[self.names[m]] += 1
             self.items.append((sid, int(lab), qs, cells))
 
         if verbose:
             print(f'[RepSequenceDataset] {len(self.items)} subjects, k={self.k}, D={self.feat_dim} '
-                  f'(excluded {n_excl}, unlabelled {n_unlab})')
+                  f'(excluded {n_excl}, unlabelled {n_unlab}, {n_imputed} imputed views dropped), '
+                  f'views {"random" if random_pick else "first n"}')
+            short = {m: c for m, c in n_short.items() if c}
+            if short:
+                print(f'[RepSequenceDataset] cells with fewer extracted views than view_groups asks '
+                      f'(missing ones are masked): {short}')
 
     def __len__(self):
         return len(self.items)
@@ -367,10 +404,18 @@ def prepare_rep_dataloaders(table_path, train_df, exp_params, view_groups, batch
                             split_col='split', subject_col='subject_id', label_col='label',
                             labels=None, q_col='q', modality_col='modality', rep_col='rep',
                             exclusion_set=(), num_workers=0, partial_batch=True, debug=False,
-                            collate_fn=None, seed=None, pattern_sampler=None, val_exclusion_set=None):
+                            collate_fn=None, seed=None, pattern_sampler=None, val_exclusion_set=None,
+                            index_col='modality_index', present_col='present'):
     """Returns {split: DataLoader}. `table` is a path (.csv/.parquet/.pkl) or a DataFrame.
     Train is shuffled and samples among extra reps per cell; val/test are deterministic
     and never drop the last partial batch.
+
+    Views (windows / patches): when the table holds more views per (subject, q, modality)
+    than view_groups asks for (e.g. extracted with 'all_windows', trained with
+    'window_3x_2d_1t'), train draws the needed number at random every epoch, without
+    replacement; val / test (and train with force_deterministic_sampling) take the first
+    ones by `index_col`, i.e. the windows the image pipeline uses in validation.
+    Views imputed during extraction (`present_col` False) are masked.
 
     pattern_sampler   : (sampler, chunk_lookup) from build_pattern_sampler, or None. When given,
                         the steps of every subject come from the sampled pattern (see the module
@@ -411,8 +456,9 @@ def prepare_rep_dataloaders(table_path, train_df, exp_params, view_groups, batch
             df[df[split_col] == split], view_groups,
             subject_col=subject_col, label_col=label_col, labels=labels, q_col=q_col,
             modality_col=modality_col, rep_col=rep_col,
+            index_col=index_col, present_col=present_col,
             exclusion_set=excl.get(split, other_excl),
-            random_pick=is_train)
+            random_pick=is_train and not force_val)   # val / test: always the first views
         common = dict(batch_size=batch_size, drop_last=is_train and not partial_batch,
                       collate_fn=collate_fn, num_workers=num_workers,
                       pin_memory=torch.cuda.is_available(),
