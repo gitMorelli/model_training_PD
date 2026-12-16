@@ -259,7 +259,8 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
                 res = binned_metrics(df_filtered, n_steps=10,step_is_years=False, group_column="set",
                                 threshold=threshold, alpha=0.05, n_boot=2000, time_column=params['time_axis'])
                 u_name = int(upperbound) if upperbound != 'inf' else 'inf'
-                plot_binned_metrics(res, save_path=binned_metrics_path, save_name=f"binned_metrics_upperbound={u_name}")
+                plot_binned_metrics(res, save_path=binned_metrics_path, save_name=f"binned_metrics_upperbound={u_name}",
+                                    data_path=os.path.join(binned_metrics_path, f"binned_metrics_upperbound={u_name}.npz"))
     
     inspect_eval_results(summary_save_path, save_to_txt=True)
             
