@@ -64,8 +64,10 @@ VERBOSE = False
 #variables_to_add = ['etudegp', 'profq2', 'lateralite', 'relative_age', 'birth_date', 'follow_up_time']
 #filter these first when rebalancing: warning==1 if the control was selected with at least -> "at_least_warning": at_least_warning,
     
-def main():
-    cfg = load_config()
+def main(cfg = None, source_path=None):
+    if cfg is None:
+        cfg = load_config()
+    
     exp_params = cfg.get("experiment", {})
     worker = cfg.get("num_workers", 4)
     parallel_run = cfg.get("parallel_run", 1)
@@ -74,7 +76,7 @@ def main():
     exp_params['custom_pre_trained_weights'] = pre_trained_weights(exp_params.get('custom_pre_trained_weights_name', None))
     exp_params['synthetic_proportions'] = [1/len(ALL_SYNTHETIC_TRANSFORMS) for _ in range(len(ALL_SYNTHETIC_TRANSFORMS))]
 
-    SOURCE_PATH = get_source_path(exp_params)
+    SOURCE_PATH = get_source_path(exp_params, path=source_path)
     # Authomatic settings
     exp_params['list_of_ids_paths'], exp_params['data_folder'], exp_params['grid_dict_path'] = return_file_paths(exp_params['problem'], exp_params['grouped'], exp_params['pre_training'])
     exp_params = set_automatic_hyperparameters(exp_params)
@@ -146,7 +148,7 @@ def main():
     train_loader,val_loader = get_loaders_helper(worker,prefetch_factor,exp_params,
                        exclusion_set,val_exclusion_set, grid_dict, 
                        transform,SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val,
-                       train_df=train_df, merge_shards=exp_params['merge_shards'], pattern_sampler=pattern_sampler)
+                       train_df=train_df, pattern_sampler=pattern_sampler)
     
     '''p = psutil.Process(os.getpid())
     for i, batch in enumerate(train_loader):
@@ -199,6 +201,7 @@ def main():
     #save the exp_params dictionary to a pickle file in the checkpoint folder
     with open(os.path.join(CHECKPOINT_PATH,f'v_{current_version}', 'exp_params.pkl'), 'wb') as f:
         pickle.dump(exp_params, f)
+    return current_version
 
 #### test functions ######
 
@@ -219,7 +222,9 @@ def load_and_modify_train_df(exp_params, exclusion_set, val_exclusion_set):
     train_df, exclusion_set, val_exclusion_set = _manage_cases_selected_as_controls(train_df, exp_params, exclusion_set, val_exclusion_set, verbose=VERBOSE)
     return train_df, exclusion_set, val_exclusion_set
 
-def get_source_path(exp_params=None):
+def get_source_path(exp_params=None, path=None):
+    if path is not None:
+        return path
     if exp_params['problem'] == 'PD' and not exp_params['pre_training']:
         return "/home/a_morelli/models/model_training_logs/PD/"
         #return "/mnt/beegfs02/scratch/a_morelli/model_training/PD/"
@@ -235,7 +240,7 @@ def get_source_path(exp_params=None):
 def get_loaders_helper(worker,prefetch_factor,exp_params,
                        exclusion_set,val_exclusion_set, grid_dict, 
                        transform,SHARD_PATTERN_train, SHARD_PATTERN_val,
-                       train_df, merge_shards, pattern_sampler=None):
+                       train_df, pattern_sampler=None, running_eval=False):
     repr_file_path = exp_params.get('representation_file_path',None)
     view_groups = _build_view_groups(exp_params['data_modality']) if exp_params['model_parameters'].get('use_view_groups', False) else None
     if repr_file_path is not None:
@@ -250,7 +255,7 @@ def get_loaders_helper(worker,prefetch_factor,exp_params,
                                                                         grid_dict, transform, 
                                                                         SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val,
                                                                         train_df=train_df, merge_shards=exp_params['merge_shards'],
-                                                                        pattern_sampler=pattern_sampler)
+                                                                        pattern_sampler=pattern_sampler, running_eval=running_eval)
     return train_loader,val_loader
 
 def _resolve_precision(requested: str = "bf16-mixed") -> str:

@@ -445,7 +445,7 @@ def prepare_rep_dataloaders(table_path, train_df, exp_params, view_groups, batch
         collate_fn = partial(collate_variable_sequences_PD, debug=debug)
 
     sampler_seed = seed if seed is not None else (exp_params or {}).get('seed', 0)
-    force_val = bool((exp_params or {}).get('force_deterministic_sampling', False))
+    force_val = bool((exp_params or {}).get('force_deterministic_sampling', False)) 
     excl = {'train': set(exclusion_set)}
     other_excl = set(exclusion_set) if val_exclusion_set is None else set(val_exclusion_set)
 

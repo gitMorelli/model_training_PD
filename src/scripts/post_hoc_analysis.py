@@ -27,37 +27,6 @@ from src.utils.others import set_randomicity
 from src.tests.tests import inspect_eval_results
 
 
-HOME_PATH = "/home/a_morelli/models/model_training_logs/PD/"
-def get_input_folder_path(name):
-    if name=="FE":
-        input_file = os.path.join(HOME_PATH, "feature_extraction/17092026/trained_models/xgb/v_13")
-    elif name=="deep":
-        parallel_run=2
-        version=2
-        parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
-        input_file = os.path.join(HOME_PATH, f"convnext_tiny_model_results/checkpoints{parallel_run_ext}/v_{version}")
-        #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_26")
-    return input_file
-
-params = {
-    #input info
-    "input_folder":get_input_folder_path("deep"), 
-    "per_modality": ['all_combinations'],#['X_window+digit_window+text_window'], #if "all_combinations" combinations are built
-    #,'X_window','digit_window','text_window'
-    "per_censoring" : [-5,-3,-1,0,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
-    #recall to use (before diagnosis) negative values for case_dt and  positive values for censoring_dt 
-    "time_axis": "case_dt", # "case_dt", "censoring_dt", "age"
-    "thresholds" : {
-        'youden': None,
-        'target_sensitivity':0.9,
-    },
-    #this is used if the file path is a directory -> i have per modality results
-    "split_to_examine":'val',
-    "threshold_to_load_in_test": 'youden',
-    "seed": 42,
-    
-}
-
 map_axis_to_threshold_time = {
         "case_dt": -1,
         "censoring_dt": 1,
@@ -66,8 +35,77 @@ map_axis_to_threshold_time = {
 
 VERBOSE = True 
   
+def main(source_path=None, cfg=None):
+    if cfg is not None:
+        version = cfg.get('version', None)
+        parallel_run = cfg.get('parallel_run', 1)
+        parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
+        model_name = cfg['experiment']['model']
+        params = cfg['post_hoc_analysis']
+        params['input_folder'] = os.path.join(source_path, f"{model_name}_model_results",f"checkpoints{parallel_run_ext}",f"v_{version}")
+    else:
+        HOME_PATH = "/home/a_morelli/models/model_training_logs/PD/"
+        def get_input_folder_path(name):
+            if name=="FE":
+                input_file = os.path.join(HOME_PATH, "feature_extraction/17092026/trained_models/xgb/v_13")
+            elif name=="deep":
+                parallel_run=2
+                version=2
+                parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
+                input_file = os.path.join(HOME_PATH, f"convnext_tiny_model_results/checkpoints{parallel_run_ext}/v_{version}")
+                #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_26")
+            return input_file
+        params = {
+            #input info
+            "input_folder":get_input_folder_path("deep"), 
+            "per_modality": ['all_combinations'],#['X_window+digit_window+text_window'], #if "all_combinations" combinations are built
+            #,'X_window','digit_window','text_window'
+            "per_censoring" : [-5,-3,-1,0,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
+            #recall to use (before diagnosis) negative values for case_dt and  positive values for censoring_dt 
+            "time_axis": "case_dt", # "case_dt", "censoring_dt", "age"
+            "thresholds" : {
+                'youden': None,
+                'target_sensitivity':0.9,
+            },
+            #this is used if the file path is a directory -> i have per modality results
+            "split_to_examine":'val',
+            "threshold_to_load_in_test": 'youden',
+            "seed": 42,
+            
+        }
 
-def main(path=None, modality=None, exp_params=None):
+    set_randomicity(params['seed'])
+    #check if params['input_file'] is a directory or a file
+    is_directory = os.path.isdir(params['input_folder'])
+    if is_directory:
+        params_path = os.path.join(params['input_folder'], "exp_params.pkl")
+        with open(params_path, "rb") as f:
+            exp_params = pickle.load(f)
+
+        eval_path = os.path.join(params['input_folder'], 'evaluation_on_' + params['split_to_examine'])
+        if 'all_combinations' in params['per_modality']:
+            #get unique modality values
+            modalities = exp_params['data_modality']
+            unique_modalities = list(set(modalities))
+            #get all the subfolders of eval_path that start with a modality name
+            subfolders = [f for f in os.listdir(eval_path) if os.path.isdir(os.path.join(eval_path, f)) and any(f.startswith(mod) for mod in unique_modalities)]
+            modalities = subfolders
+            print(f"[INFO] Found subfolders for modality combinations: {subfolders}")
+        else:
+            modalities = params['per_modality']
+        for m in modalities:
+            print(f"Running analysis for modality combination: {m}")
+            path = os.path.join(eval_path,m)
+            if not os.path.exists(path):
+                print(f"[WARNING] Path {path} does not exist, skipping modality {m}") #should skip the combinations that are not in 
+                #the correct order (eg X+digit is present but not digit+X)
+                continue
+            process_single(path=path, modality=m,exp_params=exp_params)
+    else:
+        process_single(path=params['input_folder'], modality=None,exp_params=None)
+
+
+def process_single(path=None, modality=None, exp_params=None):
 
     summary={}
     all_predictions_path = os.path.join(path, "per_step_predictions.csv")
@@ -225,6 +263,7 @@ def main(path=None, modality=None, exp_params=None):
             
 
 # MARK: Helpers
+
 def get_reference_age_for_threshold(df_source):
     df = df_source[df_source['split'] == 'test'].copy()
     filtered_df = df[df['case_dt'] < map_axis_to_threshold_time['case_dt']] #keep only observations before the case_dt threshold
@@ -388,34 +427,6 @@ def get_args():
 
 
 if __name__ == "__main__":
-    set_randomicity(params['seed'])
-    #check if params['input_file'] is a directory or a file
-    is_directory = os.path.isdir(params['input_folder'])
-    if is_directory:
-        params_path = os.path.join(params['input_folder'], "exp_params.pkl")
-        with open(params_path, "rb") as f:
-            exp_params = pickle.load(f)
-
-        eval_path = os.path.join(params['input_folder'], 'evaluation_on_' + params['split_to_examine'])
-        if 'all_combinations' in params['per_modality']:
-            #get unique modality values
-            modalities = exp_params['data_modality']
-            unique_modalities = list(set(modalities))
-            #get all the subfolders of eval_path that start with a modality name
-            subfolders = [f for f in os.listdir(eval_path) if os.path.isdir(os.path.join(eval_path, f)) and any(f.startswith(mod) for mod in unique_modalities)]
-            modalities = subfolders
-            print(f"[INFO] Found subfolders for modality combinations: {subfolders}")
-        else:
-            modalities = params['per_modality']
-        for m in modalities:
-            print(f"Running analysis for modality combination: {m}")
-            path = os.path.join(eval_path,m)
-            if not os.path.exists(path):
-                print(f"[WARNING] Path {path} does not exist, skipping modality {m}") #should skip the combinations that are not in 
-                #the correct order (eg X+digit is present but not digit+X)
-                continue
-            main(path=path, modality=m,exp_params=exp_params)
-    else:
-        main()
+    main()
 
 

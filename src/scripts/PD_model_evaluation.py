@@ -26,60 +26,64 @@ from src.utils.evaluation.analysis import get_threshold_from_results_df
 from src.utils.data_loading.map_style_dataset.pd_indexed import build_pd_dataset, make_pd_collate
 from torch.utils.data import DataLoader
 
-
-
-experiment = "PD" #"pre_trained_models/E3N" # "PD"
-SOURCE_PATH = f"/home/a_morelli/models/model_training_logs/{experiment}/"
-model_name = 'convnext_tiny'#'resnet18_32' #efficientnet_v2_s' #convnext_tiny'#'resnet50'#'FiveStageResidualStridedConvNet' #"FiveStageResidualStridedConvNet"
-parallel_run=3
-parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
-CHECKPOINT_PATH = f"/home/a_morelli/models/model_training_logs/{experiment}/{model_name}_model_results/checkpoints{parallel_run_ext}/"
-version='3'
-RUN_ON = 'val' # 'test'
-THRESHOLD_MODE = "youden" # "target_recall" # "youden"
-THRESHOLD_TARGET = 0.90
-old_run=False
-params_path = os.path.join(CHECKPOINT_PATH,f"v_{version}", "exp_params.pkl")
-#get the most recent ckpt file with best in the name 
-checkpoint_to_load = get_last_best_checkpoint(CHECKPOINT_PATH,version)
-#open and save as exp_params dict
-with open(params_path, 'rb') as f:
-    exp_params = pd.read_pickle(f) 
-
-#exp_params['filter_missing']='all'
-#exp_params['censor_time']='all'
-
-exp_params['predict_on_train'] = False
-exp_params['balance_validation'] = False
-exp_params['batch_size'] = 64 if exp_params.get('cross_sectional_train') else 4
-# cross-sectional models only: what a per-step prediction means
-#   'step'       -> the model's output for that questionnaire alone
-#   'cumulative' -> aggregate of the subject's steps up to and including it (what a causal model sees)
-exp_params['cross_sectional_per_step'] = 'step'
-#'precision': "16-mixed",
- 
-
-#PATHS
-#SOURCE_PATTERN = os.path.join(SOURCE_PATH,exp_params['data_folder'])
-if RUN_ON == 'val':
-    SHARD_PATTERN_val = os.path.join(exp_params['data_folder'],"val/worker*_shard-*.tar")
-else:
-    SHARD_PATTERN_val = os.path.join(exp_params['data_folder'],"test/worker*_shard-*.tar")
-SHARD_PATTERN_train = os.path.join(exp_params['data_folder'],"train/worker*_shard-*.tar")
-
 VERBOSE = False
-CLASS_COL = exp_params['class_col'] 
 
-if old_run:
-    exp_params['list_of_ids_paths'], exp_params['data_folder'], exp_params['grid_dict_path'] = return_file_paths('PD', False, False)
-    print(exp_params['custom_pre_trained_weights'],flush=True) 
-    exp_params['custom_pre_trained_weights_old'] = exp_params['custom_pre_trained_weights']
-    exp_params['custom_pre_trained_weights'] = None #why do i need this?
-
-def main(exp_params):
-    args = get_args()
-    worker = args.num_workers
+def main(args=None, source_path=None):
+    if args is None:
+        args = get_args()
+        worker = args.num_workers
+        model_name = 'convnext_tiny'
+        parallel_run=3
+        version='3'
+        experiment = "PD" #"pre_trained_models/E3N" # "PD"
+        source_path = f"/home/a_morelli/models/model_training_logs/{experiment}"
+    else:
+        worker = args['num_workers']
+        model_name = args['experiment']['model']
+        parallel_run = args['parallel_run']
+        version = args['version']
+        if source_path is None:
+            raise ValueError("source_path must be provided if args is not None")
+    
     prefetch_factor = 2 if worker > 0 else None
+    parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
+    CHECKPOINT_PATH = os.path.join(source_path, f"{model_name}_model_results/checkpoints{parallel_run_ext}/")
+    RUN_ON = 'val' # 'test'
+    
+    old_run=False
+    params_path = os.path.join(CHECKPOINT_PATH,f"v_{version}", "exp_params.pkl")
+    #get the most recent ckpt file with best in the name 
+    checkpoint_to_load = get_last_best_checkpoint(CHECKPOINT_PATH,version)
+    #open and save as exp_params dict
+    with open(params_path, 'rb') as f:
+        exp_params = pd.read_pickle(f) 
+
+    #exp_params['filter_missing']='all'
+    #exp_params['censor_time']='all'
+
+    exp_params['predict_on_train'] = False
+    exp_params['balance_validation'] = False
+    exp_params['batch_size'] = 64 if exp_params.get('cross_sectional_train') else 4
+    # cross-sectional models only: what a per-step prediction means
+    #   'step'       -> the model's output for that questionnaire alone
+    #   'cumulative' -> aggregate of the subject's steps up to and including it (what a causal model sees)
+    exp_params['cross_sectional_per_step'] = 'step'
+    #'precision': "16-mixed",
+    
+    #PATHS
+    if RUN_ON == 'val':
+        SHARD_PATTERN_val = os.path.join(exp_params['data_folder'],"val/worker*_shard-*.tar")
+    else:
+        SHARD_PATTERN_val = os.path.join(exp_params['data_folder'],"test/worker*_shard-*.tar")
+    SHARD_PATTERN_train = os.path.join(exp_params['data_folder'],"train/worker*_shard-*.tar")
+
+    CLASS_COL = exp_params['class_col'] 
+
+    if old_run:
+        exp_params['list_of_ids_paths'], exp_params['data_folder'], exp_params['grid_dict_path'] = return_file_paths('PD', False, False)
+        print(exp_params['custom_pre_trained_weights'],flush=True) 
+        exp_params['custom_pre_trained_weights_old'] = exp_params['custom_pre_trained_weights']
+        exp_params['custom_pre_trained_weights'] = None #why do i need this?
 
     #set paths for the evaluation
     ckpt_path=os.path.join(CHECKPOINT_PATH,checkpoint_to_load) 
@@ -128,7 +132,7 @@ def main(exp_params):
         model, transform = model_initialization(None,exp_params,verbose=VERBOSE,val=True, **exp_params['model_parameters'],
                                                 n_local=n_local, n_global=n_global)
 
-        train_loader,val_loader,_,_= get_loaders_helper(worker,prefetch_factor,exp_params,exclusion_set,val_exclusion_set, grid_dict, transform, 
+        train_loader,val_loader = get_loaders_helper(worker,prefetch_factor,exp_params,exclusion_set,val_exclusion_set, grid_dict, transform, 
                                                         SHARD_PATTERN_train=SHARD_PATTERN_train, SHARD_PATTERN_val=SHARD_PATTERN_val, train_df=train_df,
                                                         running_eval=True, pattern_sampler=pattern_sampler)
         
@@ -371,20 +375,6 @@ def get_result_df(outputs, class_names=None):
 
     return results_df, all_probs, all_preds, all_labels
 
-def get_results_matched(result_df, exp_params):
-    exp_params_temp=exp_params.copy()
-    exp_params_temp['balance_validation'] = True
-    exp_params_temp['balancing_factor'] = 1.0
-    train_df = pd.read_parquet(exp_params_temp['list_of_ids_paths'])
-    exclusion_set, val_exclusion_set, counts = prepare_exclusion_sets_PD(exp_params_temp,verbose=VERBOSE,class_col=CLASS_COL, exclude_cases=True)
-    #remove rows from result_df that are in val_exclusion_set
-    result_df = result_df[~result_df['unique_id'].isin(val_exclusion_set)]
-    #get the all_probs, all_preds, all_labels from the columns of result_df
-    prob_cols = [col for col in result_df.columns if col.startswith('probability_')]
-    all_probs = result_df[prob_cols].values
-    all_preds = result_df['predicted_label'].values
-    all_labels = result_df['true_label'].values
-    return result_df, all_probs, all_preds, all_labels
 
 def get_pre_diagnosis_only_results(result_df, exp_params):
     #eliminate rows that have nan case_dt
@@ -439,7 +429,7 @@ def return_model_info(params):
     print(f"  warmup_fraction: {params['warmup_fraction']}")
     print(f"Head parameters: {params['model_parameters']}")
 
-def prepare_balanced_validation(worker,prefetch_factor,exp_params, grid_dict, transform, pattern_sampler=None):
+def prepare_balanced_validation(worker,prefetch_factor,exp_params, grid_dict, transform, pattern_sampler=None, CLASS_COL=None):
     exp_params_temp=exp_params.copy()
     exp_params_temp['balance_validation'] = True
     exp_params_temp['balancing_factor'] = 1.0
