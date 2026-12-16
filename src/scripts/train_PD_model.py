@@ -239,8 +239,10 @@ def get_loaders_helper(worker,prefetch_factor,exp_params,
     repr_file_path = exp_params.get('representation_file_path',None)
     view_groups = _build_view_groups(exp_params['data_modality']) if exp_params['model_parameters'].get('use_view_groups', False) else None
     if repr_file_path is not None:
-        loaders = prepare_rep_dataloaders(repr_file_path, train_df, exp_params, 
-                                          view_groups, batch_size=exp_params.get('batch_size', 16), num_workers=worker) #TODO: add pattern_sampler
+        loaders = prepare_rep_dataloaders(repr_file_path, train_df, exp_params,
+                                          view_groups, batch_size=exp_params.get('batch_size', 16), num_workers=worker,
+                                          exclusion_set=exclusion_set, val_exclusion_set=val_exclusion_set,
+                                          pattern_sampler=pattern_sampler)
         train_loader = loaders['train']
         val_loader = loaders['val']
     else:
