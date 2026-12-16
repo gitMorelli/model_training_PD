@@ -356,6 +356,11 @@ def get_input_modality(name):
         n_d=90
         n_t=45
         return ['X_patch' for _ in range(n_x)]+ ['digit_patch' for _ in range(n_d)]+['text_patch' for _ in range(n_t)]
+    elif name=='all_patches_third':
+        n_x=36
+        n_d=30
+        n_t=15
+        return ['X_patch' for _ in range(n_x)]+ ['digit_patch' for _ in range(n_d)]+['text_patch' for _ in range(n_t)]
 
 
 # MARK: Set hyperparameters / metadata

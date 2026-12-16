@@ -21,12 +21,22 @@ VERBOSE = True
 SAVE_FOLDER_PATH = "/home/a_morelli/models/model_training_logs/PD/representation_extraction"
 QUESTIONNAIRES_TO_INCLUDE_HANDEDNESS = [str(q) for q in range(1,14)]
 
-
+dtype_map = {
+    "fp32": torch.float32,
+    "fp16": torch.float16,
+    "bf16": torch.bfloat16,
+}
 
 def main():
     cfg = load_config()
     params = cfg.get("experiment", {})
     num_workers = cfg.get("num_workers", 4)
+
+    params['amp'] = True
+    params['amp_dtype'] = torch.float16  # None = bf16 if the card supports it (Ampere+), otherwise fp16
+    params['store_as'] = 'fp16'  # 'fp32', 'fp16', 'bf16'
+    out_dtype = dtype_map.get(params['store_as'], torch.float32)
+    print(f"Storing representations as {params['store_as']} ({out_dtype})")
 
     params["data_modality"] = get_input_modality(params["data_modality_name"])
     params['list_of_ids_paths'], params['data_folder'], params['grid_dict_path'] = return_file_paths(params['problem'], 
@@ -83,7 +93,7 @@ def main():
             force_val=True, **common)[0],
     }
 
-    frames = [_read_and_release(fn, model, create_row, max_batches, split)
+    frames = [_read_and_release(fn, model, create_row, max_batches, split, amp=params['amp'], amp_dtype=params['amp_dtype'], out_dtype=out_dtype)
               for split, fn in specs.items()]
     df = pd.concat(frames, ignore_index=True)
 
@@ -92,11 +102,11 @@ def main():
 
     save_results(params, df)
 ########## PD ################
-def _read_and_release(make_loader, model,create_row, max_batches, split):
+def _read_and_release(make_loader, model,create_row, max_batches, split, amp=False, amp_dtype=None, out_dtype=torch.float32):
     """Build a loader, read it, then fully tear down its workers."""
     loader = make_loader()
     try:
-        df = extract_loader(model,loader, create_row, max_batches=max_batches)
+        df = extract_loader(model,loader, create_row, max_batches=max_batches, amp=amp, amp_dtype=amp_dtype, out_dtype=out_dtype)
         df['split'] = split
         return df
     finally:
@@ -126,7 +136,7 @@ def create_row(qs, sid, smodalities, srepresentations, label=None, smask=None):
     return rows
 
 def extract_loader(model, loader, create_row, slot_to_q=None, max_batches=None,
-                   device=None, amp=True, amp_dtype=None):
+                   device=None, amp=False, amp_dtype=None, out_dtype=torch.float32):
     if device is None:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     else:
@@ -172,7 +182,7 @@ def extract_loader(model, loader, create_row, slot_to_q=None, max_batches=None,
             with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=use_amp):
                 representations = model(frames.flatten(0, 1))
             # .float() is a no-op when autocast is off and already fp32
-            representations = representations.detach().float().cpu().view(N, k, -1)   # (N, k, D)
+            representations = representations.detach().to(dtype=out_dtype).cpu().view(N, k, -1)   # (N, k, D)
             
             '''print("Representation shape:", representations.shape)
             # raw collated arrays (everything that isn't the image tensor)

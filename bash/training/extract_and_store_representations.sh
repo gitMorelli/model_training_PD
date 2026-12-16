@@ -5,13 +5,14 @@
 #SBATCH --nodes=1                      # Run on a single node
 #SBATCH --ntasks=1                     # Run a single task
 #SBATCH --cpus-per-task=24              # Number of CPU cores per task
-#SBATCH --mem=64G                      # Job memory request
+#SBATCH --mem=96G                      # Job memory request
 #SBATCH --time=01:00:00                # Time limit hrs:min:sec
 #--partition=shortq
 #SBATCH --partition=gpgpuq,visuq
 #SBATCH --gres=gpu:1
 #--gres=gpu:h100:1
-#SBATCH --exclude=gpu01,gpu02,gpu04
+#SBATCH --exclude=gpu01
+#,gpu02,gpu04
 
 # --- Environment Setup ---
 #source ~/anaconda3/etc/profile.d/conda.sh
@@ -37,5 +38,5 @@ HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 cd $HOME_DIR
 # --- Execution ---
 $ENV_PYTHON -m src.scripts.representation_extraction \
-    --config $HOME_DIR/configs/representation_extraction/clip-vit.yaml \
-    --num_workers 23
+    --config $HOME_DIR/configs/representation_extraction/all_patches/convnext_tiny.yaml \
+    --num_workers 22
