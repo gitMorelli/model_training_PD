@@ -6,8 +6,13 @@ mode = "cv"       k-fold search on the train split (folds grouped on the person
                   PR-AUC is refitted on all of train and tested once on val.
 mode = "holdout"  fit `holdout_config` on train, test on val (no search).
 
-Everything about the search lives in `search_space` (see
-src/utils/rep_training/search.py for the format and all options).
+The search space and the model-parameter grid are YAML files:
+configs/cross_val/search_spaces/<search_space_config>.yaml, which names its grid in
+configs/cross_val/model_params/ (see configs/cross_val/README.md). Feature selection
+is not searched: params["feature_selection"] sets it for every fold.
+
+Predictions of the final model are saved like PD_model_evaluation.py does:
+<run>/evaluation_on_<split>/all/per_step_predictions.csv (and predictions.csv).
 
     python -u -m src.scripts.t_on_representations_cv
 """
@@ -27,8 +32,11 @@ from src.utils.file_utils import tee_stdout
 from src.utils.rep_training import (copy_summary, cross_validate_search, describe,
                                     fit_and_evaluate, subject_permutation_importance,
                                     subsample_persons)
+from src.utils.rep_training.configs import load_search_space, save_used_configs
 from src.utils.rep_training.data import next_version_dir, prepare_long_df, save_pickle
-from src.utils.training_utils import get_hyperparameter_grid, get_holdout_config
+from src.utils.rep_training.predictions import (per_step_predictions, predict_split,
+                                                save_evaluation, save_exp_params)
+from src.utils.training_utils import apply_model_requirements, get_holdout_config
 
 RESUME_DIR = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_11"
 
@@ -84,34 +92,29 @@ params = {
     "copy_col": "copy",
     "copies_per_person": 2,   # number of copies per person (0 = no copies, use own), None = all availabel copies
 
-    "search_space": {
-        "model_params": {
-        },
-        "data": {
-            "row_level": ["subject","modality"], # "questionnaire", "modality"],
-            "combine": ["concat", "mod"],# "mod", "mean"],   # per level, invalid ones are collapsed
-            "add_context": [True], # appends one-hot columns telling the model which questionnaire
-                                    #(and, for the modality level, which modality) a row comes from
-        },
+    # configs/cross_val/search_spaces/<name>.yaml (also --search_space <name>); it names
+    # its model-parameter grid in configs/cross_val/model_params/
+    "search_space_config": "xgb",
 
-        "preprocessing": [
-            {"impute": ["median",None], "use_pca": [False], "max_nan_frac": [0.95],
-             "fit_preprocessing_on": ["all"]},     # "original": only with copies
-            {"impute": ["median"], "use_pca": [True], "n_components": [0.95], #N_components can also be int
-             "max_nan_frac": [0.95], "fit_preprocessing_on": ["all"]},
-        ],
-        #fit_preprocessing_on -> "all": the preprocessing learns from the same rows as the model; "original": the preprocessing learns only from copy 0
-        # impute: None | "mean" | "median" | "most_frequent" | "zero" | "constant" | "knn"
-        #   "constant" fills with "fill_value" (default -999.0), e.g.
-        #   {"impute": ["constant"], "fill_value": [-999.0], "use_pca": [False]}
-        # "add_indicator": [False, True] adds a 0/1 "was missing" column per feature
-        #   with missing values (mainly useful for logreg; ignored without an imputer)
-
-        # "subject": every subject weighs 1 (copies share it); "none": copies also oversample
-        # train_on "copies": train on the sampled patterns (copies 1..k), copy 0 (own
-        # pattern) only for out-of-fold / val scores; "all" also trains on copy 0
-        "training": {"row_weighting": ["subject", "none"], "train_on": ["copies"]},
-        "aggregation": {"method": ["mean"], "threshold": [0.5]}, #mean,majority
+    # ---- feature selection: fixed settings, not searched ----------------------
+    "feature_selection": {
+        # by name, from the handwriting_features registry; applied once when loading
+        # (no labels involved). include (feature names) overrides groups / families.
+        "by_name": {
+            "groups": None,         # e.g. ["pd"]  (generic | pd)
+            "families": None,       # e.g. ["contour", "region"] (layout, slant, contour,
+                                    # texture, gradient, region, topology, allograph)
+            "include": None,        # e.g. ["pd_pdad", "zones"]
+            "exclude": None,        # e.g. ["trends"]
+            "keep_unmatched": False,  # keep columns no registered feature produces (hf_status, ...)
+        },
+        # data-driven, fitted on the training rows of every CV fold and of the final fit
+        # (held-out rows never choose features); whole properties are kept or dropped
+        "data_driven": {
+            "drop_constant": True,  # properties without variation
+            "max_corr": None,       # e.g. 0.95: of two properties more correlated, keep one
+            "top_k": None,          # e.g. 100 or 0.2: properties that best separate the classes
+        },
     },
 
     # used when mode == "holdout" (missing keys take the package defaults)
@@ -124,6 +127,11 @@ params = {
         "training": {"train_on": "copies", "row_weighting": "none"}, 
         "model_params": {},
     },
+
+    # ---- predictions of the final model (PD_model_evaluation layout) -----------
+    # <run>/evaluation_on_<split>/all/{predictions.csv, per_step_predictions.csv}
+    "eval_splits": ["val"],          # e.g. ["val", "test"]
+    "per_step_mode": "cumulative",   # cumulative: slot q uses questionnaires <= q; step: only q
 
     # ---- importance on val, measured on subject-level PR-AUC ----------------
     "importance": False,
@@ -152,6 +160,8 @@ def main():
         params["debug"]["enabled"] = True
     if args.resume:
         params["resume_dir"] = args.resume
+    if args.search_space:
+        params["search_space_config"] = args.search_space
     dbg = params["debug"] if params["debug"]["enabled"] else None
     print(f"using {params['n_jobs']} workers", flush=True)
     params["list_of_ids_paths"], params["data_folder"], params["grid_dict_path"] = return_file_paths(
@@ -159,9 +169,12 @@ def main():
 
     params['input_file_path'] = load_FE_files(params["type_of_repr"], params["model"])
     params["source_path"] = os.path.dirname(params['input_file_path'])
-    get_hyperparameter_grid(params)  # fills params["search_space"]["model_params"] in place
-    # (no `params = ...` here: assigning makes `params` local to main and the first
-    # line of main raises UnboundLocalError)
+    config_paths = {}
+    if params["mode"] == "cv":     # load (and check) the YAML before the slow data loading
+        params["search_space"], config_paths = load_search_space(
+            params["search_space_config"], model=params["selected_model"])
+        apply_model_requirements(params["search_space"], params["selected_model"])
+    fs_data = (params.get("feature_selection") or {}).get("data_driven") or None
 
     start = time.time()
     df, prop_names, _ = prepare_long_df(params, verbose=VERBOSE)
@@ -192,6 +205,7 @@ def main():
         if resume_dir:
             print(f"\n===== RESUMED {time.strftime('%Y-%m-%d %H:%M:%S')} =====")
         print(f"saving to {save_dir}")
+        save_used_configs(config_paths, save_dir)
         if params["copy_col"] in df.columns:
             copy_summary(df, params["class_col"], params["copy_col"])
         layout = None
@@ -201,7 +215,7 @@ def main():
                 n_splits=n_splits, n_repeats=n_repeats, max_configs=max_configs,
                 person_id_fn=params["person_sep"], select_by=params["select_by"],
                 n_jobs=params["n_jobs"], copy_col=params["copy_col"], verbose=VERBOSE,
-                checkpoint_dir=save_dir, **common)
+                checkpoint_dir=save_dir, feature_selection=fs_data, **common)
             search.results.to_csv(os.path.join(save_dir, "cv_results.csv"), index=False)
             search.best_oof.to_csv(os.path.join(save_dir, "cv_oof_best.csv"), index=False)
             config, layout = search.best_config, search.layout
@@ -218,7 +232,10 @@ def main():
         # follow OMP_NUM_THREADS=1 from the launcher and train on one thread)
         final = fit_and_evaluate(df, config, layout=layout, prop_names=prop_names,
                                  copy_col=params["copy_col"], model_n_jobs=params["n_jobs"],
-                                 verbose=VERBOSE, **common)
+                                 feature_selection=fs_data, verbose=VERBOSE, **common)
+        if final.selection_report is not None:
+            final.selection_report.to_csv(os.path.join(save_dir, "selected_features.csv"),
+                                          index=False)
         print(f"\nFinal config: {describe(final.config)}")
         with open(os.path.join(save_dir, "best_config.json"), "w") as f:
             json.dump(final.config, f, indent=2, default=str)
@@ -238,6 +255,19 @@ def main():
             print(f"Permutation importance (drop in subject PR-AUC):\n{imp.head(30).to_string()}")
             imp.to_csv(os.path.join(save_dir, "feature_importance.csv"), index=False)
 
+        # predictions in the PD_model_evaluation layout, for post_hoc_analysis & co.
+        save_exp_params(save_dir, params)
+        for split in params.get("eval_splits") or ["val"]:
+            preds = predict_split(final, df, split)
+            steps = per_step_predictions(final, df, split, mode=params["per_step_mode"])
+            gdir = save_evaluation(save_dir, split, preds, steps, metadata=params)
+            if split != final.eval_split:
+                from sklearn.metrics import average_precision_score
+                print(f"[predictions] {split}: subject-level PR-AUC "
+                      f"{average_precision_score(preds['true_label'], preds['probability_1']):.4f} "
+                      f"(prevalence {preds['true_label'].mean():.3f})")
+            print(f"[predictions] saved to {gdir}")
+
         res.to_csv(os.path.join(save_dir, "results.csv"), index=False)
         final.row_results_df.to_csv(os.path.join(save_dir, "results_rows.csv"), index=False)
         save_pickle(params, os.path.join(save_dir, "params.pkl"))
@@ -251,6 +281,8 @@ def load_args() -> dict:
                         help="set params['n_jobs'] to this value (overrides config)")
     parser.add_argument("--resume", type=str, default=None,
                         help="run folder of an interrupted cv run to continue")
+    parser.add_argument("--search_space", type=str, default=None,
+                        help="name of configs/cross_val/search_spaces/<name>.yaml (or a path)")
     parser.add_argument("--debug", action="store_true",
                         help="quick test run: params['debug'] settings (subsample, few "
                              "folds and configs)")

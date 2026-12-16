@@ -109,13 +109,20 @@ def get_hyperparameter_grid(exp_params):
         raise ValueError(f"no grid for {model!r}; available: {sorted(MODEL_GRIDS)}")
     space = exp_params["search_space"]
     space["model_params"] = copy.deepcopy(MODEL_GRIDS[model])
+    apply_model_requirements(space, model)
+    return exp_params
+
+
+def apply_model_requirements(search_space, model):
+    """Model-specific rules on a search space (in place): models in NEEDS_IMPUTATION
+    (no NaN input) get imputation forced (impute=None removed) and scaling on."""
     if model in NEEDS_IMPUTATION:
-        space["preprocessing"] = _force_imputation(space.get("preprocessing", {}))
-        specs = space["preprocessing"] if isinstance(space["preprocessing"], list) \
-            else [space["preprocessing"]]
+        search_space["preprocessing"] = _force_imputation(search_space.get("preprocessing", {}))
+        specs = search_space["preprocessing"] if isinstance(search_space["preprocessing"], list) \
+            else [search_space["preprocessing"]]
         for spec in specs:
             spec["scale"] = [True]   # scaling matters for regularized linear models
-    return exp_params
+    return search_space
 def get_holdout_config(exp_params):
     """Fill exp_params["holdout_config"] for exp_params["selected_model"].
 

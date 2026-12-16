@@ -89,6 +89,7 @@ from .pipeline import (DEFAULT_FILL_VALUE, MODEL_STEP, build_pipeline,
 from .rows import (COPY_COL, RowLayout, RowSet, build_rows, canonical_combine, check_copies,
                    copy_numbers, originals, subject_table)
 from .checkpoint import SearchCheckpoint, config_hash, data_fingerprint
+from .selection import check_data_driven, data_driven_active
 from .splits import check_person_overlap, make_subject_folds
 
 SECTIONS = ("data", "preprocessing", "model_params", "training", "aggregation")
@@ -257,7 +258,8 @@ def _subject_weights(uid: np.ndarray) -> np.ndarray:
 def fit_pipeline(rows_X, rows_y, rows_uid, model: str, config: dict, seed: int,
                  model_factory: Optional[Callable] = None, model_n_jobs: Optional[int] = None,
                  is_original: Optional[np.ndarray] = None,
-                 copy_rows: Optional[np.ndarray] = None):
+                 copy_rows: Optional[np.ndarray] = None,
+                 feature_names=None, feature_selection: Optional[dict] = None):
     """Fit the pipeline on the rows of the training subjects.
 
     training.train_on = "all"    : the model sees every row (originals and copies)
@@ -265,10 +267,12 @@ def fit_pipeline(rows_X, rows_y, rows_uid, model: str, config: dict, seed: int,
                                    the original of subjects without copies)
     preprocessing.fit_preprocessing_on = "original": NaN filter / imputer / scaler /
     PCA are fitted on the original rows of the same subjects, otherwise on the
-    model's rows.
+    model's rows. The data-driven feature selection (feature_selection) is the
+    first of those steps.
     """
     pipe = build_pipeline(model, config["model_params"], config["preprocessing"], seed=seed,
-                          model_factory=model_factory, model_n_jobs=model_n_jobs)
+                          model_factory=model_factory, model_n_jobs=model_n_jobs,
+                          feature_names=feature_names, feature_selection=feature_selection)
     n = len(rows_y)
     model_mask = np.ones(n, dtype=bool)
     if config["training"].get("train_on", "all") == "copies" and copy_rows is not None:
@@ -300,18 +304,21 @@ def fit_pipeline(rows_X, rows_y, rows_uid, model: str, config: dict, seed: int,
 
 
 def _fit_predict_fold(X, y, uid, is_orig, copy_rows, tr_idx, te_idx, model, config, seed,
-                      model_factory, model_n_jobs):
+                      model_factory, model_n_jobs, names=None, feature_selection=None):
+    """-> (held-out probabilities, seconds, error, number of selected properties)."""
     t0 = time.time()
     try:
         if len(np.unique(y[tr_idx])) < 2:
             raise ValueError("training fold has a single class")
         pipe = fit_pipeline(X[tr_idx], y[tr_idx], uid[tr_idx], model, config, seed,
                             model_factory, model_n_jobs, is_original=is_orig[tr_idx],
-                            copy_rows=copy_rows[tr_idx])
+                            copy_rows=copy_rows[tr_idx], feature_names=names,
+                            feature_selection=feature_selection)
         p = predict_positive_proba(pipe, X[te_idx])
-        return p, time.time() - t0, None
+        sel = pipe.named_steps.get("select")
+        return p, time.time() - t0, None, (sel.n_selected_ if sel is not None else None)
     except Exception as e:  # recorded, the search goes on
-        return None, time.time() - t0, f"{type(e).__name__}: {e}"
+        return None, time.time() - t0, f"{type(e).__name__}: {e}", None
 
 
 def _safe_metric(fn, y, s):
@@ -321,9 +328,11 @@ def _safe_metric(fn, y, s):
 def _score_config(cfg, i, fk, splits, fold_out, rows, fold_subjects):
     """Subject-level scores of one config from its fold predictions -> (record, oof)."""
     agg = cfg["aggregation"]
-    pr, roc, frames, errors, secs = [], [], [], [], 0.0
+    pr, roc, frames, errors, secs, n_sel = [], [], [], [], 0.0, []
     for s, (r, k, tr, te) in enumerate(splits):
-        p, dt, err = fold_out[(fk, s)]
+        p, dt, err, ns = fold_out[(fk, s)]
+        if ns is not None:
+            n_sel.append(ns)
         secs += dt
         if err is not None:
             errors.append(err)
@@ -340,7 +349,8 @@ def _score_config(cfg, i, fk, splits, fold_out, rows, fold_subjects):
     rec = {"config_id": i, **flatten_config(cfg),
            "n_failed_folds": len(errors),
            "error": errors[0] if errors else None,
-           "fit_seconds": round(secs, 2)}
+           "fit_seconds": round(secs, 2),
+           "selected_properties_mean": float(np.mean(n_sel)) if n_sel else None}
     oof = None
     if errors:
         rec.update(mean_pr_auc=np.nan, std_pr_auc=np.nan, pooled_pr_auc=np.nan,
@@ -381,6 +391,12 @@ class FinalResult:
     rows_eval: RowSet
     config: dict
     metrics: dict
+    layout: Optional[RowLayout] = None
+    selection_report: Optional[pd.DataFrame] = None   # data-driven feature selection
+    eval_split: str = "val"
+    copy_col: Optional[str] = COPY_COL
+    id_col: str = "subject_id"
+    class_col: Optional[str] = None
 
 
 # ----------------------------------------------------------------------------
@@ -405,6 +421,7 @@ def cross_validate_search(
     eval_split: Optional[str] = "val",
     copy_col: Optional[str] = COPY_COL,
     max_configs: Optional[int] = None,
+    feature_selection: Optional[dict] = None,
     checkpoint_dir: Optional[str] = None,
     fits_per_batch: Optional[int] = None,
     dtype=None,
@@ -433,6 +450,9 @@ def cross_validate_search(
     """
     if select_by not in ("mean_pr_auc", "pooled_pr_auc"):
         raise ValueError("select_by must be 'mean_pr_auc' or 'pooled_pr_auc'")
+    check_data_driven(feature_selection)
+    if verbose and data_driven_active(feature_selection):
+        print(f"[search] data-driven feature selection in every fold: {feature_selection}")
     if model_n_jobs is None and n_jobs != 1:
         model_n_jobs = 1
 
@@ -457,6 +477,7 @@ def cross_validate_search(
                 "person_id_fn": person_id_fn if isinstance(person_id_fn, (str, type(None)))
                 else getattr(person_id_fn, "__name__", "callable"),
                 "prop_names": None if prop_names is None else [str(p) for p in prop_names],
+                "feature_selection": feature_selection or None,
                 "data_fingerprint": data_fingerprint(train_df, id_col, copy_col, class_col)}
         resumed = ckpt.check_or_write_meta(meta)
         ckpt.check_or_write_folds(folds)
@@ -554,7 +575,8 @@ def cross_validate_search(
                     delayed(_fit_predict_fold)(rows.X, rows.y, rows.uid, is_orig, copy_rows,
                                                splits[s][2], splits[s][3],
                                                model, configs[fit_groups[fk][0]], seed,
-                                               model_factory, model_n_jobs)
+                                               model_factory, model_n_jobs, rows.names,
+                                               feature_selection)
                     for fk, s in jobs)
                 n_err += sum(1 for o in outs if o[2] is not None)
                 fold_out = {(fk, s): o for (fk, s), o in zip(jobs, outs)}
@@ -637,6 +659,7 @@ def fit_and_evaluate(
     train_split: str = "train",
     eval_split: str = "val",
     copy_col: Optional[str] = COPY_COL,
+    feature_selection: Optional[dict] = None,
     dtype=None,
     verbose: bool = True,
 ) -> FinalResult:
@@ -666,7 +689,12 @@ def fit_and_evaluate(
     # (the launcher no longer caps OpenMP threads with OMP_NUM_THREADS=1).
     pipe = fit_pipeline(rows_tr.X, rows_tr.y, rows_tr.uid, model, config, seed,
                         model_factory, model_n_jobs, is_original=rows_tr.is_original,
-                        copy_rows=rows_tr.copy_rows)
+                        copy_rows=rows_tr.copy_rows, feature_names=rows_tr.names,
+                        feature_selection=feature_selection)
+    sel = pipe.named_steps.get("select")
+    if sel is not None and verbose:
+        print(f"[final] feature selection kept {sel.n_selected_} of {sel.n_properties_} "
+              f"properties ({len(sel.keep_cols_)} of {sel.n_features_in_} columns)")
     p = predict_positive_proba(pipe, rows_ev.X)
     if verbose:
         print(f"[final] fitted on {rows_tr.n_rows} rows in {time.time() - t0:.1f}s, "
@@ -695,4 +723,7 @@ def fit_and_evaluate(
               f"(prevalence {metrics['prevalence']:.3f}), ROC-AUC {metrics['roc_auc']:.4f}, "
               f"{metrics['subjects_without_rows']} subjects scored with the fallback")
     return FinalResult(results_df=results_df, row_results_df=row_results, pipeline=pipe,
-                       rows_train=rows_tr, rows_eval=rows_ev, config=config, metrics=metrics)
+                       rows_train=rows_tr, rows_eval=rows_ev, config=config, metrics=metrics,
+                       layout=layout, selection_report=None if sel is None else sel.report_,
+                       eval_split=eval_split, copy_col=copy_col, id_col=id_col,
+                       class_col=class_col)

@@ -1,0 +1,13 @@
+# XGBoost grid (24 combinations). Shallow trees + column subsampling for wide, small
+# data. scale_pos_weight ~ controls per case; it mostly affects calibration, PR-AUC
+# only depends on the ranking, so it is not tuned.
+model: xgb
+params:
+  n_estimators: [100, 300]
+  learning_rate: [0.05, 0.1]
+  max_depth: [2, 3, 5]
+  min_child_weight: [1, 5]
+  subsample: [0.8]
+  colsample_bytree: [0.5]
+  scale_pos_weight: [10]
+  max_delta_step: [1]

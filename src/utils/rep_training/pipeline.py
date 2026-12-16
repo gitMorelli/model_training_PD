@@ -31,6 +31,8 @@ from sklearn.impute import KNNImputer, SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
+from .selection import PropertySelector, data_driven_active
+
 IMPUTERS = (None, "mean", "median", "most_frequent", "zero", "constant", "knn")
 DEFAULT_FILL_VALUE = -999.0
 MODEL_STEP = "model"
@@ -132,12 +134,21 @@ def preprocessing_is_valid(prep: dict) -> Optional[str]:
 
 def build_pipeline(model_name: str, model_params: Optional[dict], prep: dict, seed: int = 42,
                    model_factory: Optional[Callable] = None,
-                   model_n_jobs: Optional[int] = None) -> Pipeline:
+                   model_n_jobs: Optional[int] = None,
+                   feature_names=None, feature_selection: Optional[dict] = None) -> Pipeline:
+    """feature_selection: the data-driven settings (selection.py); with any of them
+    active, a PropertySelector on `feature_names` is the first step."""
     reason = preprocessing_is_valid(prep)
     if reason:
         raise ValueError(reason)
 
-    steps = [("nan_filter", NanColumnFilter(prep.get("max_nan_frac")))]
+    steps = []
+    if data_driven_active(feature_selection):
+        if feature_names is None:
+            raise ValueError("data-driven feature selection needs the column names")
+        steps.append(("select", PropertySelector(names=feature_names, random_state=seed,
+                                                 **feature_selection)))
+    steps.append(("nan_filter", NanColumnFilter(prep.get("max_nan_frac"))))
 
     imp = prep.get("impute")
     ind = bool(prep.get("add_indicator", False))

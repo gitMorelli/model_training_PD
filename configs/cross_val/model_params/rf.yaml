@@ -1,0 +1,10 @@
+# Random forest grid (36 combinations). More trees only cost time, so n_estimators is
+# fixed; oob_score off (the CV already gives the estimate).
+model: rf
+params:
+  n_estimators: [500]
+  max_depth: [null, 5, 10]
+  min_samples_leaf: [1, 5, 10]
+  max_features: [sqrt, 0.2]
+  class_weight: [null, balanced_subsample]
+  oob_score: [false]

@@ -1,0 +1,7 @@
+# Decision tree grid (72 combinations, each very cheap). ccp_alpha = pruning strength.
+model: dt
+params:
+  max_depth: [2, 3, 4, 6]
+  min_samples_leaf: [5, 20, 50]
+  ccp_alpha: [0.0, 0.001, 0.01]
+  class_weight: [null, balanced]
