@@ -11,6 +11,8 @@ import re
 import numpy as np
 import pandas as pd
 
+from .selection import apply_name_selection, by_name_active
+
 from src.utils.data_loading import build_pattern_sampler, questionnaires_to_keep
 
 def _add_split_col_and_rename_id_col(reference_df, df_source):
@@ -373,6 +375,14 @@ def prepare_long_df(params, verbose=True):
         modalities = list(params["selected_modalities"])
         df, prop_names = reshape_features(df, keep_cols=keep_cols, verbose=verbose,
                                           modalities=modalities, dtype=_rep_dtype(params))
+    # feature selection by name (handwriting_features groups / families / names);
+    # the data-driven selection runs later, inside every fold
+    by_name = (params.get("feature_selection") or {}).get("by_name")
+    if by_name_active(by_name):
+        if prop_names is None:
+            print("[feature selection] by_name ignored: representations have no feature names")
+        else:
+            df, prop_names = apply_name_selection(df, prop_names, by_name, verbose=verbose)
     keep_dict = None
     if params.get("mask_features"):
         df, keep_dict = mask_features(df, params)

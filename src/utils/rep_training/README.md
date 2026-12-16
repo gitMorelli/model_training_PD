@@ -12,12 +12,16 @@ rep_training/
   aggregation.py  row probabilities -> subject score (mean, median, max, logit_mean, majority)
   splits.py       StratifiedGroupKFold on training subjects, grouped by person
   checkpoint.py   saves finished configurations so an interrupted search can resume
+  selection.py    feature selection: by name (handwriting_features registry), data driven
+  configs.py      search spaces / model grids from configs/cross_val/*.yaml
+  predictions.py  final-model predictions saved like PD_model_evaluation (per_step_predictions.csv)
   search.py       expand_search_space, cross_validate_search, fit_and_evaluate
   importance.py   permutation importance on subject-level PR-AUC
   data.py         load / balance / reshape / mask / label (from archive/t_on_representations.py)
   tests/smoke_test.py            synthetic end-to-end check: python -m src.utils.rep_training.tests.smoke_test
   tests/pattern_copies_test.py   pattern-sampler copies + train_on="copies"
   tests/resume_test.py           interrupt a checkpointed search and resume it
+  tests/selection_predictions_test.py   feature selection + saved predictions
 ```
 
 ## Row levels
@@ -107,3 +111,35 @@ final fit and analysis. The settings (model, folds, seed, label column, ...), a 
 of the training data and the folds must match the interrupted run, otherwise the resume
 stops. Code changes (preprocessing, models) cannot be detected: don't change them in
 between. Adding values to the search space is fine: only the new configurations run.
+
+## Feature selection (fixed settings, not searched)
+
+`params["feature_selection"]` in the script:
+
+* `by_name`: `groups` (`generic`, `pd`), `families`, `include` / `exclude` (feature
+  names) from `src/utils/handwriting_features`. Every column (`hf_cell_<key>_<red>`,
+  `hf_hist_<feature>_<i>`, ...) is resolved to its registered feature, whatever
+  reductions / histogram sizes were extracted. Applied once in `prepare_long_df`.
+* `data_driven`: `drop_constant`, `max_corr`, `top_k` (int or fraction). A
+  `PropertySelector` is the first pipeline step, so it is fitted on the training rows of
+  every fold and of the final fit; whole properties (all their questionnaire / modality
+  columns) are kept or dropped, context columns always stay. The final model's choice
+  is saved in `selected_features.csv`; `cv_results.csv` has `selected_properties_mean`.
+  The settings are part of the checkpoint: a resume with other settings is refused.
+
+## Search-space configs
+
+`configs/cross_val/search_spaces/<name>.yaml` names its grid in
+`configs/cross_val/model_params/<name>.yaml` (see `configs/cross_val/README.md`);
+`load_search_space(name, model)`.
+
+## Saved predictions
+
+Like `PD_model_evaluation.py`, for every split in `params["eval_splits"]`:
+`<run>/evaluation_on_<split>/all/predictions.csv` (one row per subject) and
+`per_step_predictions.csv` (`unique_id, slot, true_label, predicted_label,
+probability_0, probability_1, has_modality_data`, `slot` = questionnaire - 1, one row per
+questionnaire with data). `per_step_mode="cumulative"`: the prediction at a
+questionnaire uses the data up to it; `"step"`: only that questionnaire.
+`<run>/exp_params.pkl` (with `data_modality=["all"]`) lets `post_hoc_analysis.py`
+read the run folder directly.

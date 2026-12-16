@@ -65,7 +65,7 @@ def main():
             qs = range(1, 9) if cc else sorted(rng.choice(np.arange(1, 14), 9, replace=False))
             for q in qs:
                 recs.append({"unique_id": uid, "q": int(q), "group": f"{g:02d}",
-                             "case_control": cc})
+                             "case_control": cc, "num_chunks": 1})
             ids.append((uid, split, int(cc)))
     pdf = pd.DataFrame(recs)
     sampler = PatternSampler.from_df(pdf, n_q=13, case_pattern_matching="random_controls")
@@ -114,10 +114,10 @@ def main():
     # without a sampler, a gate modality absent from the data fails loudly
     data.build_pattern_sampler = lambda params: None
     try:
-        data.mask_features(df, {**params, "filter_modality": "digit"})   # -> digit_original
+        data.mask_features(df, {**params, "filter_modality": "nope"})
         raise AssertionError("should have raised")
     except ValueError as e:
-        assert "digit_original" in str(e)
+        assert "nope" in str(e)
     data.build_pattern_sampler = lambda params: (sampler, None)
 
     long = out.merge(ref, left_on="subject_id", right_on="unique_id")

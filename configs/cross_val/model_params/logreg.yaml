@@ -1,0 +1,12 @@
+# Logistic regression grid (20 combinations). Needs imputation + scaling (the script
+# forces both). Small C = strong regularization, needed when features >> subjects.
+model: logreg
+params:
+  - penalty: [l2]
+    solver: [lbfgs]
+    C: [0.001, 0.01, 0.1, 1.0, 10.0]
+    class_weight: [null, balanced]
+  - penalty: [l1]
+    solver: [liblinear]
+    C: [0.01, 0.1, 1.0, 10.0, 100.0]
+    class_weight: [null, balanced]

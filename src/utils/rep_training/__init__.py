@@ -13,3 +13,5 @@ from .rows import (COPY_COL, ROW_LEVELS, VALID_COMBINE, RowLayout, RowSet, build
 from .search import (CVSearchResult, FinalResult, cross_validate_search, describe,
                      expand_search_space, fit_and_evaluate, pick_configs)
 from .splits import check_person_overlap, make_subject_folds, subsample_persons
+from .selection import (PropertySelector, apply_name_selection, resolve_feature_columns,
+                        select_by_name)
