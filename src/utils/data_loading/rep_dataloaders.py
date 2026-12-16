@@ -4,11 +4,23 @@ One row = one 1-D representation of one subject, at one questionnaire `q` (0..12
 modality. Rows are grouped  subject -> tokens (one per q, sorted) -> views (modalities, in
 `view_groups` order).
 
-Each subject is emitted as the same 9-tuple the webdataset pipeline yields:
+Each subject is emitted as the same 10-tuple the webdataset pipeline yields:
     (sequence, label, subject_id, questionnaires, modalities, resized_list,
-     global_properties, local_properties, view_mask)
+     global_properties, local_properties, risk_properties, view_mask)
 so `collate_variable_sequences_PD` can be reused as is. The only difference is that
 `sequence` is (T, k, D) feature vectors instead of (T, k, C, H, W) images.
+
+Step selection
+  pattern_sampler is None : questionnaires_to_keep (censor_time), applied once to the table.
+  pattern_sampler given   : the same rules as create_sequence_flattener_PD_multiview. Every
+                            epoch, one pattern is drawn per subject with
+                            sampler.sample(uid, "train" | "val"), and only the steps in it are
+                            used. With match_modality_pattern / match_num_chunks a view whose
+                            modality is missing in the pattern's source subject is masked
+                            (the image pipeline imputes it). Subjects the sampler does not know,
+                            or skipped this epoch (paired_control), are left out. The draw is
+                            done in the main process by PatternEpochSampler, so batch sizes and
+                            drop_last behave as usual.
 
 On the model side, nothing changes except the vision model, which becomes the identity:
     ModularModel(nn.Identity(), feat_dim=D, n_slots=13, n_classes=...,
@@ -18,13 +30,15 @@ masked views become zeros, and `forward_subsets` / `forward_prefixes` work uncha
 """
 from functools import partial
 
+import os
+
 import numpy as np
 import pandas as pd
 import torch
-from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import Dataset, DataLoader, Sampler
 
-from .pd_dataloaders import collate_variable_sequences_PD   
-from .pd_shared_helpers import questionnaires_to_keep, SubjectBatch
+from .pd_dataloaders import collate_variable_sequences_PD, modalities_map
+from .pd_shared_helpers import questionnaires_to_keep, update_num_chunks, SubjectBatch
 
 
 # --------------------------------------------------------------------------- helpers
@@ -192,14 +206,23 @@ class RepSequenceDataset(Dataset):
         return len(self.items)
 
     def __getitem__(self, i):
+        """`i` is an index, or a (index, steps, blocked) entry of PatternEpochSampler:
+        steps   = questionnaires to use this epoch (from the sampled pattern),
+        blocked = (q, modality index) cells to mask, because the modality is missing in the
+                  subject whose pattern was drawn (image pipeline: num=0 -> imputed view)."""
+        steps, blocked = None, ()
+        if isinstance(i, tuple):
+            i, steps, blocked = i
         sid, label, qs, cells = self.items[i]
+        if steps is not None:
+            qs = list(steps)
         T = len(qs)
         seq = self.reps.new_zeros(T, self.k, self.feat_dim)
         mask = torch.zeros(T, self.k, dtype=torch.bool)
         for t, q in enumerate(qs):
             for m, (off, n) in enumerate(zip(self.offsets, self.n_per)):
                 rows = cells.get((q, m))
-                if rows is None:
+                if rows is None or (q, m) in blocked:
                     continue
                 if len(rows) > n:
                     rows = rows[torch.randperm(len(rows))[:n]] if self.random_pick else rows[:n]
@@ -214,7 +237,128 @@ class RepSequenceDataset(Dataset):
                 [False] * T,                           # resized_list: nothing is resized here
                 None,                                  # global_properties
                 None,                                  # local_properties
-                mask)                                  # view_mask (T, k)
+                None,                                  # risk_properties
+                mask)                                  # view_mask (T, k), index 9 as in OPTIONAL_FIELD_SPECS
+
+
+# --------------------------------------------------------------------------- pattern sampling
+
+class PatternEpochSampler(Sampler):
+    """Index sampler that applies the pattern sampler to a RepSequenceDataset.
+
+    At the start of every epoch (in the main process) it draws one pattern per subject with
+    sampler.sample(uids, split), exactly as _make_subject_sequence_builder does per subject:
+      split="train": the subject's pool (random draw, or the control of this epoch when cycling /
+                     pairing; in paired mode the controls not picked this epoch are skipped)
+      split="val"  : the subject's own pattern
+    Each yielded item is (dataset index, steps, blocked) and is passed to dataset.__getitem__.
+    Subjects not in the sampler, skipped this epoch, or with no representation at any of the
+    sampled steps are left out (the image pipeline's build_subject_sequence returns None).
+
+    Random draws use a generator seeded from (seed, epoch, split), so they are reproducible and
+    identical on every DDP rank. Cycled / paired modes read the sampler's own epoch, which the
+    SamplerEpoch callback sets (as for the image pipeline).
+    """
+    def __init__(self, dataset, pattern_sampler, split, shuffle=False, seed=0, exp_params=None,
+                 verbose=True):
+        self.ds = dataset
+        self.sampler, self.chunk_lookup = pattern_sampler
+        self.split = split                      # "train" or "val" (sampler.sample split)
+        self.shuffle = shuffle
+        self.seed = int(seed or 0)
+        self.exp_params = exp_params or {}
+        self.verbose = verbose
+        self._epoch = None                      # set by Lightning through set_epoch
+        self._n_iter = 0                        # fallback epoch counter (e.g. under a DDP wrapper)
+        self._cache = (None, None)
+
+        self._idx = [i for i, it in enumerate(dataset.items) if it[0] in self.sampler]
+        self._uids = [dataset.items[i][0] for i in self._idx]
+        n_unknown = len(dataset.items) - len(self._idx)
+        if verbose:
+            print(f'[PatternEpochSampler:{split}] {len(self._idx)} subjects in the pattern sampler'
+                  f' ({n_unknown} not in it, left out)')
+
+        # sampler modality name (chunk_lookup key) of every view group, as prepare_PD_dataset
+        # does for the image pipeline: 'digit_window' -> 'digit' -> 'number_random'
+        self._lookup_mods = [modalities_map.get(str(m).split('_')[0]) for m in dataset.names]
+        unmapped = [m for m, b in zip(dataset.names, self._lookup_mods) if b is None]
+        if unmapped and self.chunk_lookup is not None and verbose:
+            print(f'[PatternEpochSampler:{split}] no sampler modality for {unmapped}: '
+                  f'these views are never masked by the pattern')
+
+    def set_epoch(self, epoch):
+        self._epoch = int(epoch)
+
+    def _next_epoch(self):
+        return self._epoch if self._epoch is not None else self._n_iter
+
+    def _sampler_epoch(self):
+        if self.split == 'train' and getattr(self.sampler, 'cycling', False):
+            return self.sampler.epoch
+        return None
+
+    def _blocked(self, lookup_id, steps):
+        """(q, m) cells whose modality the source subject lacks (update_num_chunks -> 0)."""
+        if self.chunk_lookup is None or lookup_id is None:
+            return ()
+        out = []
+        for q in steps:
+            for m, mod in enumerate(self._lookup_mods):
+                if mod is None:
+                    continue
+                # num=1: the subject has this view (it has a representation for it)
+                if update_num_chunks(lookup_id, self.chunk_lookup, mod, q, 1, self.exp_params) <= 0:
+                    out.append((q, m))
+        return frozenset(out)
+
+    def _plan(self, epoch):
+        key = (self.split, epoch if self.split == 'train' else None, self._sampler_epoch())
+        if self._cache[0] == key:
+            return self._cache[1]
+        plan = []
+        if self._uids:
+            # reproducible random draws (random_controls_iid): seed the sampler's generator
+            # from (seed, epoch, split); restore it afterwards
+            old_rng, old_pid = self.sampler.rng, getattr(self.sampler, '_rng_pid', None)
+            self.sampler.rng = np.random.default_rng([self.seed, int(epoch), int(self.split == 'train')])
+            self.sampler._rng_pid = os.getpid()
+            try:
+                masks, srcs = self.sampler.sample(self._uids, self.split, return_source=True)
+            finally:
+                self.sampler.rng, self.sampler._rng_pid = old_rng, old_pid
+            masks = np.asarray(masks, dtype=bool)
+            n_q = masks.shape[1]
+            n_skipped = n_empty = 0
+            for i, m, src in zip(self._idx, masks, srcs):
+                if src is None:                                   # paired_control: not this epoch
+                    n_skipped += 1
+                    continue
+                steps = tuple(q for q in self.ds.items[i][2] if 1 <= q <= n_q and m[q - 1])
+                if not steps:                                     # no representation at those steps
+                    n_empty += 1
+                    continue
+                plan.append((i, steps, self._blocked(src, steps)))
+            if self.verbose:
+                print(f'[PatternEpochSampler:{self.split}] epoch {epoch}: {len(plan)} subjects'
+                      f' ({n_skipped} skipped by pairing, {n_empty} with no step left)', flush=True)
+        self._cache = (key, plan)
+        return plan
+
+    def __iter__(self):
+        epoch = self._next_epoch()
+        plan = self._plan(epoch)
+        self._n_iter += 1
+        if self.shuffle:
+            g = torch.Generator().manual_seed(self.seed * 1_000_003 + int(epoch))
+            order = torch.randperm(len(plan), generator=g).tolist()
+        else:
+            order = range(len(plan))
+        for j in order:
+            yield plan[j]
+
+    def __len__(self):
+        return len(self._plan(self._next_epoch()))
 
 
 # --------------------------------------------------------------------------- builder
@@ -223,20 +367,42 @@ def prepare_rep_dataloaders(table_path, train_df, exp_params, view_groups, batch
                             split_col='split', subject_col='subject_id', label_col='label',
                             labels=None, q_col='q', modality_col='modality', rep_col='rep',
                             exclusion_set=(), num_workers=0, partial_batch=True, debug=False,
-                            collate_fn=None, seed=None):
+                            collate_fn=None, seed=None, pattern_sampler=None, val_exclusion_set=None):
     """Returns {split: DataLoader}. `table` is a path (.csv/.parquet/.pkl) or a DataFrame.
     Train is shuffled and samples among extra reps per cell; val/test are deterministic
-    and never drop the last partial batch."""
+    and never drop the last partial batch.
+
+    pattern_sampler   : (sampler, chunk_lookup) from build_pattern_sampler, or None. When given,
+                        the steps of every subject come from the sampled pattern (see the module
+                        docstring) instead of questionnaires_to_keep, as in prepare_loaders_PD.
+                        exp_params['force_deterministic_sampling'] makes train use the own
+                        ("val") patterns too, like the image pipeline.
+    exclusion_set     : subjects left out of train (and of every split if val_exclusion_set is None).
+    val_exclusion_set : subjects left out of val / test, as in prepare_loaders_PD.
+    """
     repr_df = read_table(table_path)
 
-    # filter using the same logic as the image pipeline, so the model sees the same subjects
-    get_meta = meta_getter_from_df(train_df, id_col='unique_id')
-    df = filter_by_questionnaires(repr_df, questionnaires_to_keep, get_meta, 
-                                                exp_params['censor_time'], train_df=train_df)
+    if pattern_sampler is None:
+        # filter using the same logic as the image pipeline, so the model sees the same subjects
+        get_meta = meta_getter_from_df(train_df, id_col='unique_id')
+        df = filter_by_questionnaires(repr_df, questionnaires_to_keep, get_meta,
+                                      exp_params['censor_time'], train_df=train_df)
+    else:
+        # the pattern sampler applies the censoring and the filter modality itself; the steps
+        # are chosen per subject and per epoch by PatternEpochSampler
+        df = repr_df
+        q_vals = pd.to_numeric(df[q_col]).astype(int)
+        if len(q_vals) and (q_vals.min() < 1 or q_vals.max() > 13):
+            raise ValueError(f'{q_col} must hold questionnaire numbers 1..13 (as the pattern sampler), '
+                             f'found {q_vals.min()}..{q_vals.max()}')
 
-    
     if collate_fn is None:
         collate_fn = partial(collate_variable_sequences_PD, debug=debug)
+
+    sampler_seed = seed if seed is not None else (exp_params or {}).get('seed', 0)
+    force_val = bool((exp_params or {}).get('force_deterministic_sampling', False))
+    excl = {'train': set(exclusion_set)}
+    other_excl = set(exclusion_set) if val_exclusion_set is None else set(val_exclusion_set)
 
     loaders = {}
     for split in splits:
@@ -244,15 +410,21 @@ def prepare_rep_dataloaders(table_path, train_df, exp_params, view_groups, batch
         ds = RepSequenceDataset(
             df[df[split_col] == split], view_groups,
             subject_col=subject_col, label_col=label_col, labels=labels, q_col=q_col,
-            modality_col=modality_col, rep_col=rep_col, exclusion_set=set(exclusion_set),
+            modality_col=modality_col, rep_col=rep_col,
+            exclusion_set=excl.get(split, other_excl),
             random_pick=is_train)
-        gen = torch.Generator().manual_seed(seed) if (seed is not None and is_train) else None
-        loaders[split] = DataLoader(
-            ds, batch_size=batch_size, shuffle=is_train, generator=gen,
-            drop_last=is_train and not partial_batch,
-            collate_fn=collate_fn, num_workers=num_workers,
-            pin_memory=torch.cuda.is_available(),
-            persistent_workers=num_workers > 0)
+        common = dict(batch_size=batch_size, drop_last=is_train and not partial_batch,
+                      collate_fn=collate_fn, num_workers=num_workers,
+                      pin_memory=torch.cuda.is_available(),
+                      persistent_workers=num_workers > 0)
+        if pattern_sampler is None:
+            gen = torch.Generator().manual_seed(seed) if (seed is not None and is_train) else None
+            loaders[split] = DataLoader(ds, shuffle=is_train, generator=gen, **common)
+        else:
+            sample_split = 'train' if (is_train and not force_val) else 'val'
+            index_sampler = PatternEpochSampler(ds, pattern_sampler, sample_split, shuffle=is_train,
+                                                seed=sampler_seed, exp_params=exp_params)
+            loaders[split] = DataLoader(ds, sampler=index_sampler, **common)
     return loaders
 
 def read_rep_dim(table, rep_col='rep', n_check=100):
