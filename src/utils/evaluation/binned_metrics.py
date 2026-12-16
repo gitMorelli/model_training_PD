@@ -21,6 +21,7 @@ The simultaneous band covers the whole curve of ONE metric with probability
 scale (bands are back-transformed, `se` is the SE of log LR).
 """
 import os
+import json
 from statistics import NormalDist
 
 import numpy as np
@@ -340,8 +341,14 @@ def _draw_groups(ax, bc, has_groups):
 def plot_binned_metrics(res, class_names=("negative", "positive"), ncols=2,
                         panels=None, show_pointwise=True, show_simultaneous=True,
                         show_counts=True, show_groups=True, xlabel=None,
-                        panel_size=(5.0, 3.0), title=None, save_path=None, save_name=None):
+                        panel_size=(5.0, 3.0), title=None, save_path=None, save_name=None,
+                        data_path=None):
     """Plot the output of `binned_metrics`, one panel per metric family.
+
+    data_path : if given, `res` (estimates, bands, bin counts and settings) is saved
+        there as .npz with save_binned_metrics, so the figure can be redrawn later
+        (plot_binned_metrics(load_binned_metrics(data_path))) or superimposed on
+        other runs (plot_binned_metrics_overlay).
 
     Pointwise bands are drawn as a filled area, simultaneous bands as dashed
     lines. Two extra panels (bottom row) show the support of each bin:
@@ -352,6 +359,8 @@ def plot_binned_metrics(res, class_names=("negative", "positive"), ncols=2,
     Set show_counts / show_groups to False to hide them, or pass `panels`
     explicitly (names from _PANELS plus "counts" / "groups").
     """
+    if data_path is not None:
+        save_binned_metrics(res, data_path)
     a = res.attrs
     signal = a.get("signal_column", "signal")
     thr = a.get("threshold", 0.5)
@@ -429,4 +438,101 @@ def plot_binned_metrics(res, class_names=("negative", "positive"), ncols=2,
     if save_path:
         os.makedirs(os.path.dirname(save_path) or ".", exist_ok=True)
         fig.savefig(os.path.join(save_path, save_name) if save_name else save_path, dpi=150, bbox_inches="tight")
+    return fig, axes
+
+# --------------------------------------------------------------------------
+# save / load / overlay
+# --------------------------------------------------------------------------
+def save_binned_metrics(res, data_path):
+    """Save the output of `binned_metrics` (columns + attrs) to a .npz file."""
+    os.makedirs(os.path.dirname(data_path) or ".", exist_ok=True)
+    arrays = {f"col_{c}": res[c].to_numpy() for c in res.columns}
+    arrays["col_metric"] = res["metric"].to_numpy().astype(str)       # no pickled objects
+    attrs = json.dumps(res.attrs, default=lambda o: o.item() if hasattr(o, "item") else str(o))
+    np.savez_compressed(data_path, columns=np.array(list(res.columns)), attrs=np.array(attrs),
+                        **arrays)
+    return data_path
+
+
+def load_binned_metrics(data_path):
+    """Inverse of save_binned_metrics: the DataFrame with its attrs, ready for
+    plot_binned_metrics / plot_binned_metrics_overlay."""
+    with np.load(data_path, allow_pickle=False) as z:
+        res = pd.DataFrame({c: z[f"col_{c}"] for c in z["columns"].tolist()})
+        res.attrs.update(json.loads(str(z["attrs"])))
+    return res
+
+
+def plot_binned_metrics_overlay(results, labels=None, metrics=("roc_auc",), ncols=None,
+                                show_pointwise=True, show_simultaneous=False, xlabel=None,
+                                panel_size=(5.0, 3.2), title=None, save_path=None, colors=None):
+    """Superimpose several runs, one panel per metric.
+
+    results : list of `binned_metrics` outputs or paths to .npz files saved with
+              save_binned_metrics / plot_binned_metrics(data_path=...).
+    labels  : legend names (default: file names, or run 0, 1, ...).
+    metrics : metric names from ALL_METRICS, e.g. ("roc_auc", "matched_cindex").
+    Pointwise CIs are shaded; simultaneous bands (dashed) are off by default to
+    keep the panels readable.
+    """
+    results = list(results)
+    if labels is None:
+        labels = [os.path.splitext(os.path.basename(r))[0] if isinstance(r, str) else f"run {i}"
+                  for i, r in enumerate(results)]
+    if len(labels) != len(results):
+        raise ValueError("labels and results must have the same length")
+    results = [load_binned_metrics(r) if isinstance(r, str) else r for r in results]
+    metrics = list(metrics)
+    unknown = set(metrics) - set(ALL_METRICS)
+    if unknown:
+        raise ValueError(f"unknown metrics: {sorted(unknown)}")
+    if colors is None:
+        colors = plt.rcParams["axes.prop_cycle"].by_key()["color"]
+
+    ncols = max(1, min(ncols or len(metrics), len(metrics)))
+    nrows = int(np.ceil(len(metrics) / ncols))
+    fig, axes = plt.subplots(nrows, ncols, sharex=True, squeeze=False,
+                             figsize=(panel_size[0] * ncols, panel_size[1] * nrows))
+    axes = axes.ravel()
+    ylabels = {"mean_0": "mean signal, class 0", "mean_1": "mean signal, class 1",
+               "difference": "Δ mean (1 − 0)", "roc_auc": "ROC AUC",
+               "matched_cindex": "matched C-index", "lr_plus": "LR+", "lr_minus": "LR−"}
+    refs = {"difference": 0.0, "roc_auc": 0.5, "matched_cindex": 0.5, "lr_plus": 1.0, "lr_minus": 1.0}
+
+    for ax, m in zip(axes, metrics):
+        for i, (res, lab) in enumerate(zip(results, labels)):
+            d = res[res["metric"] == m].sort_values("center")
+            if d.empty:
+                continue
+            col = colors[i % len(colors)]
+            ax.plot(d["center"], d["estimate"], "o-", color=col, ms=3, lw=1.5, label=lab)
+            if show_pointwise:
+                ax.fill_between(d["center"], d["ci_low"], d["ci_high"], color=col, alpha=0.15, lw=0)
+            if show_simultaneous:
+                ax.plot(d["center"], d["sim_low"], "--", color=col, lw=0.8)
+                ax.plot(d["center"], d["sim_high"], "--", color=col, lw=0.8)
+        if m in refs:
+            ax.axhline(refs[m], color="0.5", lw=0.8, ls=":")
+        if m in _LOG_METRICS:
+            ax.set_yscale("log")
+        ax.set_ylabel(ylabels[m])
+        ax.grid(alpha=0.25, lw=0.5)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.legend(frameon=False, fontsize=8, loc="best")
+    for ax in axes[len(metrics):]:
+        ax.set_visible(False)
+    for c in range(ncols):
+        col_axes = [axes[r * ncols + c] for r in range(nrows) if r * ncols + c < len(metrics)]
+        if col_axes:
+            col_axes[-1].set_xlabel(xlabel or results[0].attrs.get("time_column", "time"))
+            col_axes[-1].xaxis.set_tick_params(labelbottom=True)
+
+    alpha = results[0].attrs.get("alpha", 0.05)
+    note = f"shaded: pointwise {100 * (1 - alpha):g}% CI" + (" · dashed: simultaneous band" if show_simultaneous else "")
+    fig.suptitle(title or "", fontsize=11)
+    fig.text(0.99, 0.005, note, ha="right", va="bottom", fontsize=7.5, color="0.4")
+    fig.tight_layout(rect=(0, 0.02, 1, 0.97 if title else 1))
+    if save_path:
+        os.makedirs(os.path.dirname(save_path) or ".", exist_ok=True)
+        fig.savefig(save_path, dpi=150, bbox_inches="tight")
     return fig, axes
