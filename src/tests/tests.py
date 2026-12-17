@@ -19,6 +19,7 @@ import time
 from src.tests.test_utils import *
 from src.utils.data_loading import pre_load_grid_data,prepare_pre_training, build_pattern_sampler, return_file_paths, return_pattern_df_path
 from src.utils.evaluation import plot_probability_trajectories, roc_auc_over_time
+from src.scripts.compare_DL_models import get_run, list_runs
 
 
 def test_read_json(tar_path="/mnt/beegfs01/scratch/a_morelli/extraction/final/data/id_A0C5I2D5.tar"):
@@ -2721,6 +2722,14 @@ def check_case_quantiles():
     print(t.quantile([.2, .4, .6, .8]).round(1))           # equal-count boundaries as a starting point
     print((t < 0).sum(), "case images after diagnosis")    # these would need excluding
 
+# MARK: model comparison
+def check_comparison_status():
+    comparison_dir="/home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26"
+    configs_folder = "/home/a_morelli/vscode_projects/model_training/configs/comparison_DL"
+    r = get_run("5d1e0c4cdc60", comparison_dir, configs_folder=configs_folder)
+    df = list_runs(comparison_dir, configs_folder)   # one row per ID
+
+
 # MARK: others
 import torch
 def debug_print_batch_meta_this(batch, subject_ids=None, slot_to_q=None, max_subjects=None):
@@ -2842,4 +2851,4 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    inspect_unmatched_data()
+    check_comparison_status()

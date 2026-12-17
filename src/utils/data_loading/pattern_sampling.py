@@ -150,11 +150,11 @@ def filter_by_censor_time(pattern_df: pd.DataFrame, censor_time: str) -> pd.Data
         print(f"[DEBUG] Filtering pattern_df to {t_min} <= time_axis <= {t_max}")
         return pattern_df[(pattern_df["time_axis"] >= t_min) & (pattern_df["time_axis"] <= t_max)]
 
-    # Single value: Xy -> time_axis <= -X, +Xy -> time_axis >= +X
+    # Single value: Xy -> time_axis <= -X, +Xy -> time_axis <= +X
     if censor_time.startswith("+"):
         cutoff = _parse_val(censor_time, allow_post=True)
-        print(f"[DEBUG] Filtering pattern_df to time_axis >= {cutoff}")
-        return pattern_df[pattern_df["time_axis"] >= cutoff]
+        print(f"[DEBUG] Filtering pattern_df to time_axis <= {cutoff}")
+        return pattern_df[pattern_df["time_axis"] <= cutoff]
 
     cutoff = _parse_val(censor_time, allow_post=False)
     print(f"[DEBUG] Filtering pattern_df to time_axis <= {cutoff}")
