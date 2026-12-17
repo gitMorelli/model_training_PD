@@ -35,7 +35,9 @@ def main():
     # results of every run (checkpoints, evaluation, post-hoc) and progress.json go here
     # The comparison directory is where all the results will be stored
     comparison_dir = args.comparison_dir
+    os.makedirs(comparison_dir, exist_ok=True)
     progress_file = os.path.join(comparison_dir, "progress.json")
+    exception_file = os.path.join(comparison_dir, "exceptions.txt")
     config_folder = args.configs_folder
     # post_hoc_params.yaml lives in the configs folder, next to the experiment configs
     post_hoc_params_file = os.path.join(config_folder, "post_hoc_params.yaml")
@@ -47,7 +49,8 @@ def main():
     run_ids_keys = run_ids.keys()
     progress, unprocessed = load_progress(progress_file, run_ids=run_ids_keys)
 
-    for uid, last_step in unprocessed:
+    exception_list = []
+    for i, (uid, last_step) in enumerate(unprocessed):
         this_step = last_step 
         print(f"Processing {uid} (step: training)")
         full_path, cfg = run_ids[uid]
@@ -55,37 +58,50 @@ def main():
         #add the cfg keys to the args to pass to the training and evaluation functions
         this_args = prepare_args(full_path, cfg, args, post_hoc_params=post_hoc_params)
 
-        # Resuming after training: restore the version saved when training finished
-        if this_step is not None:
-            saved_version = progress.get(uid, {}).get("current_version")
-            if saved_version is None:
-                print(f"  No saved version for {uid}, restarting from training")
-                this_step = None
-            else:
-                this_args['version'] = saved_version
-                print(f"  Resuming from step '{this_step}' with version {saved_version}")
+        try:
+            # Resuming after training: restore the version saved when training finished
+            if this_step is not None:
+                saved_version = progress.get(uid, {}).get("current_version")
+                if saved_version is None:
+                    print(f"  No saved version for {uid}, restarting from training")
+                    this_step = None
+                else:
+                    this_args['version'] = saved_version
+                    print(f"  Resuming from step '{this_step}' with version {saved_version}")
 
-        # Step 1: Train the model
-        # every step reads/writes <comparison_dir>/<model>_model_results/checkpoints{_parallel_run}/v_<version>
-        if this_step is None:
-            current_version = int(PD_train_main(cfg=this_args, source_path=comparison_dir))
-            update_progress(progress_file, uid, step='train', current_version=current_version)
-            this_step = 'train'  # Update last_step to reflect that training has been completed
-            this_args['version'] = current_version  # Update the version in this_args for subsequent steps
+            # Step 1: Train the model
+            # every step reads/writes <comparison_dir>/<model>_model_results/checkpoints{_parallel_run}/v_<version>
+            if this_step is None:
+                current_version = int(PD_train_main(cfg=this_args, source_path=comparison_dir))
+                update_progress(progress_file, uid, step='train', current_version=current_version)
+                this_step = 'train'  # Update last_step to reflect that training has been completed
+                this_args['version'] = current_version  # Update the version in this_args for subsequent steps
 
-        # Step 2: Evaluate the model
-        if this_step == 'train':
-            print(f"Processing {uid} (step: evaluation)")
-            PD_eval_main(this_args, source_path=comparison_dir)
-            update_progress(progress_file, uid, step='val')
-            this_step = 'val'  # Update last_step to reflect that evaluation has been completed
-        
-        # Step 3: Post-hoc analysis
-        if this_step == 'val':
-            print(f"Processing {uid} (step: post-hoc analysis)")
-            post_hoc_main(source_path=comparison_dir, cfg=this_args)
-            update_progress(progress_file, uid, step='post', finished=True)
+            # Step 2: Evaluate the model
+            if this_step == 'train':
+                print(f"Processing {uid} (step: evaluation)")
+                PD_eval_main(this_args, source_path=comparison_dir)
+                update_progress(progress_file, uid, step='val')
+                this_step = 'val'  # Update last_step to reflect that evaluation has been completed
+            
+            # Step 3: Post-hoc analysis
+            if this_step == 'val':
+                print(f"Processing {uid} (step: post-hoc analysis)")
+                post_hoc_main(source_path=comparison_dir, cfg=this_args)
+                update_progress(progress_file, uid, step='post', finished=True)
+        except Exception as e:
+            print(f"Error processing {uid} at step '{this_step}': {e}")
+            exception_list.append((uid, this_step, str(e)))
 
+        #every 10 runs print the progress and the exceptions, save the text of the exceptions to a file (owerwrite if it exists)
+        if (i + 1) % 10 == 0:
+            print(f"Progress: {i + 1} runs completed out of {len(unprocessed)}")
+            print(f"Exceptions encountered so far: {len(exception_list)}, saving exceptions to file")
+            with open(exception_file, "w") as f:
+                for error_uid, step, error in exception_list:
+                    f.write(f"{error_uid} (step: {step}): {error}\n")
+
+    
 
     return
 

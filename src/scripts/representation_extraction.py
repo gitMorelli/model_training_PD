@@ -32,8 +32,7 @@ def main():
     params = cfg.get("experiment", {})
     num_workers = cfg.get("num_workers", 4)
 
-    params['amp'] = True
-    params['amp_dtype'] = torch.float16  # None = bf16 if the card supports it (Ampere+), otherwise fp16
+    amp_dtype = dtype_map.get(params.get('amp_dtype', 'fp32'), torch.float32)
     params['store_as'] = 'fp16'  # 'fp32', 'fp16', 'bf16'
     out_dtype = dtype_map.get(params['store_as'], torch.float32)
     print(f"Storing representations as {params['store_as']} ({out_dtype})")
@@ -93,7 +92,7 @@ def main():
             force_val=True, **common)[0],
     }
 
-    frames = [_read_and_release(fn, model, create_row, max_batches, split, amp=params['amp'], amp_dtype=params['amp_dtype'], out_dtype=out_dtype)
+    frames = [_read_and_release(fn, model, create_row, max_batches, split, amp=params['amp'], amp_dtype=amp_dtype, out_dtype=out_dtype)
               for split, fn in specs.items()]
     df = pd.concat(frames, ignore_index=True)
 

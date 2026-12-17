@@ -5,6 +5,7 @@ from multiprocessing.context import get_spawning_popen
 import pandas as pd
 import numpy as np
 import torch
+import re
 
 from src.utils.data_loading.absolute_path_helpers import return_pattern_df_path
 
@@ -52,17 +53,8 @@ def build_pattern_sampler(params, legacy=None):
     #add the drop columns
     pattern_df['drop'] = 0
 
-    #exclude rows with time_axis values greater than the specified years_before_diagnosis
-    if years_before_diagnosis == 'pre_diagnosis':
-        time_before_diag = 0
-    elif years_before_diagnosis in ['all_matched', 'all']:
-        time_before_diag = np.inf
-    else: #will be in the format of 5y, 10y, 15y, etc
-        time_before_diag = -int(years_before_diagnosis[:-1]) 
-    print(f"[DEBUG] Filtering pattern_df to keep only rows with time_axis <= {time_before_diag}")
-    #drop rows with time_axis nan
-    pattern_df = pattern_df.dropna(subset=['time_axis'])
-    pattern_df = pattern_df[pattern_df['time_axis'] <= time_before_diag]
+    #exclude rows with time_axis outside the defined interval
+    pattern_df = filter_by_censor_time(pattern_df, years_before_diagnosis)
 
     # Keep only (unique_id, q) pairs in which the filter_modality is present (num_chunks>0)
     # All modalities' rows for those pairs are kept.
@@ -128,6 +120,45 @@ def build_pattern_sampler(params, legacy=None):
     #use num_chunks, num_intersection = chunk_lookup.get((subject_id, X, mod), (0, 0))
 
     return sampler, chunk_lookup
+
+# MARK: interval helpers
+def _parse_val(token: str, allow_post: bool) -> float:
+    s = token.strip()
+    if s.startswith("+"):
+        if not allow_post:
+            raise ValueError(f"Post-diagnosis value not allowed here: {token!r}")
+        if not s[1:].endswith("y"):
+            raise ValueError(f"Expected +<number>y, got {token!r}")
+        return float(s[1:-1])
+    if not s.endswith("y"):
+        raise ValueError(f"Expected <number>y, got {token!r}")
+    return -float(s[:-1])
+
+
+def filter_by_censor_time(pattern_df: pd.DataFrame, censor_time: str) -> pd.DataFrame:
+    pattern_df = pattern_df.dropna(subset=["time_axis"])
+
+    if censor_time in {"all", "all_matched"}:
+        return pattern_df
+    if censor_time == "pre_diagnosis":
+        return pattern_df[pattern_df["time_axis"] <= 0]
+
+    if ":" in censor_time:
+        left, right = censor_time.split(":", 1)
+        t_min = -np.inf if left == "" else _parse_val(left, allow_post=True)
+        t_max = np.inf if right == "" else _parse_val(right, allow_post=True)
+        print(f"[DEBUG] Filtering pattern_df to {t_min} <= time_axis <= {t_max}")
+        return pattern_df[(pattern_df["time_axis"] >= t_min) & (pattern_df["time_axis"] <= t_max)]
+
+    # Single value: Xy -> time_axis <= -X, +Xy -> time_axis >= +X
+    if censor_time.startswith("+"):
+        cutoff = _parse_val(censor_time, allow_post=True)
+        print(f"[DEBUG] Filtering pattern_df to time_axis >= {cutoff}")
+        return pattern_df[pattern_df["time_axis"] >= cutoff]
+
+    cutoff = _parse_val(censor_time, allow_post=False)
+    print(f"[DEBUG] Filtering pattern_df to time_axis <= {cutoff}")
+    return pattern_df[pattern_df["time_axis"] <= cutoff]
 
 def check_nonempty(df, step):
     if df.empty:

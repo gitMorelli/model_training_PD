@@ -3,7 +3,7 @@
 model_params: xgb            # grid: configs/cross_val/model_params/xgb.yaml
 
 data:
-  row_level: [subject, modality]      # subject | questionnaire | modality
+  row_level: [subject, questionnaire,modality]      # subject | questionnaire | modality
   combine: [concat, mod]              # subject: concat | mod | mean; questionnaire: concat | mean
   add_context: [true]                 # one-hot columns for the questionnaire (and modality) of a row
 

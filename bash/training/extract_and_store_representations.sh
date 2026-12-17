@@ -11,8 +11,7 @@
 #SBATCH --partition=gpgpuq,visuq
 #SBATCH --gres=gpu:1
 #--gres=gpu:h100:1
-#SBATCH --exclude=gpu01
-#,gpu02,gpu04
+#SBATCH --exclude=gpu01,gpu02,gpu04
 
 # --- Environment Setup ---
 #source ~/anaconda3/etc/profile.d/conda.sh
@@ -38,5 +37,5 @@ HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 cd $HOME_DIR
 # --- Execution ---
 $ENV_PYTHON -m src.scripts.representation_extraction \
-    --config $HOME_DIR/configs/representation_extraction/all_patches/convnext_tiny.yaml \
+    --config $HOME_DIR/configs/representation_extraction/all_windows/dae_128.yaml \
     --num_workers 22

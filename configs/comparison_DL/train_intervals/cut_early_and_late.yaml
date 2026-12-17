@@ -1,13 +1,18 @@
 explore:
   1:
-    batch_size: 32
-    censor_time: pre_diagnosis
+    censor_time: 10y:+5y
+    case_pattern_matching: paired_control
+    num_epochs: 400
+    patience: 200  # always in epochs (even with fractional validation steps -> real patience will be 1/val_check_interval * patience)
+  2:
+    censor_time: 15y:+10y
+    case_pattern_matching: random_controls
 
 experiment:
   ####### TO SET ###### 
   problem: PD  # handedness, PD
   seed: 42
-  from_representation_file: clip-vit-large-patch14-un_window_321 # null, convnext, clip-vit-large-patch14-inter, overrides the model definition
+  from_representation_file: convnext_tiny_all_windows # null, convnext, clip-vit-large-patch14-inter, overrides the model definition
   data_modality_name: window_3x_2d_1t 
   #TRAINING MODE
   cross_sectional_train: false  # if true the model is trained on single images, not sequences
@@ -23,7 +28,7 @@ experiment:
   balanced_data: false  # note that this and balance_validation are independent
   balance_validation: false  # if true the validation set is balanced, if false it is not balanced
   #PATTERN MATCHING
-  censor_time: 5y  # all_matched, pre_diagnosis, 5y, 10y ..
+  censor_time: 10y:+5y
   filter_modality: digit
   time_axis: case #null, case 
   case_pattern_matching: random_controls
@@ -42,8 +47,8 @@ experiment:
     view_kwargs:
       intra: attention
       inter: attention
-      modality_dropout: 0.1
-      view_dropout: 0.1
+      modality_dropout: 0
+      view_dropout: 0
       dropout_level: subject
       view_pos: true  # if true uses a positional embedding (modality + order in modality)
       modality_emb: true  # if true uses a learned embedding per modality (added to views in flat mode, to the modality tokens in hierarchical mode)
@@ -140,7 +145,7 @@ experiment:
   stage1_fraction: 0.2  # 0.2
   stage1_lr_names: [lr_head]
   max_steps: -1  # N or -1
-  layers_to_unfreeze: [last_stage]  # last_stage (also unfreeze the classifier), all, classifier
+  layers_to_unfreeze: [all]  # all, classifier
   precision: bf16-mixed  # 16-mixed, bf16-mixed, null; AMP: autocast + GradScaler handled for you
                          # bf16 needs Ampere or newer (A100, H100, RTX 30xx/40xx)
 

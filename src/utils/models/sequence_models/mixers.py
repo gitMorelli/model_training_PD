@@ -192,3 +192,4 @@ MIXERS = {
         d, n_heads=c.get('n_heads', 8), n_layers=c.get('n_layers', 4),
         ff_mult=c.get('ff_mult', 4), dropout=c.get('dropout', 0.1)),
 }
+

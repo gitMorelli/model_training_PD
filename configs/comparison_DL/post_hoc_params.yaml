@@ -1,11 +1,12 @@
-per_modality: [X_window+digit_window+text_window]
+per_modality: [X_window+digit_window+text_window,]
   # other options: X_window, digit_window, text_window
-per_censoring: [-5, -3, -1, 0, "inf"]  # pre, all, * (if *, results are repeated on all censoring options)
+per_censoring: [-5, -3, -1, 0, 5, "inf"]  # pre, all, * (if *, results are repeated on all censoring options)
 # remember to use negative values (before diagnosis) for case_dt and positive values for censoring_dt
 time_axis: case_dt  # case_dt, censoring_dt, age
 thresholds:
   youden: null
   target_sensitivity: 0.9
+  fixed: 0.5
 # used if the file path is a directory -> per-modality results
 split_to_examine: val
 threshold_to_load_in_test: youden

@@ -45,7 +45,7 @@ params = {
     # Run folder (…/trained_models/cv_<model>/v_N) of an interrupted "cv" run, or None.
     # Every cv run saves a checkpoint there; with resume_dir (or --resume) the finished
     # configurations are not run again. Settings, data and folds must be unchanged.
-    "resume_dir": RESUME_DIR, #RESUME_DIR, #os.path.join(RESUME_DIR) or none 
+    "resume_dir": None, #RESUME_DIR, #RESUME_DIR or none 
 
     "mode": "cv",                         # "cv" | "holdout"
     "type_of_repr": "feature",            # representation, feature
@@ -66,11 +66,11 @@ params = {
     # dtype of the feature vectors and of every training matrix built from them.
     # float32 halves the memory (XGBoost works in float32 anyway); "float64" = old behaviour
     "rep_dtype": "float32",
-    "selected_modalities": ["X","number","hand","hand_sentences_full"],#hand_sentences_full, hand, X, number, number_random
+    "selected_modalities": ["X","number","hand"],#hand_sentences_full, hand, X, number, number_random
     #automatically set to [X_original, number_original, hand_original] if pattern_sampler==none, otherwise to these
     "drop_cols": ['median'], #[list of aggregate columns to drop], ['median']
 
-    "censor_time": "pre_diagnosis" ,#"all_matched", #if any of these is none -> pattern sampler cannot be built and returns none (in data.py)
+    "censor_time": "+5y" ,#"all_matched", #if any of these is none -> pattern sampler cannot be built and returns none (in data.py)
     "filter_modality": "digit_ordered", #is automatically matched to the available modality names (eg if i use old format i.e. pattern_sampler==none -> digit becomes digit_original)
     "time_axis": "case", # "case", (set to none to use the questinonaire_to_keep approach [non-balanced selection])
     "case_pattern_matching": "random_controls",
@@ -90,7 +90,7 @@ params = {
     # with the same subject_id. Used for training at the subject level only; every score
     # (held-out folds, val) is on the originals. Absent column = no copies.
     "copy_col": "copy",
-    "copies_per_person": 2,   # number of copies per person (0 = no copies, use own), None = all availabel copies
+    "copies_per_person": 3,   # number of copies per person (0 = no copies, use own), None = all availabel copies
 
     # configs/cross_val/search_spaces/<name>.yaml (also --search_space <name>); it names
     # its model-parameter grid in configs/cross_val/model_params/
@@ -100,8 +100,9 @@ params = {
     "feature_selection": {
         # by name, from the handwriting_features registry; applied once when loading
         # (no labels involved). include (feature names) overrides groups / families.
+        # None or [] = No filter on this
         "by_name": {
-            "groups": None,         # e.g. ["pd"]  (generic | pd)
+            "groups": None,         # e.g. ["pd"]  (generic | pd) , None
             "families": None,       # e.g. ["contour", "region"] (layout, slant, contour,
                                     # texture, gradient, region, topology, allograph)
             "include": None,        # e.g. ["pd_pdad", "zones"]
@@ -113,7 +114,7 @@ params = {
         "data_driven": {
             "drop_constant": True,  # properties without variation
             "max_corr": None,       # e.g. 0.95: of two properties more correlated, keep one
-            "top_k": None,          # e.g. 100 or 0.2: properties that best separate the classes
+            "top_k": 50,          # e.g. 100 or 0.2: properties that best separate the classes
         },
     },
 
@@ -121,10 +122,10 @@ params = {
     "holdout_config": {
         "data": {"row_level": "subject", "combine": "concat"},
         "preprocessing": {"max_nan_frac": 0.95},
+        "training": {"train_on": "copies", "row_weighting": "subject"}, 
         # train_on: the pattern copies only (copy 0 is for scoring) 
-        # rwo_weighting: subject = weigh every subject once, so cases with ~10 copies are not over-weighted on top of ; None = same weight to every row
+        # rwo_weighting: subject = weigh every subject once, so cases with ~10 copies are not over-weighted on top of ; "none" = same weight to every row
         # scale_pos_weight (no effect without copies)
-        "training": {"train_on": "copies", "row_weighting": "none"}, 
         "model_params": {},
     },
 
