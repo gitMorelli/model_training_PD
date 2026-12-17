@@ -337,7 +337,9 @@ def _run_files(run_dir):
     files = {
         "exp_params": os.path.join(run_dir, "exp_params.pkl") if os.path.isfile(
             os.path.join(run_dir, "exp_params.pkl")) else None,
-        "checkpoints": sorted(rel(p) for p in glob.glob(os.path.join(run_dir, "**", "*.ckpt"), recursive=True)),
+        # training writes the checkpoints directly in v_<N>; no recursive search: a run folder can
+        # hold thousands of evaluation files, and a link pointing back up makes '**' never end
+        "checkpoints": sorted(rel(p) for p in glob.glob(os.path.join(run_dir, "*.ckpt"))),
         "evaluations": {},
         "post_hoc": sorted(rel(p) for p in glob.glob(os.path.join(
             run_dir, "evaluation_on_*", "*", "posthoc_analysis", "*", "summary.pkl"))),
