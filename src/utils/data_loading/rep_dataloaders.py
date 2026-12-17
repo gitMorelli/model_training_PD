@@ -38,7 +38,8 @@ import torch
 from torch.utils.data import Dataset, DataLoader, Sampler
 
 from .pd_dataloaders import collate_variable_sequences_PD, modalities_map
-from .pd_shared_helpers import questionnaires_to_keep, update_num_chunks, SubjectBatch
+from .pd_shared_helpers import (questionnaires_to_keep, update_num_chunks, SubjectBatch,
+                                get_properties, get_risk_properties)
 
 
 # --------------------------------------------------------------------------- helpers
@@ -163,7 +164,8 @@ class RepSequenceDataset(Dataset):
     def __init__(self, df, view_groups, subject_col='subject_id', label_col='label', labels=None,
                  q_col='q', modality_col='modality', rep_col='rep',
                  index_col='modality_index', present_col='present',
-                 exclusion_set=(), random_pick=False, verbose=True):
+                 exclusion_set=(), random_pick=False, train_df=None, exp_params=None,
+                 verbose=True):
         self.names = list(view_groups) # ['X', 'digit', 'text']
         self.n_per = [int(view_groups[m]) for m in self.names] # [3,2,1]
         self.offsets = [int(o) for o in np.cumsum([0] + self.n_per)[:-1]] #[0, 3, 4] #starting indexes
@@ -230,6 +232,26 @@ class RepSequenceDataset(Dataset):
                     n_short[self.names[m]] += 1
             self.items.append((sid, int(lab), qs, cells))
 
+        # covariates (global / local / risk properties), read from train_df as in the image
+        # pipeline (get_properties / get_risk_properties in build_subject_sequence). Only the
+        # rows of this split's subjects are kept, so the per-item lookup stays cheap.
+        self.exp_params = exp_params or {}
+        self._use_props = bool(self.exp_params.get('selected_properties'))
+        self._use_risk = bool(self.exp_params.get('risk_columns'))
+        self.prop_rows = {}
+        if (self._use_props or self._use_risk):
+            if train_df is None:
+                raise ValueError('selected_properties / risk_columns are set in exp_params but no '
+                                 'train_df was given to RepSequenceDataset')
+            ids = train_df['unique_id'].astype(str)
+            wanted = {it[0] for it in self.items}
+            sub = train_df[ids.isin(wanted)].assign(unique_id=ids[ids.isin(wanted)])
+            self.prop_rows = {sid: g.iloc[:1] for sid, g in sub.groupby('unique_id', sort=False)}
+            missing = wanted - set(self.prop_rows)
+            if missing:
+                raise ValueError(f'{len(missing)} subjects of the representation table are not in '
+                                 f'train_df (unique_id), e.g. {sorted(missing)[:5]}')
+
         if verbose:
             print(f'[RepSequenceDataset] {len(self.items)} subjects, k={self.k}, D={self.feat_dim} '
                   f'(excluded {n_excl}, unlabelled {n_unlab}, {n_imputed} imputed views dropped), '
@@ -266,15 +288,23 @@ class RepSequenceDataset(Dataset):
                 seq[t, off:off + len(rows)] = self.reps[rows]
                 mask[t, off:off + len(rows)] = True
 
+        # same helpers and same step list as the image pipeline -> same columns and order
+        global_properties = local_properties = risk_properties = None
+        row = self.prop_rows.get(sid)
+        if self._use_props:
+            global_properties, local_properties = get_properties(sid, row, self.exp_params, qs)
+        if self._use_risk:
+            risk_properties = get_risk_properties(sid, row, self.exp_params, qs)
+
         return (seq,                                   # (T, k, D)
                 torch.tensor(label, dtype=torch.long),
                 sid,
                 qs,                                    # questionnaire index per token -> slot_ids
                 [self.view_names] * T,                 # modality name of each view, per token
                 [False] * T,                           # resized_list: nothing is resized here
-                None,                                  # global_properties
-                None,                                  # local_properties
-                None,                                  # risk_properties
+                global_properties,                     # (m1,) or None
+                local_properties,                      # (T, m2) or None
+                risk_properties,                       # (T, n_risk) or None
                 mask)                                  # view_mask (T, k), index 9 as in OPTIONAL_FIELD_SPECS
 
 
@@ -458,7 +488,8 @@ def prepare_rep_dataloaders(table_path, train_df, exp_params, view_groups, batch
             modality_col=modality_col, rep_col=rep_col,
             index_col=index_col, present_col=present_col,
             exclusion_set=excl.get(split, other_excl),
-            random_pick=is_train and not force_val)   # val / test: always the first views
+            random_pick=is_train and not force_val,   # val / test: always the first views
+            train_df=train_df, exp_params=exp_params)
         common = dict(batch_size=batch_size, drop_last=is_train and not partial_batch,
                       collate_fn=collate_fn, num_workers=num_workers,
                       pin_memory=torch.cuda.is_available(),
