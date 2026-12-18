@@ -23,12 +23,11 @@ import shutil
 #from lightning.pytorch.loggers import CSVLogger
 from lightning.pytorch.callbacks import Callback
 
-from utils.data_loading.data_loading_utils import MultiTarSequenceDataset, InMemoryWdsDataset
-from src.utils.model_utils import SimpleMockModel, CustomBinaryCNN, CustomMLP
-from src.utils.model_utils import get_model, test_output, get_classification_head, JoinedModels, unfreeze_layers
+
+from src.utils.models import get_model, test_output, get_classification_head
 
 def main():
-    model_name ='convnext_tiny'
+    model_name ='ConvEncoder_dae_128_8x8'
     num_channels = 1 #1 for grayscale, 3 for RGB
     if num_channels == 1:
         grayscale = True
@@ -40,10 +39,10 @@ def main():
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
     backbone,transform = get_model(name=model_name, pretrained=True, grayscale=grayscale)
-    out=test_output(224, backbone, channels=num_channels) #test the output of the backbone to determine the number of features for the classification head
+    out=test_output(128, backbone, channels=num_channels) #test the output of the backbone to determine the number of features for the classification head
     in_features = out.shape[1]
-    classificaton_head = get_classification_head(name=classifier_name,in_features=in_features)
-    model = JoinedModels(backbone, classificaton_head)
+    #classificaton_head = get_classification_head(name=classifier_name,in_features=in_features)
+    model = backbone
     # Scriviamo la struttura del modello su file
     # The improved logging method
     total_parameters = 0

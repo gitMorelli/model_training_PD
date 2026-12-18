@@ -81,9 +81,9 @@ def main():
             # every step reads/writes <comparison_dir>/<model>_model_results/checkpoints{_parallel_run}/v_<version>
             if this_step is None:
                 current_version = int(PD_train_main(cfg=this_args, source_path=comparison_dir))
-                run_dir = run_dir_for(this_args['experiment']['model'], args.parallel_run, current_version)
+                run_dir = run_dir_for(args.parallel_run, current_version)
                 update_progress(progress_file, uid, step='train', current_version=current_version,
-                                parallel_run=args.parallel_run, run_dir=run_dir)
+                                parallel_run=args.parallel_run, run_dir=run_dir, configs_file_path=full_path)
                 this_step = 'train'  # Update last_step to reflect that training has been completed
                 this_args['version'] = current_version  # Update the version in this_args for subsequent steps
 
@@ -187,7 +187,7 @@ def load_progress(progress_file, run_ids):
 
 
 def update_progress(progress_file, uid, step=None, finished=False, current_version=None,
-                    parallel_run=None, run_dir=None):
+                    parallel_run=None, run_dir=None, configs_file_path=None):
     """
     Creates the file if it doesn't exist, adds uid if it's new,
     or updates its step / finished status if it's already there.
@@ -212,6 +212,8 @@ def update_progress(progress_file, uid, step=None, finished=False, current_versi
         entry["parallel_run"] = int(parallel_run)
     if run_dir is not None:
         entry["run_dir"] = run_dir
+    if configs_file_path is not None:
+        entry["configs_file"] = configs_file_path
     entry["finished"] = finished
     progress[uid] = entry
 
@@ -271,17 +273,18 @@ def get_experiment_version_association(folder_path, exclude_files=None, verbose=
         for path, n in n_configs.items():
             print(f"{path}: {n} configurations (0 = experiment, {n - 1} from explore)")
 
-    return n_configs, run_ids
+    return n_configs, run_ids #(full_path of the yaml file, config_number of the experiment in the yaml)
+
 
 # --------------------------------------------------------------------------- lookup by id
 
 STEP_STATUS = {None: "not started", "train": "trained", "val": "evaluated", "post": "finished"}
 
 
-def run_dir_for(model, parallel_run, version):
+def run_dir_for(parallel_run, version):
     """Run folder relative to the comparison folder, as train / eval / post-hoc build it."""
     ext = f"_{parallel_run}" if parallel_run and int(parallel_run) > 1 else ""
-    return os.path.join(f"{model}_model_results", f"checkpoints{ext}", f"v_{version}")
+    return os.path.join(f"identity_model_results", f"checkpoints{ext}", f"v_{version}")
 
 
 def _flat(d, prefix=""):
@@ -306,27 +309,14 @@ def _matches_config(run_dir, explore_overrides):
     return all(k not in exp or exp[k] == v for k, v in _flat(explore_overrides).items())
 
 
-def _find_run_dir(comparison_dir, entry, experiment, explore_overrides):
+def _find_run_dir(comparison_dir, entry, explore_overrides):
     """(absolute run folder or None, note)."""
     version = entry.get("current_version")
     if version is None:
         return None, "no version yet (training not finished)"
     if entry.get("run_dir"):
         return os.path.join(comparison_dir, entry["run_dir"]), ""
-    # entries saved before run_dir was recorded: look in every checkpoints* folder
-    model = experiment.get("model", "*")
-    found = sorted(glob.glob(os.path.join(comparison_dir, f"{model}_model_results",
-                                          "checkpoints*", f"v_{version}")))
-    if len(found) > 1:
-        same = [d for d in found if _matches_config(d, explore_overrides)]
-        if len(same) == 1:
-            return same[0], f"picked among {len(found)} folders by its settings"
-        return None, f"ambiguous: v_{version} exists in {len(found)} folders: {found}"
-    if found:
-        return found[0], ""
-    if model == "*":                       # config no longer known: can't say where it should be
-        return None, f"no v_{version} folder found"
-    return os.path.join(comparison_dir, run_dir_for(model, 1, version)), "folder not found"
+    return os.path.join(comparison_dir, run_dir_for(1, version)), "folder not found"
 
 
 def _run_files(run_dir):
@@ -366,7 +356,7 @@ def _last_errors(comparison_dir):
 
 
 def get_run(uid, comparison_dir, configs_folder="configs/comparison_DL", run_ids=None,
-            progress=None, errors=None):
+            progress=None, errors=None, verbose=False):
     """Everything about one run id of a comparison.
 
     uid            : id printed by compare_DL_models / saved in progress.json
@@ -386,32 +376,34 @@ def get_run(uid, comparison_dir, configs_folder="configs/comparison_DL", run_ids
         run_ids = get_experiment_version_association(
             configs_folder, exclude_files=[os.path.join(configs_folder, "post_hoc_params.yaml")],
             verbose=False)[1]
+        if verbose:
+            print(run_ids)
     if progress is None:
         progress = load_progress(os.path.join(comparison_dir, "progress.json"), run_ids=[])[0]
     if errors is None:
         errors = _last_errors(comparison_dir)
 
     entry = progress.get(uid, {})
+    if verbose:
+        print(f"get_run({uid}): entry={entry}")
     if uid not in run_ids and not entry:
         raise KeyError(f"{uid!r} is neither in the configs of {configs_folder} nor in "
                        f"{os.path.join(comparison_dir, 'progress.json')}")
 
-    info = dict(uid=uid, config_file=None, config_key=None, explore=None, experiment=None)
+    info = dict(uid=uid, config_file=None, config_key=None, explore=None)
     if uid in run_ids:
         config_file, config_key = run_ids[uid]
         with open(config_file, encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
         explore = _read_explore(data, config_file)
         info.update(config_file=config_file, config_key=config_key,
-                    explore={} if _is_base(config_key) else (explore.get(config_key) or {}),
-                    experiment=prepare_args(config_file, config_key,
-                                            types.SimpleNamespace(parallel_run=None, num_workers=None)
-                                            )["experiment"])
+                    explore={} if _is_base(config_key) else (explore.get(config_key) or {}))
         status = STEP_STATUS.get(entry.get("step"), str(entry.get("step")))
     else:
         status = "not in configs"           # config file / key renamed or removed since it ran
-
-    run_dir, note = _find_run_dir(comparison_dir, entry, info["experiment"] or {}, info["explore"] or {})
+    if verbose:
+        print("Read the config and got the explore overrides")
+    run_dir, note = _find_run_dir(comparison_dir, entry, info["explore"] or {})
     info.update(status=status, step=entry.get("step"), finished=bool(entry.get("finished", False)),
                 version=entry.get("current_version"), parallel_run=entry.get("parallel_run"),
                 run_dir=run_dir, run_dir_exists=bool(run_dir and os.path.isdir(run_dir)), note=note,
@@ -419,7 +411,7 @@ def get_run(uid, comparison_dir, configs_folder="configs/comparison_DL", run_ids
     return info
 
 
-def list_runs(comparison_dir, configs_folder="configs/comparison_DL"):
+def list_runs(comparison_dir, configs_folder="configs/comparison_DL", only_in_progress=False):
     """One row per run id (from the configs and from progress.json), as a DataFrame:
     uid, config (file relative to configs_folder), config_key, status, version,
     run_dir, n_checkpoints, evaluations, n_post_hoc, note, last_error, explore."""
@@ -432,7 +424,9 @@ def list_runs(comparison_dir, configs_folder="configs/comparison_DL"):
     errors = _last_errors(comparison_dir)
     root = Path(configs_folder).resolve()
     rows = []
-    for uid in list(run_ids) + [u for u in progress if u not in run_ids]:
+    if only_in_progress:
+        run_ids = [u for u in run_ids if u in progress]
+    for uid in list(run_ids):
         r = get_run(uid, comparison_dir, configs_folder, run_ids=run_ids, progress=progress, errors=errors)
         rows.append(dict(
             uid=uid,

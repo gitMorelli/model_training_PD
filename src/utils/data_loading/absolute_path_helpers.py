@@ -87,7 +87,14 @@ def get_representation_file_path(model_name):
 
         #clip-vit-large-patch14
         'clip-vit-large-patch14-inter': 'clip-vit-large-patch14-inter/27082026',
-        'clip-vit-large-patch14-un_window_321': 'clip-vit-large-patch14-un/12112026_191907'
+        'clip-vit-large-patch14-un_window_321': 'clip-vit-large-patch14-un/12112026_191907',
+
+        #convencoder_128
+        'convencoder_128_all_windows': 'ConvEncoder_dae_128/17122026_031649',
+        'convencoder_128_8x8_all_windows': 'ConvEncoder_dae_128_8x8/17122026_152627',
+
+        #convencoder_32
+        'convencoder_32_all_patches': 'ConvEncoder_dae_32/17122026_032521',
     }
     representation_file_path = map_names.get(model_name, None)
     if representation_file_path is None:

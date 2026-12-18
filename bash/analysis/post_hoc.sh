@@ -6,7 +6,7 @@
 #SBATCH --ntasks=1                     # Run a single task
 #SBATCH --cpus-per-task=4              # Number of CPU cores per task
 #SBATCH --mem=8G                      # Job memory request
-#SBATCH --time=00:10:00                # Time limit hrs:min:sec
+#SBATCH --time=00:20:00                # Time limit hrs:min:sec
 #SBATCH --partition=shortq
 
 # --- Environment Setup ---

@@ -40,7 +40,7 @@ from src.utils.rep_training.predictions import (per_step_predictions, predict_sp
                                                 save_evaluation, save_exp_params)
 from src.utils.training_utils import apply_model_requirements, get_holdout_config
 
-RESUME_DIR = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_11"
+RESUME_DIR = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_14"
 
 params = {
     # ---- resume an interrupted run --------------------------------------------
@@ -68,7 +68,7 @@ params = {
     # dtype of the feature vectors and of every training matrix built from them.
     # float32 halves the memory (XGBoost works in float32 anyway); "float64" = old behaviour
     "rep_dtype": "float32",
-    "selected_modalities": ["X","number","hand"],#hand_sentences_full, hand, X, number, number_random
+    "selected_modalities": ["X","number","hand","hand_sentences_full"],#hand_sentences_full, hand, X, number, number_random
     #automatically set to [X_original, number_original, hand_original] if pattern_sampler==none, otherwise to these
     "drop_cols": ['median'], #[list of aggregate columns to drop], ['median']
 

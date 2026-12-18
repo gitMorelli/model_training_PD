@@ -1,0 +1,78 @@
+experiment:
+  #variable
+  model: ConvEncoder_dae_128_8x8   # has dimension 528 in output
+  data_modality_name: all_windows
+  custom_transform: null  # '2xcrop_resize_normalize', 'crop_normalize', 'pad_resize_normalize', null
+  # if not null overrides the transform defined for the model with a custom one
+  input_size: 128
+  norm_mu: imagenet  # imagenet, handedness, mnist, PD_window
+  norm_std: imagenet
+  batch_size: 2
+  seed: 42
+  amp: false  # if true uses automatic mixed precision (AMP) for training, if false uses standard precision
+  amp_dtype: fp32 
+  store_as: fp32
+
+  ########### Fixed #########
+  problem: PD  # handedness, PD
+  debug: false
+
+  # debugging
+  debugging_callbacks: true
+  fast_dev_run: false  # can be false, null or true; false and null have same behavior
+  pass_example_input_array: false
+
+  # training modality
+  grouped: false  # if true i have all elements from the same case-control group in the batch and train to distinguish the case from the controls
+  pre_training: false  # if true the model is pre-trained on a large dataset of images and the classification head is trained on the PD dataset, if false the model is trained from scratch on the PD dataset
+  bce_aux_weight: 0.3  # weight for the BCE loss on the auxiliary output (the one that predicts the case-control group)
+  synthetic: null  # ALL_SYNTHETIC_TRANSFORMS or null
+  synthetic_proportions: []  # if synthetic is not null, the proportions of each synthetic class in the training set (must sum to 1)
+  selected_properties: []  # null or [] means no conditioning on covariates
+  # e.g. ['etudegp', 'profq2', 'lateralite', 'relative_age', 'case_dt_dateq*']
+  global_fusion: late  # early, late
+
+  # experiment parameters
+  merge_shards: false  # automatically set to true if you use handedness as label
+  num_tiles: 3
+  use_grid: true
+
+  # balancing
+  balancing_factor: 10  # even if float is converted to int with int(balancing_factor), balancing_factor controls for each case-control group are kept
+  balanced_data: false  # note that this and balance_validation are independent
+  balance_validation: false  # if true the validation set is balanced, if false it is not balanced
+  majority_class_id: 0
+  threshold_num: 1
+  num_classes: 1  # 1 for BCE loss, 2 for crossentropy
+  
+  #pattern matching
+  filter_missing: all 
+  censor_time: all
+  filter_modality: digit 
+  time_axis: case 
+  case_pattern_matching: random_controls #makes no difference in validation
+  match_modality_pattern: true #makes no difference because in validation i use own pattern -> intersection with own
+  match_num_chunks: true 
+
+  cross_sectional_train: false  # if true the model is trained on single images, not sequences
+  cross_sectional_steps_per_subject: 1 # if cross_sectional_train is true, this is the number of samples per subject used at each epoch
+
+  # model definition
+  custom_pre_trained_weights: null  # was pre_trained_weights(None) -- resolve in code
+  load_full_model: false  # if true loads backbone+head, if false only the backbone (the head is initialized randomly)
+  pretrained: true  # e.g. for resnet if true loads the imagenet weights for the backbone, if false loads the backbone with random weights
+
+  # transforms definitions
+  apply_augmentation: null  # null, 'random_crop_half'; if data_modality is a list the transform for each view mode will be determined in the code based on the view name
+  invert_color: true
+  to_grayscale: true  # if true converts the images to grayscale (1 channel) before feeding them to the model
+  image_pixel_space_augmentations: null  # null, ALL, NO_AUG, PHOTO_ONLY, GEOM_ONLY; null and NO_AUG are equivalent but null skips the function call
+  random_drop: null  # null or a float between 0 and 1; if null no random drop is applied, if float random drop is applied with the given probability to each questionnaire
+
+  # training params definition
+  accumulate_grad_batches: 1  # effective batch = batch_size * accumulate_grad_batches, or null
+
+  prefetch_factor: 4
+
+  # specific for this script
+  add_to_existing: null  # null if you want to create a new feature extraction table, path if you want to append (it will add columns)

@@ -1013,13 +1013,31 @@ def inspect_matched_data():
 def inspect_representation_files():
     from src.utils.data_loading.rep_dataloaders import read_table, parse_rep
     from src.utils.data_loading import get_representation_file_path
-    model_name = "convnext_tiny_window_321" 
+    model_name = "convencoder_32_all_windows" 
     representation_file_path = get_representation_file_path(model_name)
+
     df = read_table(representation_file_path)
+
+    #get the size of the file in MB and the size of the dataframe in MB
+    file_size = os.path.getsize(representation_file_path) / (1024 *1024)
+    df_size = df.memory_usage(deep=True).sum() / (1024 *1024)
+    print(f"Representation file size: {file_size:.2f} MB")
+    print(f"Representation dataframe size: {df_size:.2f} MB")
 
     print(f"Columns in the representation dataframe: {df.columns.tolist()}")
 
-    columns_of_interest = ['q', 'modality', 'label', 'split']
+    columns_of_interest = ['q', 'modality', 'label', 'split', 'modality_index']
+
+    #get the number of unique subject_ids in each split, specifying how many are case_control==1 and ==0
+    for split in df['split'].unique():
+        split_data = df[df['split'] == split]
+        unique_ids = split_data['subject_id'].nunique()
+        case_control_1 = split_data[split_data['label'] == 1]['subject_id'].nunique()
+        case_control_0 = split_data[split_data['label'] == 0]['subject_id'].nunique()
+        print(f"Split: {split}")
+        print(f"Total unique subject IDs: {unique_ids}")
+        print(f"Case subject IDs (label==1): {case_control_1}")
+        print(f"Control subject IDs (label==0): {case_control_0}")
 
     #check if representations are the same
     def all_same(s):
@@ -2726,8 +2744,13 @@ def check_case_quantiles():
 def check_comparison_status():
     comparison_dir="/home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26"
     configs_folder = "/home/a_morelli/vscode_projects/model_training/configs/comparison_DL"
-    r = get_run("5d1e0c4cdc60", comparison_dir, configs_folder=configs_folder)
+    r = get_run("5d1e0c4cdc60", comparison_dir, configs_folder=configs_folder, verbose=False)   # one row per run
+    r2 = get_run("d4d33ae86dd3", comparison_dir, configs_folder=configs_folder, verbose=False)   # one row per run
     df = list_runs(comparison_dir, configs_folder)   # one row per ID
+    print(r)
+    print(r2)
+    with pd.option_context('display.max_rows', None, 'display.max_columns', None):
+        print(df)
 
 
 # MARK: others
@@ -2851,4 +2874,4 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    check_comparison_status()
+    inspect_representation_files()

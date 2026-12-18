@@ -1,131 +1,174 @@
-from torch import nn
+import os
+
 import torch
 import torch.nn.functional as F
 import torchvision.transforms as transforms
-import os
-import pickle
 import yaml
+from torch import nn
 
-from src.utils.pd_pretrain.pdhw.cnn import ConvEncoder
+from src.utils.image_processing import get_mu_std, get_transforms
 from src.utils.pd_pretrain.pdhw.blocks import ink_mask, masked_spatial_mean
-from src.utils.image_processing import get_transforms,get_mu_std
+from src.utils.pd_pretrain.pdhw.cnn import ConvEncoder
 
 
 SOURCE_PATH = "/home/a_morelli/models/model_training_logs/pre_trained_models/unsupervised"
 mapping_conv_encoder = {
-        ("dae",128): f"DenoisingAE_128px/version_9/checkpoints/epoch=9-step=41925.ckpt",
-        ("dae",32): f"DenoisingAE_32px/version_1/checkpoints/epoch=9-step=41925.ckpt",
-        ("cvae",128): None, #TODO: add path to cvae checkpoint
-    }
+    ("dae", 128): "DenoisingAE_128px/version_9/checkpoints/epoch=9-step=41925.ckpt",
+    ("dae", 32): "DenoisingAE_32px/version_1/checkpoints/epoch=9-step=41925.ckpt",
+    ("cvae", 128): None,  # Set this to the CVAE checkpoint when available.
+}
 
-def _load_preprocessing_params(path, keys=("norm_mu", "norm_std", "custom_transform"), section="experiment"):
-    """Return the values of `keys` (default: norm_mu, norm_std, custom_transform) saved with a run.
 
-    path: the run's config.yaml, or the run folder that contains it.
-    Looks in exp_params.pkl next to the config first (the exact exp_params the run used),
-    then in config.yaml under `section`, then at the top level of config.yaml.
-    Raises KeyError if a key is found nowhere.
-    """
+def _process_name(name):
+    """Parse a model name such as ConvEncoder_dae_128."""
+    parts = name.split("_")
+    if parts[0] != "ConvEncoder":
+        raise ValueError(f"Invalid ConvEncoder name: {name}")
+    if len(parts) == 3:
+        return parts[1], int(parts[2]), "original"
+    if len(parts) == 4:
+        return parts[1], int(parts[2]), parts[3]
+    raise ValueError(f"Invalid ConvEncoder name: {name}")
+
+
+def _checkpoint_path(pretraining_mode, input_size):
+    relative_path = mapping_conv_encoder.get((pretraining_mode, input_size))
+    if not relative_path:
+        raise ValueError(f"No checkpoint configured for {pretraining_mode} at {input_size}px.")
+    return os.path.join(SOURCE_PATH, pretraining_mode, relative_path)
+
+
+def _load_preprocessing_params(
+    path, keys=("norm_mu", "norm_std", "custom_transform"), section="experiment"
+):
+    """Read each setting from the YAML section, falling back to the top level."""
     config_path = os.path.join(path, "config.yaml") if os.path.isdir(path) else path
     with open(config_path) as f:
         cfg = yaml.safe_load(f) or {}
 
-    sources = []
-    '''pkl_path = os.path.join(os.path.dirname(config_path), "exp_params.pkl")
-    if os.path.exists(pkl_path):
-        with open(pkl_path, "rb") as f:
-            sources.append(("exp_params.pkl", pickle.load(f)))'''
     node = cfg
-    for part in section.split("."):          # "experiment" or nested, e.g. "model.init_args"
+    for part in section.split("."):
         node = (node or {}).get(part) or {}
-    sources += [(f"config.yaml['{section}']", node), ("config.yaml (top level)", cfg)]
 
     values = []
     for key in keys:
-        for _, src in sources:
-            if key in src:
-                values.append(src[key])
-                break
+        if key in node:
+            values.append(node[key])
+        elif key in cfg:
+            values.append(cfg[key])
         else:
-            raise KeyError(f"'{key}' not found in: {', '.join(name for name, _ in sources)}")
+            raise KeyError(f"Missing {key!r} in section {section!r} or top level of {config_path}")
     return tuple(values)
-def _process_name(name):
-    """Return the pretraining mode and input size from a model name like ConvEncoder_dae_128."""
-    parts = name.split("_")
-    if len(parts) != 3 or parts[0] != "ConvEncoder":
-        raise ValueError(f"Invalid ConvEncoder name: {name}")
-    return parts[1], int(parts[2])
-#ConvEncoder
+
+
+class DAEFeatureExtractor(nn.Module):
+    """Pool a DAE latent into global, ink-region, and optional spatial features."""
+
+    GRID_SIZES = {"original": None, "4x4": 4, "8x8": 8}
+
+    def __init__(self, mode: str = "original"):
+        super().__init__()
+        if mode not in self.GRID_SIZES:
+            raise ValueError(f"Unknown extractor {mode!r}. Choose from {tuple(self.GRID_SIZES)}.")
+        self.grid_size = self.GRID_SIZES[mode]
+
+    def out_dim(self, latent_channels: int) -> int:
+        grid_cells = self.grid_size ** 2 if self.grid_size is not None else 0
+        return latent_channels * (2 + grid_cells)
+
+    def forward(self, z: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
+        features = [z.mean(dim=(2, 3)), masked_spatial_mean(z, ink_mask(x))]
+        if self.grid_size is not None:
+            grid = F.adaptive_avg_pool2d(z, (self.grid_size, self.grid_size))
+            features.append(grid.flatten(1))
+        return torch.cat(features, dim=1)
+
+
 class ConvEncoderWrapper(nn.Module):
-    def __init__(self, encoder: nn.Module, unsup_modality: str = "dae", extraction_module: nn.Module = None,
-                 out_dim=None, input_size=None):
+    def __init__(
+        self, encoder: nn.Module, unsup_modality: str = "dae",
+        extraction_module: nn.Module = None, out_dim=None, input_size=None,
+    ):
         super().__init__()
         self.encoder = encoder
         self.unsup_modality = unsup_modality
+        if unsup_modality == "dae" and extraction_module is None:
+            extraction_module = DAEFeatureExtractor()
         self.extraction_module = extraction_module
         self.out_dim = out_dim
         self.input_size = input_size
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if self.input_size is not None and x.shape[-1] != self.input_size:
-            raise ValueError(f"encoder was pre-trained on {self.input_size}px, got {x.shape[-1]}px")
-        z = self.encoder(x)   
+            raise ValueError(f"Encoder was pretrained on {self.input_size}px, got {x.shape[-1]}px.")
+        z = self.encoder(x)
         if self.unsup_modality == "dae":
-            # x: (B,1,H,W) in [-1,1], ink = +1
-            feats = torch.cat([z.mean(dim=(2, 3)), masked_spatial_mean(z, ink_mask(x))], dim=1)
-        elif self.unsup_modality == "cvae":
-            feats = self.extraction_module(z.flatten(1)).chunk(2, dim=1)[0]
-        else:
-            raise ValueError(f"Unsupported unsupervised modality: {self.unsup_modality}")
-        return feats
-def _load_conv_encoder_from_ckpt(pretraining_mode, ckpt_path, pretrained=True):
+            return self.extraction_module(z, x)
+        if self.unsup_modality == "cvae":
+            return self.extraction_module(z.flatten(1)).chunk(2, dim=1)[0]
+        raise ValueError(f"Unsupported unsupervised modality: {self.unsup_modality}")
+
+
+def _load_conv_encoder_from_ckpt(pretraining_mode, ckpt_path, pretrained=True, extractor="original"):
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
-    hp, sd = ckpt["hyper_parameters"], ckpt["state_dict"]
+    hp = ckpt["hyper_parameters"]
+    sd = ckpt["state_dict"]
 
     def sub_state(prefix):
-        return {k[len(prefix):]: v for k, v in sd.items() if k.startswith(prefix)}
+        return {key[len(prefix):]: value for key, value in sd.items() if key.startswith(prefix)}
 
     if pretraining_mode == "dae":
-        encoder = ConvEncoder(hp["channels"], hp["blocks_per_stage"], hp["latent_channels"], hp["dropout"])
-        extraction, out_dim = None, 2 * hp["latent_channels"]
+        latent_channels = hp["latent_channels"]
+        extraction = DAEFeatureExtractor(extractor)
+        out_dim = extraction.out_dim(latent_channels)
     elif pretraining_mode == "cvae":
-        encoder = ConvEncoder(hp["channels"], hp["blocks_per_stage"], 32, hp["dropout"])
-        w = sd["ema.module.to_stats.weight"]                     # (2*z_dim, flat)
-        extraction, out_dim = nn.Linear(w.shape[1], w.shape[0]), hp["z_dim"]
+        if extractor != "original":
+            raise ValueError("The CVAE supports only extractor='original'.")
+        latent_channels = 32
+        weight = sd["ema.module.to_stats.weight"]
+        extraction = nn.Linear(weight.shape[1], weight.shape[0])
+        out_dim = hp["z_dim"]
     else:
-        raise ValueError(f"Pretraining mode {pretraining_mode} not supported.")
+        raise ValueError(f"Unsupported pretraining mode: {pretraining_mode}")
 
-    if pretrained:                                               # else: same architecture, random init
+    encoder = ConvEncoder(hp["channels"], hp["blocks_per_stage"], latent_channels, hp["dropout"])
+    if pretrained:
         encoder.load_state_dict(sub_state("ema.module.encoder."))
-        if extraction is not None:
+        if pretraining_mode == "cvae":
             extraction.load_state_dict(sub_state("ema.module.to_stats."))
+
     return encoder, extraction, out_dim, hp.get("image_size")
+
 
 def get_ConvEncoder(
     name: str = "ConvEncoder_dae_128",
-    pretrained: bool = False, **kwargs
+    pretrained: bool = False,
+    **kwargs,
 ) -> nn.Module:
-    #name should be in the format ConvEncoder_{pretraining_mode}_{input_size}, e.g. ConvEncoder_dae_128
-    pretraining_mode, input_size = _process_name(name)
+    """Build the encoder. Set pretrained=True to load the trained EMA weights."""
+    pretraining_mode, input_size, extractor = _process_name(name) #extractor: original (with the standard name or with ConvEncoder_dae_128_original), 
+    #4x4 with ConvEncoder_dae_128_4x4, 8x8
+    ckpt_path = _checkpoint_path(pretraining_mode, input_size)
+    encoder, extraction, out_dim, ckpt_size = _load_conv_encoder_from_ckpt(
+        pretraining_mode, ckpt_path, pretrained=pretrained, extractor=extractor
+    )
+    return ConvEncoderWrapper(
+        encoder, pretraining_mode, extraction, out_dim, input_size=ckpt_size or input_size
+    )
 
-    specific_path = mapping_conv_encoder.get((pretraining_mode, input_size), None)
-    ckpt_path = os.path.join(SOURCE_PATH, pretraining_mode, specific_path) if specific_path else None
 
-    encoder, extraction_module, out_dim, ckpt_size = _load_conv_encoder_from_ckpt(pretraining_mode, ckpt_path, pretrained=pretrained)
-
-
-    return ConvEncoderWrapper(encoder, pretraining_mode, extraction_module, out_dim,
-                              input_size=ckpt_size or input_size)
 def get_ConvEncoder_transforms(name, **kwargs) -> transforms.Compose:
-    """It is the custom transform applied during training -> depends only on the resolution"""
-    pretraining_mode, input_size = _process_name(name)
-    specific_path = mapping_conv_encoder.get((pretraining_mode, input_size), None)
-    config_path = os.path.join(SOURCE_PATH, pretraining_mode, os.path.dirname(os.path.dirname(specific_path))) 
+    """Build the image transform saved for the selected pretraining run."""
+    pretraining_mode, input_size, extractor = _process_name(name)
+    ckpt_path = _checkpoint_path(pretraining_mode, input_size)
+    run_dir = os.path.dirname(os.path.dirname(ckpt_path))
+    norm_mu, norm_std, custom_transform = _load_preprocessing_params(run_dir)
     exp_params = {
-        'input_size': input_size,
-        'num_channels': 1
+        "input_size": input_size,
+        "num_channels": 1,
+        "norm_mu": norm_mu,
+        "norm_std": norm_std,
+        "custom_transform": custom_transform,
     }
-    exp_params["norm_mu"], exp_params["norm_std"], exp_params["custom_transform"] = _load_preprocessing_params(config_path)
     exp_params["norm_mu"], exp_params["norm_std"] = get_mu_std(exp_params)
-
     return get_transforms(exp_params, None)

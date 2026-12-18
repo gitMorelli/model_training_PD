@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Sequence 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from . import MODALITIES 
 from .base import PretrainModule
@@ -133,12 +134,26 @@ class DenoisingAE(PretrainModule):
         loss, parts = self.recon_loss(x_hat, x)
         return loss, parts
 
+
     @torch.no_grad()
-    def extract_features(self, image, modality):
-        """Latent of the *clean* image: [global mean | ink-region mean] -> (B, 2*latent_channels)."""
-        net = self.eval_net.eval()
-        z = net.encoder(image)
-        return torch.cat([z.mean(dim=(2, 3)), masked_spatial_mean(z, ink_mask(image))], dim=1)
+    def extract_features(self, image, modality, mode="original"):
+        """Extract global and ink-region means, optionally followed by a pooled grid."""
+        grid_sizes = {"original": None, "4x4": 4, "8x8": 8} #16, 144, 528
+        if mode not in grid_sizes:
+            raise ValueError(f"Unknown mode {mode!r}. Expected one of {tuple(grid_sizes)}.")
+
+        z = self.eval_net.eval().encoder(image)
+        features = [
+            z.mean(dim=(2, 3)),
+            masked_spatial_mean(z, ink_mask(image)),
+        ]
+
+        grid_size = grid_sizes[mode]
+        if grid_size is not None:
+            grid = F.adaptive_avg_pool2d(z, (grid_size, grid_size))
+            features.append(grid.flatten(1))
+
+        return torch.cat(features, dim=1)
 
     @torch.no_grad()
     def preview(self, batch):

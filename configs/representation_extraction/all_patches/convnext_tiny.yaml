@@ -1,7 +1,7 @@
 experiment:
   #variable
   model: convnext_tiny  # convnext_tiny
-  data_modality_name: all_patches
+  data_modality_name: all_patches_third
   custom_transform: null  # '2xcrop_resize_normalize', 'crop_normalize', 'pad_resize_normalize', null
   # if not null overrides the transform defined for the model with a custom one
   input_size: 224
@@ -9,6 +9,9 @@ experiment:
   norm_std: imagenet
   batch_size: 1
   seed: 42
+  amp: true  # if true uses automatic mixed precision (AMP) for training, if false uses standard precision
+  amp_dtype: fp16 
+  store_as: fp16
 
   ########### Fixed #########
   problem: PD  # handedness, PD

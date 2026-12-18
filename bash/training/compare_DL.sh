@@ -5,12 +5,11 @@
 #SBATCH --nodes=1                      # Run on a single node
 #SBATCH --ntasks=1                     # Run a single task
 #SBATCH --cpus-per-task=16             # Number of CPU cores per task
-#SBATCH --mem=48G                      # Job memory request
+#SBATCH --mem=86G                      # Job memory request
 #SBATCH --time=24:00:00                # Time limit hrs:min:sec
 #SBATCH --partition=gpgpuq,visuq
 #SBATCH --gres=gpu:1
-#SBATCH --exclude=gpu01
-#,gpu02,gpu04
+#SBATCH --exclude=gpu01,gpu02,gpu04
 
 # --- Environment Setup ---
 #source ~/anaconda3/etc/profile.d/conda.sh

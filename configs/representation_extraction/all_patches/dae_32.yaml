@@ -7,7 +7,7 @@ experiment:
   input_size: 32
   norm_mu: imagenet  # imagenet, handedness, mnist, PD_window
   norm_std: imagenet
-  batch_size: 2
+  batch_size: 1
   seed: 42
   amp: true  # if true uses automatic mixed precision (AMP) for training, if false uses standard precision
   amp_dtype: fp16 

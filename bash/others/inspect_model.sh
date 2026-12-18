@@ -31,4 +31,4 @@ HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 
 cd $HOME_DIR
 # --- Execution ---
-$ENV_PYTHON -m src.scripts.inspect_model
+$ENV_PYTHON -m src.scripts.analysis.inspect_model
