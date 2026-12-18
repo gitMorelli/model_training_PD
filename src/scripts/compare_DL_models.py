@@ -83,7 +83,9 @@ def main():
                 current_version = int(PD_train_main(cfg=this_args, source_path=comparison_dir))
                 run_dir = run_dir_for(args.parallel_run, current_version)
                 update_progress(progress_file, uid, step='train', current_version=current_version,
-                                parallel_run=args.parallel_run, run_dir=run_dir, configs_file_path=full_path)
+                                parallel_run=args.parallel_run, run_dir=run_dir, configs_file_path=full_path,
+                                config=Path(full_path).relative_to(Path(config_folder).resolve()).as_posix(),
+                                config_key=cfg)
                 this_step = 'train'  # Update last_step to reflect that training has been completed
                 this_args['version'] = current_version  # Update the version in this_args for subsequent steps
 
@@ -187,7 +189,8 @@ def load_progress(progress_file, run_ids):
 
 
 def update_progress(progress_file, uid, step=None, finished=False, current_version=None,
-                    parallel_run=None, run_dir=None, configs_file_path=None):
+                    parallel_run=None, run_dir=None, configs_file_path=None,
+                    config=None, config_key=None):
     """
     Creates the file if it doesn't exist, adds uid if it's new,
     or updates its step / finished status if it's already there.
@@ -214,6 +217,10 @@ def update_progress(progress_file, uid, step=None, finished=False, current_versi
         entry["run_dir"] = run_dir
     if configs_file_path is not None:
         entry["configs_file"] = configs_file_path
+    if config is not None:
+        entry["config"] = config
+    if config_key is not None:
+        entry["config_key"] = config_key
     entry["finished"] = finished
     progress[uid] = entry
 

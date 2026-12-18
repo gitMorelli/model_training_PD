@@ -20,6 +20,8 @@ def get_args():
     p.add_argument("--comparison_dir", type=str,
                    default="/home/a_morelli/models/model_training_logs/PD/comparisons_DL/comparison_16_12_26",
                    help="folder given to compare_DL_models.py --comparison_dir")
+    p.add_argument("--configs_folder", default="configs/comparison_DL",
+                   help="training YAML directory for resolving older progress entries")
     p.add_argument("--modality", type=str, default="X_window+digit_window+text_window",
                    help="evaluation subfolder, e.g. X_window+digit_window")
     p.add_argument("--split", type=str, default="val", choices=["val", "test"])
@@ -42,7 +44,7 @@ def main():
     a = get_args()
     compare_models(a.comparison_dir, modality=a.modality, split=a.split, axis=a.axis,
                    threshold=a.threshold, metric=a.metric, upperbound=a.upperbound,
-                   band=a.band, t_max=a.t_max, out_dir=a.out_dir)
+                   band=a.band, t_max=a.t_max, out_dir=a.out_dir, configs_folder=a.configs_folder)
 
 
 if __name__ == "__main__":
