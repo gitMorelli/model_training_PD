@@ -21,7 +21,7 @@ def get_args():
                    default="/home/a_morelli/models/model_training_logs/PD/comparisons_DL/comparison_16_12_26",
                    help="folder given to compare_DL_models.py --comparison_dir")
     p.add_argument("--configs_folder", default="configs/comparison_DL",
-                   help="training YAML directory for resolving older progress entries")
+                   help="training YAML directory for comparing each run with config 0")
     p.add_argument("--modality", type=str, default="X_window+digit_window+text_window",
                    help="evaluation subfolder, e.g. X_window+digit_window")
     p.add_argument("--split", type=str, default="val", choices=["val", "test"])

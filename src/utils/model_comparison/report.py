@@ -61,7 +61,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
                     "config_group": r.get("config_group"),
                     "config": r.get("config"), "config_key": r.get("config_key")}
         row = identity.copy()
-        row.update({f"cfg.{k}": v for k, v in r["differences"].items()})
+        row.update({f"cfg.{k}": "null" if v is None else v for k, v in r["differences"].items()})
 
         if summ is not None:
             s = summ[summ["threshold"] == threshold]
@@ -132,7 +132,7 @@ def _readable(table, metric):
     keep = ["label"] + [c for c in table.columns if c.startswith(("roc_auc@", "pr_auc@", "balanced_acc@"))]
     keep += [c for c in table.columns if c.startswith("sep_") or c.startswith("binned_")]
     with pd.option_context("display.width", 250, "display.max_columns", None,
-                           "display.max_colwidth", 60):
+                           "display.max_colwidth", None):
         return table[keep].set_index("label").round(3).to_string()
 
 
