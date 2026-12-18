@@ -18,7 +18,8 @@ SUMMARY_METRICS = ["roc_auc", "pr_auc", "balanced_acc", "sensitivity", "specific
 def compare_models(comparison_dir, modality="X_window+digit_window+text_window", split="val",
                    axis="case_dt", threshold="youden", metric="roc_auc", upperbound=0,
                    band="pointwise", t_max=0.0, out_dir=None, runs=None, verbose=True,
-                   configs_folder="configs/comparison_DL"):
+                   configs_folder="configs/comparison_DL", n_boot=500, dates_path=None,
+                   score_times=(-15, -10, -5)):
     """Compare every run of `comparison_dir`.
 
     summary   : the summary.pkl metrics of each run, for every censoring horizon, at
@@ -36,7 +37,9 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
         comparison_<metric>_ub<upperbound>.txt     the same, readable
         summary_long.csv                           run, censoring, metric, value
         binned_<metric>_ub<upperbound>.png         overlay with separation onsets
-    Returns dict(table, long, figure, out_dir, missing).
+    For case_dt also generate an offline report, per-group panels, AP heatmaps,
+    rankings and paired changes. The global overlay is limited to five runs.
+    Returns dict(table, long, figure, out_dir, missing) plus available AP results.
     """
     if metric not in NULL_VALUES:
         raise ValueError(f"binned metric must be one of {sorted(NULL_VALUES)}, got {metric!r}")
@@ -51,10 +54,12 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
     ub = censoring_label(upperbound)
 
     long_rows, table_rows, curves, missing = [], [], [], []
+    binned = {}
     for _, r in runs.iterrows():
         summ = load_summary(r["run_dir"], split, modality, axis)
         res = load_binned(r["run_dir"], split, modality, axis, threshold, upperbound)
-        if summ is None and res is None:
+        steps = os.path.join(r["run_dir"], f"evaluation_on_{split}", modality, "per_step_predictions.csv")
+        if summ is None and res is None and (axis != "case_dt" or not os.path.isfile(steps)):
             missing.append((r["run"], "no post-hoc results"))
             continue
         identity = {"run": r["run"], "label": r["label"],
@@ -75,6 +80,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
             missing.append((r["run"], "no summary.pkl"))
 
         if res is not None:
+            binned[r["run"]] = res
             for b in ("pointwise", "simultaneous"):
                 st = separation_times(res, metric, band=b, t_max=t_max)
                 row[f"sep_first_{b}"] = st["first"]
@@ -113,7 +119,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
             f.write("\n\nmissing:\n" + "\n".join(f"  {r}: {why}" for r, why in missing))
 
     fig_path = None
-    if curves:
+    if curves and (axis != "case_dt" or len(curves) <= 5):
         fig_path = os.path.join(out_dir, f"binned_{base}.png")
         _overlay(curves, metric, band, threshold, split, modality, fig_path)
 
@@ -122,7 +128,12 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
         for r, why in missing:
             print(f"[WARNING] {r}: {why}")
         print(f"[INFO] results in {out_dir}")
-    return dict(table=table, long=long, figure=fig_path, out_dir=out_dir, missing=missing)
+    result = dict(table=table, long=long, figure=fig_path, out_dir=out_dir, missing=missing)
+    if axis == "case_dt":
+        from .exploration import explore
+        result.update(explore(runs, table, binned, out_dir, split, modality, metric,
+                              band, n_boot, dates_path, score_times))
+    return result
 
 
 def _readable(table, metric):
