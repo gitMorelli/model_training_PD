@@ -4,6 +4,7 @@ A comparison folder (compare_DL_models.py --comparison_dir) holds
     <dir>/<model>_model_results/checkpoints{_N}/v_<version>/exp_params.pkl
 for every trained configuration.
 """
+import copy
 import glob
 import os
 from pathlib import Path
@@ -28,14 +29,17 @@ def _changes(base, overrides, prefix=""):
     return changes
 
 
-def _yaml_differences(path):
-    from src.scripts.compare_DL_models import _read_explore
+def _yaml_settings(path):
+    from src.scripts.compare_DL_models import _read_explore, merge_experiment
 
     with path.open(encoding="utf-8") as stream:
         data = yaml.safe_load(stream) or {}
     base = data["experiment"]
-    return {str(key): _changes(base, overrides or {})
-            for key, overrides in _read_explore(data, path).items()}
+    settings = {"0": ({}, base)}
+    for key, overrides in _read_explore(data, path).items():
+        settings[str(key)] = (_changes(base, overrides or {}),
+                              merge_experiment(copy.deepcopy(base), overrides or {}))
+    return settings
 
 
 def _load_exp_params(run_dir):
@@ -83,7 +87,8 @@ def _run_configs(comparison_dir, configs_folder):
             if group:
                 config = (Path(group) / config).as_posix()
         differences = {} if str(key) == "0" else None
-        if config and key is not None and str(key) != "0":
+        settings = None
+        if config and key is not None:
             # Support both a collection root and a single group as --configs_folder.
             candidates = [root / config]
             if Path(config).parent.name == root.name:
@@ -93,17 +98,17 @@ def _run_configs(comparison_dir, configs_folder):
             yaml_path = next((p for p in candidates if p.is_file()), candidates[0])
             if yaml_path not in by_file:
                 try:
-                    by_file[yaml_path] = _yaml_differences(yaml_path)
+                    by_file[yaml_path] = _yaml_settings(yaml_path)
                 except (OSError, yaml.YAMLError, KeyError, ValueError) as exc:
                     print(f"[WARNING] cannot compare with config 0 in {yaml_path}: {exc}")
                     by_file[yaml_path] = {}
-            differences = by_file[yaml_path].get(str(key))
+            differences, settings = by_file[yaml_path].get(str(key), (differences, None))
         path = (Path(comparison_dir) / folder).resolve()
         if path in configs:
             print(f"[WARNING] multiple progress entries for {folder}, omitting configuration")
-            configs[path] = (None, None, None)
+            configs[path] = (None, None, None, None)
         else:
-            configs[path] = (config, key, differences)
+            configs[path] = (config, key, differences, settings)
     return configs
 
 
@@ -124,8 +129,8 @@ def find_runs(comparison_dir, max_label_keys=None, configs_folder="configs/compa
             continue
         ckpt = os.path.basename(os.path.dirname(run_dir))
         model = os.path.basename(os.path.dirname(os.path.dirname(run_dir)))[:-len("_model_results")]
-        config, key, changes = configs.get(Path(run_dir).resolve(), (None, None, None))
-        rows.append(dict(differences=changes or {}, resolved=changes is not None,
+        config, key, changes, settings = configs.get(Path(run_dir).resolve(), (None, None, None, None))
+        rows.append(dict(settings=settings, differences=changes or {}, resolved=changes is not None,
                          config_group=Path(config).parent.name if config else None,
                          config=config, config_key=None if key is None else str(key),
                          run=f"{model}/{ckpt}/v_{m.group(1)}", model=model, checkpoints=ckpt,
@@ -133,7 +138,7 @@ def find_runs(comparison_dir, max_label_keys=None, configs_folder="configs/compa
                          exp_params={} if posthoc_only else _load_exp_params(run_dir)))
     if not rows:
         return pd.DataFrame(columns=["run", "label", "config_group", "config", "config_key", "model", "checkpoints", "version", "run_dir",
-                                     "differences", "exp_params"])
+                                     "differences", "settings", "exp_params"])
     runs = pd.DataFrame(rows).sort_values(["model", "checkpoints", "version"]).reset_index(drop=True)
 
     def label(row):
@@ -154,4 +159,4 @@ def find_runs(comparison_dir, max_label_keys=None, configs_folder="configs/compa
             return head + " (same as config 0)"
         return head + ": " + ", ".join(diff[:max_label_keys])
     runs["label"] = runs.apply(label, axis=1)
-    return runs[["run", "label", "config_group", "config", "config_key", "model", "checkpoints", "version", "run_dir", "differences", "exp_params"]]
+    return runs[["run", "label", "config_group", "config", "config_key", "model", "checkpoints", "version", "run_dir", "differences", "settings", "exp_params"]]

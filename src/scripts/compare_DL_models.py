@@ -127,15 +127,17 @@ def load_post_hoc_params(cfg_path):
 
     return data
 
+def merge_experiment(base, overrides):
+    """Recursively update base with overrides (nested dicts are merged, not replaced)."""
+    for k, v in overrides.items():
+        if isinstance(v, dict) and isinstance(base.get(k), dict):
+            merge_experiment(base[k], v)
+        else:
+            base[k] = v
+    return base
+
+
 def prepare_args(cfg_path, cfg_key, args, post_hoc_params=None):
-    def _deep_update(base, overrides):
-        """Recursively update base with overrides (nested dicts are merged, not replaced)."""
-        for k, v in overrides.items():
-            if isinstance(v, dict) and isinstance(base.get(k), dict):
-                _deep_update(base[k], v)
-            else:
-                base[k] = v
-        return base
     def load_experiment_config(file_path, cfg_key):
         with open(file_path, "r", encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
@@ -153,7 +155,7 @@ def prepare_args(cfg_path, cfg_key, args, post_hoc_params=None):
 
         overrides = explore[cfg_key] or {}         # `1:` with nothing under it = the base experiment
 
-        return _deep_update(experiment, overrides)
+        return merge_experiment(experiment, overrides)
 
     cfg = {}
     cfg['experiment'] = load_experiment_config(cfg_path, cfg_key)
