@@ -1,16 +1,16 @@
-"""Offline comparison table. Only aggregate values are embedded."""
+"""Offline comparison table. Embed aggregate metrics and varying YAML settings."""
 import json
 
 
-def write_dashboard(out, board, horizons, note, split, metric, band, effects):
+def write_dashboard(out, board, horizons, note, split, metric, band, windows, matrix, selected):
     payload = dict(rows=json.loads(board.to_json(orient="records")), times=horizons, note=note,
-                   effects=json.loads(effects.to_json(orient="records")),
+                   windows=windows, parameters=matrix, selected=selected,
                    split=split, onset=f"sustained_{metric}_{band}")
     data = json.dumps(payload, allow_nan=False).replace("<", "\\u003c")
     (out/"report.html").write_text(PAGE.replace("PAYLOAD", data), encoding="utf-8")
 
 
-PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
+PAGE = r"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prediagnostic model comparison</title>
 <style>
@@ -27,15 +27,26 @@ td:first-child,th:first-child{text-align:left;position:sticky;left:0;z-index:1}
 td:first-child{background:white;cursor:pointer}th:first-child{z-index:3}
 tr:hover td:first-child{background:#e5f1ee}small{display:block;color:#4f656d;margin-top:5px}
 #details{overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.55}
+#parameters{max-height:55vh}#parameters td{white-space:normal;min-width:145px;max-width:350px;overflow-wrap:anywhere}
+#parameters td:first-child{min-width:230px;font-weight:600}
+#parameters th{cursor:default}#parameters td.changed{background:#d7efe9;color:#134940}
+#parameters td.varies{background:#fff0ce;color:#78481a}
+#parameters td.base{background:#dfebf7}
 </style><h1>Prediagnostic model comparison</h1><p id="note"></p>
-<section><label>Group<select id="group"></select></label><label>YAML<select id="yaml"></select></label>
+<section><label>Reference<select id="reference"></select></label><label>Group<select id="group"></select></label><label>YAML<select id="yaml"></select></label>
 <label>Measure<select id="mode"><option value="AP">Average precision</option>
-<option value="delta">Change vs config 0</option>
+<option value="delta">Change vs reference</option>
 <option value="prevalence">Prevalence</option></select></label></section>
 <fieldset id="times"><strong>Cutoff (years)</strong></fieldset>
 <small>Click a heading to sort. Select a model to see all changes. The score uses the fixed ranking horizons.
-Blue indicates higher values, red indicates a decrease from C0. A dash means unavailable.</small>
+Blue indicates higher values, red indicates a decrease from the reference. A dash means unavailable.</small>
 <p id="details" aria-live="polite"></p><article><table><thead></thead><tbody></tbody></table></article>
+<h2>Training parameters</h2>
+<section><label>Compare<select id="scope"><option value="groups">Groups</option>
+<option value="runs">Individual models</option></select></label>
+<label>Parameter filter<input id="search" type="search" placeholder="e.g. dropout"></label></section>
+<p id="guide"></p>
+<article id="parameters"><table><thead id="phead"></thead><tbody id="pbody"></tbody></table></article>
 <script>
 const data=PAYLOAD;
 const el=id=>document.getElementById(id);
@@ -52,9 +63,91 @@ function refresh(){
   options('yaml',filtered().map(r=>r.config));
   draw();
 }
+const byRun=new Map(data.rows.map(row=>[row.run,row]));
+const reference=el('reference');
+reference.add(new Option('Config 0 within each YAML',''));
+for(const r of data.rows) reference.add(new Option(r.short+' · '+r.run,r.run));
+reference.value=data.selected;
+function mean(values){
+  if(!values.length || values.some(x=>x==null))return null;
+  return values.reduce((a,b)=>a+b,0)/values.length;
+}
+function updateReference(){
+  for(const r of data.rows){
+    r.reference=reference.value||r.local_reference;
+    const ref=byRun.get(r.reference);
+    for(const t of data.times){
+      const a=r['AP@'+t], b=ref?.['AP@'+t];
+      r['delta@'+t]=a==null||b==null?null:a-b;
+    }
+    const selected=data.windows.Selection.map(t=>r['delta@'+t]);
+    r.mean_delta=mean(selected);
+    r.worst_delta=r.mean_delta==null?null:Math.min(...selected);
+    const own=data.parameters[r.run], base=data.parameters[r.reference];
+    let detail='YAML comparison unavailable';
+    if(own && base){
+      detail=Object.keys(own).filter(k=>own[k]!==base[k])
+        .map(k=>k+' '+base[k]+' → '+own[k]).join(' · ')||'Same YAML settings';
+    }
+    r.label=r.short+' · '+(r.run===r.reference?'Reference':detail);
+  }
+  draw();
+}
+function renderParameters(rows){
+  const groups=el('scope').value==='groups';
+  const columns=new Map();
+  if(!groups && reference.value)columns.set(reference.value,[byRun.get(reference.value)]);
+  for(const row of rows){
+    const id=groups?row.config_group:row.run;
+    if(!columns.has(id))columns.set(id,[]);
+    if(!columns.get(id).includes(row))columns.get(id).push(row);
+  }
+  const header=document.createElement('tr');
+  for(const label of ['Parameter',...Array.from(columns,([id,models])=>groups?id:models[0].short)]){
+    const th=document.createElement('th');
+    th.textContent=label;
+    header.append(th);
+  }
+  el('phead').replaceChildren(header);
+  const body=el('pbody');
+  body.replaceChildren();
+  const keys=Object.keys(Object.values(data.parameters)[0]||{});
+  const search=el('search').value.toLowerCase();
+  let total=0;
+  for(const key of keys){
+    if(!key.toLowerCase().includes(search))continue;
+    const values=rows.map(r=>data.parameters[r.run]?.[key]).filter(v=>v!=null);
+    const changed=r=>data.parameters[r.run] && data.parameters[r.reference] &&
+      data.parameters[r.run][key]!==data.parameters[r.reference][key];
+    if(new Set(values).size<2 && !rows.some(changed))continue;
+    total++;
+    const tr=body.insertRow();
+    tr.insertCell().textContent=key;
+    for(const [id,models] of columns){
+      const cell=tr.insertCell();
+      const counts=new Map();
+      for(const r of models){
+        const value=data.parameters[r.run]?.[key]??'—';
+        counts.set(value,(counts.get(value)||0)+1);
+      }
+      cell.textContent=Array.from(counts,([value,n])=>groups?value+' × '+n:value).join(' · ');
+      if(groups && counts.size>1)cell.className='varies';
+      else if(!groups && id===models[0].reference)cell.className='base';
+      else if(models.some(changed))cell.className='changed';
+      cell.title=models.map(r=>r.short+' · '+(data.parameters[r.run]?.[key]??'—')).join('\n');
+    }
+  }
+  const missing=rows.filter(r=>!data.parameters[r.run]).length;
+  el('guide').textContent=total+' varying YAML parameters. '+(groups?
+    'Values × run count. Amber marks variation within a group. Green marks a difference from the reference. Hover for individual settings.':
+    'Blue marks a reference. Green marks changes from the reference.')+
+    (missing?' Missing YAML settings for '+missing+' runs.':'');
+}
 function describe(r){
-  const intervals=data.effects.filter(e=>e.run===r.run)
-    .map(e=>e.window+' '+e.delta.toFixed(3));
+  const intervals=Object.entries(data.windows).map(([name,times])=>{
+    const value=mean(times.map(t=>r['delta@'+t]));
+    return name+' '+(value==null?'—':value.toFixed(3));
+  });
   el('details').textContent=r.label+' · '+r.run+' · '+data.onset+' = '+(r[data.onset]??'—')
     +(intervals.length?' · Mean ΔAP '+intervals.join(' · '):'');
 }
@@ -81,6 +174,7 @@ function draw(){
     return ascending?diff:-diff;
   });
   if(rows.length)describe(rows[0]);
+  renderParameters(rows);
   const max=Math.max(.001,...data.rows.flatMap(r=>data.times.map(t=>Math.abs(r[mode+'@'+t]||0))));
   for(const r of rows){
     const tr=body.insertRow();
@@ -104,7 +198,11 @@ for(const t of data.times){
   box.type='checkbox';box.value=t;box.checked=true;box.onchange=draw;
   label.append(box,t==='inf'?'All':t);el('times').append(label);
 }
+reference.onchange=updateReference;
+el('scope').onchange=draw;
+el('search').oninput=draw;
 options('group',data.rows.map(r=>r.config_group));
 el('group').onchange=refresh;el('yaml').onchange=draw;el('mode').onchange=draw;
+updateReference();
 refresh();
 </script></html>"""
