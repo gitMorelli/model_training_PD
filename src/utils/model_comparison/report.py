@@ -17,7 +17,8 @@ SUMMARY_METRICS = ["roc_auc", "pr_auc", "balanced_acc", "sensitivity", "specific
 
 def compare_models(comparison_dir, modality="X_window+digit_window+text_window", split="val",
                    axis="case_dt", threshold="youden", metric="roc_auc", upperbound=0,
-                   band="pointwise", t_max=0.0, out_dir=None, runs=None, verbose=True):
+                   band="pointwise", t_max=0.0, out_dir=None, runs=None, verbose=True,
+                   configs_folder="configs/comparison_DL"):
     """Compare every run of `comparison_dir`.
 
     summary   : the summary.pkl metrics of each run, for every censoring horizon, at
@@ -39,7 +40,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
     """
     if metric not in NULL_VALUES:
         raise ValueError(f"binned metric must be one of {sorted(NULL_VALUES)}, got {metric!r}")
-    runs = find_runs(comparison_dir) if runs is None else runs
+    runs = find_runs(comparison_dir, configs_folder=configs_folder) if runs is None else runs
     if runs.empty:
         raise FileNotFoundError(f"no runs (…/*_model_results/checkpoints*/v_*/exp_params.pkl) "
                                 f"in {comparison_dir}")
@@ -56,7 +57,9 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
         if summ is None and res is None:
             missing.append((r["run"], "no post-hoc results"))
             continue
-        row = {"run": r["run"], "label": r["label"]}
+        identity = {"run": r["run"], "label": r["label"],
+                    "config": r.get("config"), "config_key": r.get("config_key")}
+        row = identity.copy()
         row.update({f"cfg.{k}": v for k, v in r["differences"].items()})
 
         if summ is not None:
@@ -65,7 +68,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
                 missing.append((r["run"], f"threshold {threshold!r} not in summary.pkl "
                                           f"(has {sorted(summ['threshold'].unique())})"))
             for c, m, v in s[["censoring", "metric", "value"]].itertuples(index=False):
-                long_rows.append(dict(run=r["run"], label=r["label"], censoring=c, metric=m, value=v))
+                long_rows.append(dict(**identity, censoring=c, metric=m, value=v))
                 row[f"{m}@{c}"] = v
         else:
             missing.append((r["run"], "no summary.pkl"))
@@ -84,7 +87,8 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
         table_rows.append(row)
 
     table = pd.DataFrame(table_rows)
-    long = pd.DataFrame(long_rows, columns=["run", "label", "censoring", "metric", "value"])
+    info_cols = ["run", "label", "config", "config_key"]
+    long = pd.DataFrame(long_rows, columns=info_cols + ["censoring", "metric", "value"])
 
     # column order: run info, config differences, summary metrics by horizon, separation
     if not table.empty:
@@ -92,8 +96,8 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
         cfg_cols = [c for c in table.columns if c.startswith("cfg.")]
         summ_cols = [f"{m}@{c}" for m in SUMMARY_METRICS for c in horizons if f"{m}@{c}" in table]
         summ_cols += [c for c in table.columns if "@" in c and c not in summ_cols]
-        rest = [c for c in table.columns if c not in ["run", "label"] + cfg_cols + summ_cols]
-        table = table[["run", "label"] + cfg_cols + summ_cols + rest]
+        rest = [c for c in table.columns if c not in info_cols + cfg_cols + summ_cols]
+        table = table[info_cols + cfg_cols + summ_cols + rest]
 
     base = f"{metric}_ub{ub}"
     table.to_csv(os.path.join(out_dir, f"comparison_{base}.csv"), index=False)

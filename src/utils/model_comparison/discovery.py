@@ -6,6 +6,7 @@ for every trained configuration.
 """
 import glob
 import os
+from pathlib import Path
 import pickle
 import re
 
@@ -45,10 +46,47 @@ def _short(v, max_len=40):
     return s if len(s) <= max_len else s[:max_len - 1] + "…"
 
 
-def find_runs(comparison_dir, max_label_keys=4):
-    """One row per run: run (id), label, model, checkpoints, version, run_dir,
+def _run_configs(comparison_dir, configs_folder):
+    """Match saved folders to YAML paths and keys, including pre-metadata runs."""
+    from src.scripts.compare_DL_models import (
+        get_experiment_version_association, load_progress, run_dir_for,
+    )
+
+    progress, _ = load_progress(Path(comparison_dir) / "progress.json", [])
+    root = Path(configs_folder).resolve()
+    legacy = {}
+    if root.is_dir() and any("config_key" not in entry for entry in progress.values()):
+        _, legacy = get_experiment_version_association(
+            root, exclude_files=[root / "post_hoc_params.yaml"], verbose=False)
+
+    configs = {}
+    for uid, entry in progress.items():
+        folder = entry.get("run_dir")
+        if not folder and entry.get("current_version") is not None:
+            folder = run_dir_for(entry.get("parallel_run"), entry["current_version"])
+        if not folder:
+            continue
+        config = entry.get("config")
+        key = entry.get("config_key")
+        if key is None and uid in legacy:
+            path, key = legacy[uid]
+            config = Path(path).relative_to(root).as_posix()
+        if not config and entry.get("configs_file"):
+            config = Path(entry["configs_file"]).name
+        path = (Path(comparison_dir) / folder).resolve()
+        if path in configs:
+            print(f"[WARNING] multiple progress entries for {folder}, omitting configuration")
+            configs[path] = (None, None)
+        else:
+            configs[path] = (config, key)
+    return configs
+
+
+def find_runs(comparison_dir, max_label_keys=4, configs_folder="configs/comparison_DL"):
+    """One row per run: run (id), label, config, config_key, model, checkpoints, version, run_dir,
     differences ({key: value} of the settings that are not the same in every run)
     and exp_params. Sorted by model, checkpoints folder and version."""
+    configs = _run_configs(comparison_dir, configs_folder)
     rows = []
     for run_dir in glob.glob(os.path.join(comparison_dir, "*_model_results", "checkpoints*", "v_*")):
         if not os.path.isfile(os.path.join(run_dir, "exp_params.pkl")):
@@ -58,11 +96,13 @@ def find_runs(comparison_dir, max_label_keys=4):
             continue
         ckpt = os.path.basename(os.path.dirname(run_dir))
         model = os.path.basename(os.path.dirname(os.path.dirname(run_dir)))[:-len("_model_results")]
-        rows.append(dict(run=f"{model}/{ckpt}/v_{m.group(1)}", model=model, checkpoints=ckpt,
+        config, key = configs.get(Path(run_dir).resolve(), (None, None))
+        rows.append(dict(config=config, config_key=None if key is None else str(key),
+                         run=f"{model}/{ckpt}/v_{m.group(1)}", model=model, checkpoints=ckpt,
                          version=int(m.group(1)), run_dir=run_dir,
                          exp_params=_load_exp_params(run_dir)))
     if not rows:
-        return pd.DataFrame(columns=["run", "label", "model", "checkpoints", "version", "run_dir",
+        return pd.DataFrame(columns=["run", "label", "config", "config_key", "model", "checkpoints", "version", "run_dir",
                                      "differences", "exp_params"])
     runs = pd.DataFrame(rows).sort_values(["model", "checkpoints", "version"]).reset_index(drop=True)
 
@@ -77,8 +117,13 @@ def find_runs(comparison_dir, max_label_keys=4):
         head = f"{row['model']} v{row['version']}"
         if row["checkpoints"] != "checkpoints":
             head += f" ({row['checkpoints'].replace('checkpoints_', 'run ')})"
+        if row["config"]:
+            prefix = row["config"]
+            if row["config_key"] is not None:
+                prefix += f" [config {row['config_key']}]"
+            head = f"{prefix} | {head}"
         diff = [f"{k.split('.')[-1]}={_short(v)}" for k, v in row["differences"].items()
                 if k != "model"][:max_label_keys]
         return head + (": " + ", ".join(diff) if diff else "")
     runs["label"] = runs.apply(label, axis=1)
-    return runs[["run", "label", "model", "checkpoints", "version", "run_dir", "differences", "exp_params"]]
+    return runs[["run", "label", "config", "config_key", "model", "checkpoints", "version", "run_dir", "differences", "exp_params"]]
