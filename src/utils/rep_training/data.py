@@ -207,7 +207,21 @@ def reshape_features(df,modalities=("text_original", "digit_original", "X_origin
     return long_df, props
 
 
-def mask_features(df_source, params):
+def _time_keep_lists(reference_df, censor_time):
+    """Questionnaires with a known case-relative time inside the requested window."""
+    from src.utils.data_loading.pattern_sampling import filter_by_censor_time
+
+    times = reference_df.filter(regex=r"^case_dt_dateq[0-9]+$").copy()
+    if times.shape[1] == 0:
+        raise ValueError("case-relative questionnaire times are required for censoring")
+    times.columns = [int(col.removeprefix("case_dt_dateq")) for col in times]
+    times = times.rename_axis("subject_id").reset_index().melt(
+        id_vars="subject_id", var_name="q", value_name="time_axis")
+    times = filter_by_censor_time(times, censor_time)
+    return times.groupby("subject_id")["q"].agg(list).to_dict()
+
+
+def mask_features(df_source, params, *, inference=False, enforce_window=False):
     """Set to NaN the blocks excluded by the modality gate and by the
     questionnaire keep-list. Returns (df, keep_dict) with keep_dict keyed by
     (subject_id, copy).
@@ -222,10 +236,15 @@ def mask_features(df_source, params):
         training.train_on="copies" the model is trained on copies 1..k and copy 0
         is only used to score held-out folds and val.
       - subjects the sampler does not know (removed by its filters) are dropped.
+
+    Inference always uses the subject's own evaluation pattern and creates no
+    copies. With enforce_window, the case-relative time filter also runs when
+    pattern sampling is disabled.
     """
     copy_col = params.get("copy_col", "copy")
     
-    pattern_sampler = build_pattern_sampler(params)  # (sampler, chunk_lookup) or None
+    use_patterns = params.get("mask_features", True)
+    pattern_sampler = build_pattern_sampler(params) if use_patterns else None
     original_data = pd.read_parquet(params["list_of_ids_paths"])
     ref = original_data.drop_duplicates("unique_id").set_index("unique_id")
 
@@ -239,15 +258,16 @@ def mask_features(df_source, params):
                   f"dropped, e.g. {list(lost[:5])}")
             df = df[known].reset_index(drop=True)
 
+    if df.empty:
+        return df.assign(**{copy_col: np.int64(0)}), {}
     reps0 = np.stack(df["rep"].to_numpy()).astype(_rep_dtype(params), copy=False)
     row_missing = np.isnan(reps0).all(axis=1)
 
     # Modality gate on the real rows. A pattern hides whole questionnaires, so the
     # gate is the same for every copy and is carried along when rows are copied.
-    req_mod = None
-    if pattern_sampler is None:
+    req_mod = params.get("filter_modality", "digit") if pattern_sampler is None and use_patterns else None
+    if req_mod is not None:
         type_of_file = params.get("model", "shards")
-        req_mod = params.get("filter_modality", "digit")
         if type_of_file == "shards":
             map_names = {
                 #'X', 'hand', 'hand_sentences_full', 'number'
@@ -282,9 +302,16 @@ def mask_features(df_source, params):
     keep_dict = {}
     n_empty = 0
     if pattern_sampler is None:
-        per_subject = dict(tuple(original_data.groupby("unique_id", sort=False)))
+        if enforce_window:
+            within_window = _time_keep_lists(ref, params["censor_time"])
+        else:
+            per_subject = dict(tuple(original_data.groupby("unique_id", sort=False)))
     for sid in df["subject_id"].unique():
         if pattern_sampler is None:
+            if enforce_window:
+                if sid in within_window:
+                    keep_dict[(sid, 0)] = within_window[sid]
+                continue
             sub = per_subject[sid]
             r = sub.iloc[0]
             info = {q: {"case_dt_dateq": r[f"case_dt_dateq{q}"]} for q in range(1, 14)}
@@ -296,7 +323,7 @@ def mask_features(df_source, params):
         if sid not in sampler:
             #it may happen that there is an id but the filtering removed all of its steps -> i have to skip it
             continue
-        is_train = split_of[sid] == "train"
+        is_train = not inference and split_of[sid] == "train"
         own = sampler.all_patterns(sid, split="train" if is_train else "val")
         own = np.atleast_2d(np.asarray(own, dtype=bool))
         if is_train:
@@ -306,15 +333,18 @@ def mask_features(df_source, params):
             continue                                          # nothing left for this subject
         keep_dict[(sid, 0)] = [q for q in range(1, 14) if own[0, q - 1]]
 
-        if split_of[sid] != "train":
+        if not is_train:
             continue
         masks = sampler.all_patterns(sid, split="train")  # (P, 13), P = pool size
         c = 0
         copies = params.get("copies_per_person", None)
         if copies is None:
             copies = len(masks)
-        masks = np.atleast_2d(np.asarray(masks, dtype=bool))[:copies] #only sample the first `copies_per_person` patterns for each subject
-        for m in np.atleast_2d(np.asarray(masks, dtype=bool)):
+        masks = np.atleast_2d(np.asarray(masks, dtype=bool))[:copies]
+        if enforce_window:
+            # A matched control's pattern must respect this subject's own time window.
+            masks = masks & sampler.val_bank[sampler.row[sid]]
+        for m in masks:
             keep = [q for q in range(1, 14) if m[q - 1]]
             if not keep:
                 n_empty += 1
@@ -323,6 +353,8 @@ def mask_features(df_source, params):
             keep_dict[(sid, c)] = keep   # duplicates kept: same weights as sampling the pool
 
     # One copy of every row per (subject, copy) entry.
+    if not keep_dict:
+        return df.iloc[:0].assign(**{copy_col: np.int64(0)}), keep_dict
     copies = pd.DataFrame(list(keep_dict.keys()), columns=["subject_id", copy_col])
     df = (df.assign(_row=np.arange(len(df)))
             .merge(copies, on="subject_id", how="inner", sort=False))
@@ -337,7 +369,8 @@ def mask_features(df_source, params):
     final_mask = gate_mask | ~kept
 
     n_copies = sum(1 for (_, c) in keep_dict if c > 0)
-    gate_txt = f"gate modality {req_mod!r}" if req_mod else "gate applied by the pattern sampler"
+    gate_txt = (f"gate modality {req_mod!r}" if req_mod else
+                "pattern sampler" if pattern_sampler is not None else "time window only")
     print(f"[mask] {gate_txt}; {n_copies} pattern copies"
           + (f" ({n_empty} empty patterns skipped)" if n_empty else "")
           + f": {len(df_source)} -> {len(df)} rows")
@@ -358,8 +391,8 @@ def add_info_to_df(df, params, additional_cols=()):
                     left_on="subject_id", right_on="unique_id", how="left")
 
 
-def prepare_long_df(params, verbose=True):
-    """load -> balance -> (reshape) -> (mask) -> add label. Returns (df, prop_names, keep_dict)."""
+def _load_long_features(params, verbose):
+    """Load, balance and reshape features once, before applying time windows."""
     reference_df = pd.read_parquet(params["list_of_ids_paths"])
     reference_df = balance_data(reference_df, params, verbose, column="unique_id")
     check_available_subjects(reference_df, params["class_col"], column="unique_id")
@@ -383,6 +416,24 @@ def prepare_long_df(params, verbose=True):
             print("[feature selection] by_name ignored: representations have no feature names")
         else:
             df, prop_names = apply_name_selection(df, prop_names, by_name, verbose=verbose)
+    return df, prop_names
+
+
+def load_long_df(params, verbose=True):
+    df, prop_names = _load_long_features(params, verbose)
+    df = add_info_to_df(df, params)
+    return to_rep_dtype(df, _rep_dtype(params), verbose=verbose), prop_names
+
+
+def prepare_window_df(df, params, censor_time, *, inference=False):
+    """Apply a time window to loaded features, with training copies only for fitting."""
+    window_params = {**params, "censor_time": censor_time}
+    return mask_features(df, window_params, inference=inference, enforce_window=True)[0]
+
+
+def prepare_long_df(params, verbose=True):
+    """load -> balance -> (reshape) -> (mask) -> add label. Returns (df, prop_names, keep_dict)."""
+    df, prop_names = _load_long_features(params, verbose)
     keep_dict = None
     if params.get("mask_features"):
         df, keep_dict = mask_features(df, params)

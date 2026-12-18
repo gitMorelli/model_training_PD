@@ -303,7 +303,7 @@ def fit_pipeline(rows_X, rows_y, rows_uid, model: str, config: dict, seed: int,
     return pipe
 
 
-def _fit_predict_fold(X, y, uid, is_orig, copy_rows, tr_idx, te_idx, model, config, seed,
+def _fit_predict_fold(X, y, uid, is_orig, copy_rows, tr_idx, eval_X, te_idx, model, config, seed,
                       model_factory, model_n_jobs, names=None, feature_selection=None):
     """-> (held-out probabilities, seconds, error, number of selected properties)."""
     t0 = time.time()
@@ -314,7 +314,7 @@ def _fit_predict_fold(X, y, uid, is_orig, copy_rows, tr_idx, te_idx, model, conf
                             model_factory, model_n_jobs, is_original=is_orig[tr_idx],
                             copy_rows=copy_rows[tr_idx], feature_names=names,
                             feature_selection=feature_selection)
-        p = predict_positive_proba(pipe, X[te_idx])
+        p = predict_positive_proba(pipe, eval_X[te_idx]) if len(te_idx) else np.empty(0)
         sel = pipe.named_steps.get("select")
         return p, time.time() - t0, None, (sel.n_selected_ if sel is not None else None)
     except Exception as e:  # recorded, the search goes on
@@ -325,7 +325,7 @@ def _safe_metric(fn, y, s):
     return fn(y, s) if len(np.unique(y)) == 2 else np.nan
 
 
-def _score_config(cfg, i, fk, splits, fold_out, rows, fold_subjects):
+def _score_config(cfg, i, fk, splits, fold_out, eval_rows, fold_subjects):
     """Subject-level scores of one config from its fold predictions -> (record, oof)."""
     agg = cfg["aggregation"]
     pr, roc, frames, errors, secs, n_sel = [], [], [], [], 0.0, []
@@ -338,7 +338,7 @@ def _score_config(cfg, i, fk, splits, fold_out, rows, fold_subjects):
             errors.append(err)
             continue
         te_subj, fallback = fold_subjects[(r, k)]
-        fr = aggregate_to_subject(rows.uid[te], p, te_subj, agg["method"],
+        fr = aggregate_to_subject(eval_rows.uid[te], p, te_subj, agg["method"],
                                   agg["threshold"] if agg["threshold"] is not None else 0.5,
                                   fallback=fallback)
         fr["repeat"], fr["fold"] = r, k
@@ -408,6 +408,8 @@ def cross_validate_search(
     search_space: dict,
     class_col: str,
     prop_names=None,
+    layout: Optional[RowLayout] = None,
+    fold_eval_df: Optional[pd.DataFrame] = None,
     n_splits: int = 5,
     n_repeats: int = 1,
     seed: int = 42,
@@ -442,6 +444,8 @@ def cross_validate_search(
                   fits of a data setting run in one batch.
 
     df          : long dataframe (subject_id, q, modality, rep, split, class_col)
+    fold_eval_df: optional separate original observations from train for held-out
+                  folds. Person groups are shared across both observation windows.
     select_by   : "mean_pr_auc" (mean of per-fold PR-AUC) or "pooled_pr_auc"
                   (PR-AUC of the pooled out-of-fold predictions, averaged over repeats)
     n_jobs      : parallel (config, fold) fits. With n_jobs != 1 and model_n_jobs
@@ -457,16 +461,24 @@ def cross_validate_search(
         model_n_jobs = 1
 
     train_df = df[df["split"] == train_split]
+    fold_eval = (None if fold_eval_df is None else
+                 originals(fold_eval_df[fold_eval_df["split"] == train_split], copy_col))
+    if fold_eval is not None and fold_eval[class_col].nunique() < 2:
+        raise ValueError("the CV validation window must contain both classes")
     has_copies = bool((copy_numbers(train_df, copy_col) != 0).any())
     if has_copies:
         check_copies(train_df, class_col, copy_col, id_col, verbose=verbose)
-    if eval_split is not None and (df["split"] == eval_split).any():
-        check_person_overlap(train_df[id_col].unique(),
-                             df.loc[df["split"] == eval_split, id_col].unique(), person_id_fn)
-
-    layout = RowLayout.from_df(train_df, prop_names)
+    if layout is None:
+        layout = RowLayout.from_df(train_df, prop_names)
     subj_train = subject_table(train_df, class_col, id_col)
-    folds = make_subject_folds(subj_train, n_splits, n_repeats, seed, person_id_fn, verbose)
+    subj_eval = (subj_train if fold_eval is None else
+                 subject_table(fold_eval, class_col, id_col))
+    fold_population = (subj_train if fold_eval is None else
+                       pd.concat([subj_train, subj_eval]).drop_duplicates("uid"))
+    if eval_split is not None and (df["split"] == eval_split).any():
+        check_person_overlap(fold_population["uid"],
+                             df.loc[df["split"] == eval_split, id_col].unique(), person_id_fn)
+    folds = make_subject_folds(fold_population, n_splits, n_repeats, seed, person_id_fn, verbose)
 
     ckpt, done = None, {}
     if checkpoint_dir is not None:
@@ -479,6 +491,9 @@ def cross_validate_search(
                 "prop_names": None if prop_names is None else [str(p) for p in prop_names],
                 "feature_selection": feature_selection or None,
                 "data_fingerprint": data_fingerprint(train_df, id_col, copy_col, class_col)}
+        if fold_eval is not None:
+            meta["fold_eval_fingerprint"] = data_fingerprint(fold_eval, id_col, copy_col, class_col)
+            meta["layout"] = {"qs": list(layout.qs), "modalities": list(layout.modalities)}
         resumed = ckpt.check_or_write_meta(meta)
         ckpt.check_or_write_folds(folds)
         if resumed:
@@ -488,10 +503,11 @@ def cross_validate_search(
     # Per (repeat, fold): the test subjects and the training prevalence (fallback score).
     fold_subjects = {}
     for r in range(n_repeats):
-        col = folds[f"fold_r{r}"].to_numpy()
+        train_fold = subj_train["uid"].map(fold_of[r])
+        eval_fold = subj_eval["uid"].map(fold_of[r])
         for k in range(n_splits):
-            fold_subjects[(r, k)] = (subj_train[col == k].reset_index(drop=True),
-                                     float(subj_train["y"].to_numpy()[col != k].mean()))
+            fold_subjects[(r, k)] = (subj_eval[eval_fold == k].reset_index(drop=True),
+                                     float(subj_train.loc[train_fold != k, "y"].mean()))
     if verbose:
         print(f"[search] subject prevalence on train = {prevalence:.3f} "
               f"(PR-AUC of a random scorer)")
@@ -542,17 +558,23 @@ def cross_validate_search(
             rows = build_rows(train_df, layout, data_cfg["row_level"], data_cfg["combine"],
                               data_cfg["add_context"], class_col=class_col, id_col=id_col,
                               dtype=dtype, verbose=verbose, copy_col=copy_col)
+            eval_rows = rows if fold_eval is None else build_rows(
+                fold_eval, layout, data_cfg["row_level"], data_cfg["combine"],
+                data_cfg["add_context"], class_col=class_col, id_col=id_col,
+                dtype=dtype, verbose=verbose, copy_col=copy_col)
             is_orig = rows.is_original
             copy_rows = rows.copy_rows
+            eval_is_orig = eval_rows.is_original
 
             # Row indices of every (repeat, fold); rows follow their subject's fold.
             # Training rows include augmented copies, held-out rows are originals only.
             splits = []
             for r in range(n_repeats):
                 f_row = np.array([fold_of[r][u] for u in rows.uid])
+                f_eval = f_row if eval_rows is rows else np.array([fold_of[r][u] for u in eval_rows.uid])
                 for k in range(n_splits):
                     splits.append((r, k, np.flatnonzero(f_row != k),
-                                   np.flatnonzero((f_row == k) & is_orig)))
+                                   np.flatnonzero((f_eval == k) & eval_is_orig)))
 
             # One fit per distinct non-aggregation config and fold; configs that only
             # differ in aggregation share the fits.
@@ -573,7 +595,7 @@ def cross_validate_search(
                 jobs = [(fk, s) for fk in chunk for s in range(len(splits))]
                 outs = pool(
                     delayed(_fit_predict_fold)(rows.X, rows.y, rows.uid, is_orig, copy_rows,
-                                               splits[s][2], splits[s][3],
+                                               splits[s][2], eval_rows.X, splits[s][3],
                                                model, configs[fit_groups[fk][0]], seed,
                                                model_factory, model_n_jobs, rows.names,
                                                feature_selection)
@@ -582,7 +604,7 @@ def cross_validate_search(
                 fold_out = {(fk, s): o for (fk, s), o in zip(jobs, outs)}
                 for fk in chunk:
                     for i in fit_groups[fk]:
-                        rec, oof = _score_config(configs[i], i, fk, splits, fold_out, rows,
+                        rec, oof = _score_config(configs[i], i, fk, splits, fold_out, eval_rows,
                                                  fold_subjects)
                         records.append(rec)
                         if oof is not None:
@@ -604,7 +626,7 @@ def cross_validate_search(
                     msg += (f" | best here {select_by}={best_here[select_by]:.4f}: "
                             f"{describe(configs[best_here['config_id']])}")
                 print(msg, flush=True)
-            del rows
+            del rows, eval_rows
     finally:
         stack.close()
 
@@ -616,8 +638,9 @@ def cross_validate_search(
     results = results[front + [c for c in results.columns if c not in front]]
 
     if results[select_by].notna().sum() == 0:
-        raise RuntimeError("every configuration failed; first error: "
-                           f"{results['error'].dropna().iloc[0]}")
+        errors = results["error"].dropna()
+        detail = errors.iloc[0] if not errors.empty else "no valid held-out PR-AUC"
+        raise RuntimeError(f"every configuration failed: {detail}")
     best_id = int(results.iloc[0]["config_id"])
 
     if verbose:
