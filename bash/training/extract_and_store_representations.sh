@@ -6,7 +6,7 @@
 #SBATCH --ntasks=1                     # Run a single task
 #SBATCH --cpus-per-task=20              # Number of CPU cores per task
 #SBATCH --mem=48G                      # Job memory request
-#SBATCH --time=01:00:00                # Time limit hrs:min:sec
+#SBATCH --time=03:00:00                # Time limit hrs:min:sec
 #--partition=shortq
 #SBATCH --partition=gpgpuq,visuq
 #SBATCH --gres=gpu:1
@@ -37,5 +37,5 @@ HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 cd $HOME_DIR
 # --- Execution ---
 $ENV_PYTHON -m src.scripts.representation_extraction \
-    --config $HOME_DIR/configs/representation_extraction/all_windows/dae_128_8x8.yaml \
+    --config $HOME_DIR/configs/representation_extraction/all_windows/clip-vit.yaml \
     --num_workers 18

@@ -35,4 +35,10 @@ $ENV_PYTHON -u -m src.scripts.compare_models_results \
     --metric roc_auc \
     --upperbound 0 \
     --band simultaneous \
-    --t_max 0.0
+    --t_min=-inf \
+    --t_max 0.0 \
+    --effect_window early -10 -5 \
+    --effect_window intermediate -5 -3 \
+    --effect_window late -3 0 \
+    --score_window -20 -3 \
+    --out_dir /home/a_morelli/vscode_projects/model_training/results/comparisons/17_12_26

@@ -1,408 +1,120 @@
-{'uid': '942ad2009e7a', 'config_file': '/home/a_morelli/vscode_projects/model_training/configs/comparison_DL/chunks/convencoder_32.yaml', 'config_key': 0, 'explore': {}, 'status': 'not started', 'step': None, 'finished': False, 'version': None, 'parallel_run': None, 'run_dir': None, 'run_dir_exists': False, 'note': 'no version yet (training not finished)', 'files': {}, 'last_error': '(step: None): representations have different lengths: []'}
-{'uid': '48332aa7b690', 'config_file': '/home/a_morelli/vscode_projects/model_training/configs/comparison_DL/chunks/convencoder_32.yaml', 'config_key': 1, 'explore': {'model_parameters': {'d_model': 32, 'n_layers': 1, 'ff_mult': 2, 'dropout': 0.2, 'count_norm': 2, 'seq_model': 'gru', 'bidirectional': True}}, 'status': 'not started', 'step': None, 'finished': False, 'version': None, 'parallel_run': None, 'run_dir': None, 'run_dir_exists': False, 'note': 'no version yet (training not finished)', 'files': {}, 'last_error': '(step: None): representations have different lengths: []'}
-             uid                                   config  config_key  \
-0   72c8b154723b                aggregation/convnext.yaml           0   
-1   2333596630e8                aggregation/convnext.yaml           1   
-2   a97999556b8f                aggregation/convnext.yaml           2   
-3   19011b0f118b                aggregation/convnext.yaml           3   
-4   3b38037a30e6           augmentations/random_drop.yaml           0   
-5   b4bdafb8af24           augmentations/random_drop.yaml           1   
-6   393cffd14323           augmentations/random_drop.yaml           2   
-7   7f540cffbd4c           augmentations/random_drop.yaml           3   
-8   942ad2009e7a               chunks/convencoder_32.yaml           0   
-9   48332aa7b690               chunks/convencoder_32.yaml           1   
-10  5d1e0c4cdc60                 covariates/convnext.yaml           0   
-11  d4d33ae86dd3                 covariates/convnext.yaml           1   
-12  a7b4112064e4                 covariates/convnext.yaml           2   
-13  5c777f45ddc3                 covariates/convnext.yaml           3   
-14  497f93d94e09                 covariates/convnext.yaml           4   
-15  78b94079c93b                 covariates/convnext.yaml           5   
-16  1ae807d8a8af               encoder/convnext_tiny.yaml           0   
-17  568f686f0d03               encoder/convnext_tiny.yaml           1   
-18  59ddeecaf288               encoder/convnext_tiny.yaml           2   
-19  60db221f5f47               encoder/convnext_tiny.yaml           3   
-20  55cc1b4960d4               encoder/convnext_tiny.yaml           4   
-21  64860b72f567               encoder/convnext_tiny.yaml           5   
-22  0a495b540d82               encoder/convnext_tiny.yaml           6   
-23  d834b9933443               encoder/convnext_tiny.yaml           7   
-24  1c4cc88af141                      input/balanced.yaml           0   
-25  761ad51d8648                      input/balanced.yaml           1   
-26  8337c20546f5                    input/unbalanced.yaml           0   
-27  433cce0556f6                  mixer/bilinear_rnn.yaml           0   
-28  452a5886e9b3                  mixer/bilinear_rnn.yaml           1   
-29  49cba22682d6                  mixer/bilinear_rnn.yaml           2   
-30  196d4f81ba52                  mixer/bilinear_rnn.yaml           3   
-31  7367c90b9545                        mixer/causal.yaml           0   
-32  764381ef1cd2                        mixer/causal.yaml           1   
-33  f03bfcb37bb1                        mixer/causal.yaml           2   
-34  1b77bf557eb0                        mixer/causal.yaml           3   
-35  362237e24279                          mixer/conv.yaml           0   
-36  83db5786c658                          mixer/conv.yaml           1   
-37  b3f82915e726                          mixer/conv.yaml           2   
-38  5d32ea3e018c                          mixer/conv.yaml           3   
-39  cc3ac7b41a43                          mixer/conv.yaml           4   
-40  496df408596e                       mixer/pooling.yaml           0   
-41  2e6dfe0c2401                       mixer/pooling.yaml           1   
-42  4bcba4d090ce                       mixer/pooling.yaml           2   
-43  d881559882cc                   mixer/transformer.yaml           0   
-44  fc40d4951e45                   mixer/transformer.yaml           1   
-45  5b01f66306c9                   mixer/transformer.yaml           2   
-46  b6115e8afb0a                   mixer/transformer.yaml           3   
-47  54451790b876                   mixer/transformer.yaml           4   
-48  1e100beaf14a         pretraining/convencoder_128.yaml           0   
-49  c1c8df78e827         pretraining/convencoder_128.yaml           1   
-50  1e0c73a20e98         pretraining/convencoder_128.yaml           2   
-51  e6c00f8ebd93                     sampling/paired.yaml           0   
-52  a2aeb004d1c6                     sampling/paired.yaml           1   
-53  ddb27984adec                     sampling/paired.yaml           2   
-54  6c09d8712fea                     sampling/paired.yaml           3   
-55  811c24f6f3fb           train_intervals/cut_early.yaml           0   
-56  836a8ff21413           train_intervals/cut_early.yaml           1   
-57  ef2484d62c91  train_intervals/cut_early_and_late.yaml           0   
-58  6009c6910465  train_intervals/cut_early_and_late.yaml           1   
-59  d29bec474002  train_intervals/cut_early_and_late.yaml           2   
-60  59013ec3873e            train_intervals/cut_late.yaml           0   
-61  c66c8a1b9fe6            train_intervals/cut_late.yaml           1   
-62  5fcbdcd8904b            train_intervals/cut_late.yaml           2   
-
-         status  version                                  run_dir  \
-0      finished        1   identity_model_results/checkpoints/v_1   
-1      finished        2   identity_model_results/checkpoints/v_2   
-2      finished        3   identity_model_results/checkpoints/v_3   
-3      finished        4   identity_model_results/checkpoints/v_4   
-4      finished        5   identity_model_results/checkpoints/v_5   
-5      finished        6   identity_model_results/checkpoints/v_6   
-6      finished        7   identity_model_results/checkpoints/v_7   
-7      finished        8   identity_model_results/checkpoints/v_8   
-8   not started     <NA>                                     None   
-9   not started     <NA>                                     None   
-10     finished       12  identity_model_results/checkpoints/v_12   
-11     finished       13  identity_model_results/checkpoints/v_13   
-12     finished       14  identity_model_results/checkpoints/v_14   
-13     finished       15  identity_model_results/checkpoints/v_15   
-14     finished       16  identity_model_results/checkpoints/v_16   
-15     finished       17  identity_model_results/checkpoints/v_17   
-16     finished        9   identity_model_results/checkpoints/v_9   
-17     finished       10  identity_model_results/checkpoints/v_10   
-18     finished       11  identity_model_results/checkpoints/v_11   
-19     finished       18  identity_model_results/checkpoints/v_18   
-20     finished       19  identity_model_results/checkpoints/v_19   
-21     finished       20  identity_model_results/checkpoints/v_20   
-22     finished       21  identity_model_results/checkpoints/v_21   
-23     finished       22  identity_model_results/checkpoints/v_22   
-24     finished       23  identity_model_results/checkpoints/v_23   
-25     finished       24  identity_model_results/checkpoints/v_24   
-26     finished       25  identity_model_results/checkpoints/v_25   
-27     finished       26  identity_model_results/checkpoints/v_26   
-28     finished       27  identity_model_results/checkpoints/v_27   
-29     finished       28  identity_model_results/checkpoints/v_28   
-30     finished       29  identity_model_results/checkpoints/v_29   
-31     finished       30  identity_model_results/checkpoints/v_30   
-32     finished       31  identity_model_results/checkpoints/v_31   
-33     finished       32  identity_model_results/checkpoints/v_32   
-34     finished       33  identity_model_results/checkpoints/v_33   
-35     finished       34  identity_model_results/checkpoints/v_34   
-36     finished       35  identity_model_results/checkpoints/v_35   
-37     finished       36  identity_model_results/checkpoints/v_36   
-38     finished       37  identity_model_results/checkpoints/v_37   
-39     finished       38  identity_model_results/checkpoints/v_38   
-40     finished       39  identity_model_results/checkpoints/v_39   
-41     finished       40  identity_model_results/checkpoints/v_40   
-42     finished       41  identity_model_results/checkpoints/v_41   
-43     finished       42  identity_model_results/checkpoints/v_42   
-44     finished       43  identity_model_results/checkpoints/v_43   
-45     finished       44  identity_model_results/checkpoints/v_44   
-46     finished       45  identity_model_results/checkpoints/v_45   
-47     finished       46  identity_model_results/checkpoints/v_46   
-48     finished       47  identity_model_results/checkpoints/v_47   
-49     finished       48  identity_model_results/checkpoints/v_48   
-50     finished       49  identity_model_results/checkpoints/v_49   
-51     finished       50  identity_model_results/checkpoints/v_50   
-52     finished       51  identity_model_results/checkpoints/v_51   
-53     finished       52  identity_model_results/checkpoints/v_52   
-54     finished       53  identity_model_results/checkpoints/v_53   
-55     finished       54  identity_model_results/checkpoints/v_54   
-56     finished       55  identity_model_results/checkpoints/v_55   
-57     finished       56  identity_model_results/checkpoints/v_56   
-58     finished       57  identity_model_results/checkpoints/v_57   
-59     finished       58  identity_model_results/checkpoints/v_58   
-60     finished       59  identity_model_results/checkpoints/v_59   
-61     finished       60  identity_model_results/checkpoints/v_60   
-62     finished       61  identity_model_results/checkpoints/v_61   
-
-    n_checkpoints evaluations  n_post_hoc  \
-0               2      val: 8           1   
-1               2      val: 8           1   
-2               2      val: 8           1   
-3               2      val: 8           1   
-4               2      val: 8           1   
-5               2      val: 8           1   
-6               2      val: 8           1   
-7               2      val: 8           1   
-8               0                       0   
-9               0                       0   
-10              2      val: 8           1   
-11              2      val: 8           1   
-12              2      val: 8           1   
-13              2      val: 8           1   
-14              2      val: 8           1   
-15              2      val: 8           1   
-16              2      val: 8           1   
-17              2      val: 8           1   
-18              2      val: 8           1   
-19              2      val: 8           1   
-20              2      val: 8           1   
-21              2      val: 8           1   
-22              2      val: 8           1   
-23              2      val: 8           1   
-24              2      val: 8           0   
-25              2      val: 8           0   
-26              2      val: 8           1   
-27              2      val: 8           1   
-28              2      val: 8           1   
-29              2      val: 8           1   
-30              2      val: 8           1   
-31              2      val: 8           1   
-32              2      val: 8           1   
-33              2      val: 8           1   
-34              2      val: 8           1   
-35              2      val: 8           1   
-36              2      val: 8           1   
-37              2      val: 8           1   
-38              2      val: 8           1   
-39              2      val: 8           1   
-40              2      val: 8           1   
-41              2      val: 8           1   
-42              2      val: 8           1   
-43              2      val: 8           1   
-44              2      val: 8           1   
-45              2      val: 8           1   
-46              2      val: 8           1   
-47              2      val: 8           1   
-48              2      val: 8           1   
-49              2      val: 8           1   
-50              2      val: 8           1   
-51              2      val: 8           1   
-52              2      val: 8           1   
-53              2      val: 8           1   
-54              2      val: 8           1   
-55              2      val: 8           1   
-56              2      val: 8           1   
-57              2      val: 8           1   
-58              2      val: 8           1   
-59              2      val: 8           1   
-60              2      val: 8           1   
-61              2      val: 8           1   
-62              2      val: 8           1   
-
-                                      note  \
-0                         folder not found   
-1                         folder not found   
-2                         folder not found   
-3                         folder not found   
-4                         folder not found   
-5                         folder not found   
-6                         folder not found   
-7                         folder not found   
-8   no version yet (training not finished)   
-9   no version yet (training not finished)   
-10                                           
-11                                           
-12                                           
-13                                           
-14                                           
-15                                           
-16                                           
-17                                           
-18                                           
-19                                           
-20                                           
-21                                           
-22                                           
-23                                           
-24                                           
-25                                           
-26                                           
-27                                           
-28                                           
-29                                           
-30                                           
-31                                           
-32                                           
-33                                           
-34                                           
-35                                           
-36                                           
-37                                           
-38                                           
-39                                           
-40                                           
-41                                           
-42                                           
-43                                           
-44                                           
-45                                           
-46                                           
-47                                           
-48                                           
-49                                           
-50                                           
-51                                           
-52                                           
-53                                           
-54                                           
-55                                           
-56                                           
-57                                           
-58                                           
-59                                           
-60                                           
-61                                           
-62                                           
-
-                                           last_error  \
-0                                                None   
-1                                                None   
-2                                                None   
-3                                                None   
-4                                                None   
-5                                                None   
-6                                                None   
-7                                                None   
-8   (step: None): representations have different l...   
-9   (step: None): representations have different l...   
-10                                               None   
-11                                               None   
-12                                               None   
-13                                               None   
-14                                               None   
-15                                               None   
-16                                               None   
-17                                               None   
-18                                               None   
-19                                               None   
-20                                               None   
-21                                               None   
-22                                               None   
-23                                               None   
-24                                               None   
-25                                               None   
-26                                               None   
-27                                               None   
-28                                               None   
-29                                               None   
-30                                               None   
-31                                               None   
-32                                               None   
-33                                               None   
-34                                               None   
-35                                               None   
-36                                               None   
-37                                               None   
-38                                               None   
-39                                               None   
-40                                               None   
-41                                               None   
-42                                               None   
-43                                               None   
-44                                               None   
-45                                               None   
-46                                               None   
-47                                               None   
-48                                               None   
-49                                               None   
-50                                               None   
-51                                               None   
-52                                               None   
-53                                               None   
-54                                               None   
-55                                               None   
-56                                               None   
-57                                               None   
-58                                               None   
-59                                               None   
-60                                               None   
-61                                               None   
-62                                               None   
-
-                                              explore  
-0                                                  {}  
-1     {'model_parameters': {'view_agg': 'attention'}}  
-2   {'model_parameters': {'view_agg': 'transformer'}}  
-3        {'model_parameters': {'view_agg': 'concat'}}  
-4                                                  {}  
-5   {'random_drop': 0, 'model_parameters': {'view_...  
-6   {'random_drop': 0, 'model_parameters': {'view_...  
-7   {'random_drop': 0.1, 'model_parameters': {'vie...  
-8                                                  {}  
-9   {'model_parameters': {'d_model': 32, 'n_layers...  
-10                                                 {}  
-11  {'selected_properties': ['etudegp', 'profq2', ...  
-12  {'selected_properties': ['etudegp', 'profq2', ...  
-13  {'selected_properties': ['etudegp', 'profq2', ...  
-14  {'selected_properties': ['etudegp', 'profq2', ...  
-15  {'selected_properties': ['etudegp', 'profq2', ...  
-16                                                 {}  
-17  {'lr_backbone': 0.01, 'eta_min_cosine': 1e-05,...  
-18  {'lr_backbone': 0.0001, 'eta_min_cosine': 1e-0...  
-19  {'lr_backbone': 1e-05, 'eta_min_cosine': 1e-07...  
-20             {'model_parameters': {'dropout': 0.4}}  
-21             {'model_parameters': {'dropout': 0.8}}  
-22   {'batch_size': 2, 'accumulate_grad_batches': 32}  
-23  {'batch_size': 16, 'accumulate_grad_batches': 16}  
-24                                                 {}  
-25            {'data_modality_name': 'window_view_2'}  
-26                                                 {}  
-27                                                 {}  
-28  {'model_parameters': {'seq_model': 'gru', 'bid...  
-29  {'model_parameters': {'seq_model': 'gru', 'bid...  
-30  {'model_parameters': {'seq_model': 'gru', 'bid...  
-31                                                 {}  
-32  {'lr_backbone': 0.001, 'eta_min_cosine': 1e-05...  
-33  {'model_parameters': {'seq_model': 'causal_gru...  
-34  {'model_parameters': {'seq_model': 'causal_gru...  
-35                                                 {}  
-36  {'model_parameters': {'n_blocks': 2, 'kernel':...  
-37  {'model_parameters': {'n_blocks': 3, 'kernel':...  
-38  {'model_parameters': {'n_blocks': 3, 'kernel':...  
-39  {'model_parameters': {'n_blocks': 3, 'kernel':...  
-40                                                 {}  
-41        {'model_parameters': {'seq_model': 'mean'}}  
-42  {'model_parameters': {'seq_model': 'pool', 'd_...  
-43                                                 {}  
-44  {'model_parameters': {'seq_model': 'causal_tra...  
-45  {'model_parameters': {'seq_model': 'transforme...  
-46  {'model_parameters': {'seq_model': 'transforme...  
-47  {'model_parameters': {'seq_model': 'transforme...  
-48                                                 {}  
-49  {'model_parameters': {'d_model': 32, 'n_layers...  
-50  {'from_representation_file': 'convencoder_128_...  
-51                                                 {}  
-52  {'batch_size': 16, 'accumulate_grad_batches': ...  
-53  {'batch_size': 16, 'accumulate_grad_batches': ...  
-54  {'batch_size': 16, 'accumulate_grad_batches': ...  
-55                                                 {}  
-56  {'censor_time': '10y', 'case_pattern_matching'...  
-57                                                 {}  
-58  {'censor_time': '10y:+5y', 'case_pattern_match...  
-59  {'censor_time': '15y:+10y', 'case_pattern_matc...  
-60                                                 {}  
-61  {'censor_time': '+15y', 'case_pattern_matching...  
-62  {'censor_time': 'all', 'case_pattern_matching'...  
+Experiment Parameters:
+problem: PD
+seed: 42
+from_representation_file: convnext_tiny_all_windows
+data_modality_name: window_3x_2d_1t
+cross_sectional_train: False
+cross_sectional_steps_per_subject: None
+label_smoothing: 0.0
+use_balanced_weights: True
+loss_name: standard
+loss_kwargs: {'pi': 0.03, 'learnable_pi': False}
+balancing_factor: 10
+balanced_data: False
+balance_validation: False
+censor_time: pre_diagnosis
+filter_modality: digit
+time_axis: case
+case_pattern_matching: random_controls
+match_modality_pattern: True
+match_num_chunks: True
+random_drop: None
+model_parameters: {'use_view_groups': True, 'modalities': None, 'view_agg': 'hierarchical', 'view_kwargs': {'intra': 'attention', 'inter': 'attention', 'modality_dropout': 0, 'view_dropout': 0, 'dropout_level': 'subject', 'view_pos': True, 'modality_emb': True, 'modality_norm': True}, 'n_blocks': 3, 'kernel': 5, 'd_model': 128, 'n_heads': 4, 'n_layers': 1, 'ff_mult': 2, 'dropout': 0.2, 'count_norm': 2, 'use_spread': False, 'use_count_feature': False, 'use_attention_pool': False, 'seq_model': 'mean', 'bidirectional': True}
+batch_size: 16
+accumulate_grad_batches: 4
+lr_backbone: 0.0001
+eta_min_cosine: 1e-06
+scale_lr_with_batch_size: False
+num_epochs: 100
+patience: 20
+stopping_metric: val/pr_auc_smooth
+smoothing_window: 3
+save_top_k: 1
+weight_decay: 0.01
+warmup_fraction: 0.05
+gradient_clip_val: 1.0
+debug: False
+debugging_callbacks: True
+fast_dev_run: False
+pass_example_input_array: False
+log_every_n_steps: 10
+grouped: False
+pre_training: False
+bce_aux_weight: 0.3
+synthetic: None
+selected_properties: []
+global_fusion: late
+merge_shards: False
+num_tiles: 6
+use_grid: True
+majority_class_id: 0
+threshold_num: 1
+num_classes: 1
+filter_missing: all
+model: identity
+custom_pre_trained_weights_name: None
+load_full_model: False
+pretrained: True
+model_structure: ModularModel
+val_check_interval: None
+align_train_metrics_to_val: False
+min_window_steps: 50
+custom_transform: None
+input_size: 32
+norm_mu: [0.459]
+norm_std: [0.226]
+apply_augmentation: None
+invert_color: True
+to_grayscale: True
+image_pixel_space_augmentations: None
+lora_tuning: False
+use_opt_groups: True
+lr_decay: 1.0
+lr_classifier_head: 0.001
+lr_scheduling: cosine
+stage1_fraction: 0.2
+stage1_lr_names: ['lr_head']
+max_steps: -1
+layers_to_unfreeze: ['all']
+precision: bf16-mixed
+prefetch_factor: 4
+data_modality: ['X_window', 'X_window', 'X_window', 'digit_window', 'digit_window', 'text_window']
+custom_pre_trained_weights: None
+synthetic_proportions: [0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333]
+list_of_ids_paths: /home/a_morelli/datasets/id_lists/PD_training_set_20_07_26.parquet
+data_folder: /mnt/beegfs02/scratch/a_morelli/model_training/shards/PD/final_png_whitebg_21_07_26
+grid_dict_path: /home/a_morelli/datasets/id_lists/h5/PD_data_h5
+class_col: diag_park_final1_quest
+representation_file_path: /home/a_morelli/models/model_training_logs/PD/representation_extraction/convnext_tiny/16122026_224220/representations_PD.parquet
+debug_imgs: True
+representation_dim: 768
+num_channels: 1
+huggingface_transform: False
+CHECKPOINT_PATH: /home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26/identity_model_results/checkpoints
+OUTPUT_PATH: /home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26/identity_model_results
+SOURCE_PATH: /home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26
+timestamp: 2026-12-18 03:57:02
+best_epoch: 37
+best_val_loss: 1.2472786903381348
+best_val_acc: 0.8754863739013672
+best_train_acc: 0.6599087119102478
+current_version: 40
+best_checkpoint: best-37-005624-0.1899.ckpt
+optimization_groups: {'names': ['classifier'], 'lr': 0.001, 'lr_name': 'lr_head'}
 
 ----------------------------------------------
 |                SLURM EPILOG                |
 ----------------------------------------------
-Job ID: 6581201
+Job ID: 6582294
 Cluster: flamingo
 User/Group: a_morelli/gs_hpc_u1018
-Nodelist: n02
+Nodelist: n27
 Nodes: 1
 Cores per node: 2
-Job started at: 2026-12-18 12:33:08
-Job ended at:   2026-12-18 12:33:28
-Job Wall-clock time: 00:00:20
-CPU Utilized: 00:00:12
-CPU Efficiency: 30.00% of 00:00:40 core-walltime
-Memory Utilized: 569.82 MB
-Memory Efficiency: 2.32% of 24.00 GB
+Job started at: 2026-12-18 17:30:29
+Job ended at:   2026-12-18 17:30:44
+Job Wall-clock time: 00:00:15
+CPU Utilized: 00:00:04
+CPU Efficiency: 13.33% of 00:00:30 core-walltime
+Memory Utilized: 944.00 KB
+Memory Efficiency: 0.00% of 24.00 GB
