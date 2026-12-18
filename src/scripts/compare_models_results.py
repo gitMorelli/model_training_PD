@@ -6,6 +6,12 @@ python -m src.scripts.compare_models_results --comparison_dir <dir> \
 For every run in <dir>: the summary.pkl metrics (all censoring horizons) at the chosen
 threshold, the overlay of the binned metric, and when that curve separates from its null
 value before diagnosis. See src/utils/model_comparison.
+
+For case_dt, report.html summarizes saved AP at each cutoff. Ranking defaults to
+all negative cutoffs. Set --score_times -5 -3 or --score_window -5 0 to choose
+the grid. Repeat --effect_window NAME START END for additional C0 comparisons.
+Intervals include both endpoints. Only fully contained saved bins contribute to
+the binned mean and separation analysis.
 """
 import argparse
 
@@ -34,17 +40,36 @@ def get_args():
                    help="binned_metrics_upperbound=<x>.npz to use; 0 = data before diagnosis")
     p.add_argument("--band", type=str, default="pointwise", choices=["pointwise", "simultaneous"],
                    help="band used for the separation marked on the plot (the table has both)")
-    p.add_argument("--t_max", type=float, default=0.0, help="end of the separation window")
+    p.add_argument("--t_min", type=float, default=float("-inf"), help="start of binned analysis")
+    p.add_argument("--t_max", type=float, default=0.0, help="end of binned analysis")
     p.add_argument("--out_dir", type=str, default=None,
                    help="default: <comparison_dir>/model_comparison/<split>/<modality>/axis_<axis>/threshold_<t>")
-    return p.parse_args()
+    ranking = p.add_mutually_exclusive_group()
+    ranking.add_argument("--score_times", type=float, nargs="+",
+                         help="exact saved AP cutoffs required for ranking")
+    ranking.add_argument("--score_window", type=float, nargs=2, metavar=("START", "END"),
+                         help="rank over saved AP cutoffs in this inclusive range")
+    p.add_argument("--effect_window", action="append", nargs=3, metavar=("NAME", "START", "END"),
+                   help="repeat to compare mean AP changes vs C0 over named inclusive ranges")
+    args = p.parse_args()
+    args.windows = {}
+    for name, start, end in args.effect_window or []:
+        if name in args.windows or name == "Selection":
+            p.error(f"duplicate or reserved window name: {name}")
+        try:
+            args.windows[name] = (float(start), float(end))
+        except ValueError:
+            p.error("effect window bounds must be numbers")
+    return args
 
 
 def main():
     a = get_args()
     compare_models(a.comparison_dir, modality=a.modality, split=a.split, axis=a.axis,
                    threshold=a.threshold, metric=a.metric, upperbound=a.upperbound,
-                   band=a.band, t_max=a.t_max, out_dir=a.out_dir, configs_folder=a.configs_folder)
+                   band=a.band, t_max=a.t_max, out_dir=a.out_dir, configs_folder=a.configs_folder,
+                   t_min=a.t_min, score_times=a.score_times, score_window=a.score_window,
+                   effect_windows=a.windows)
 
 
 if __name__ == "__main__":

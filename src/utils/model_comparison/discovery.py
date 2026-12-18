@@ -107,14 +107,17 @@ def _run_configs(comparison_dir, configs_folder):
     return configs
 
 
-def find_runs(comparison_dir, max_label_keys=None, configs_folder="configs/comparison_DL"):
+def find_runs(comparison_dir, max_label_keys=None, configs_folder="configs/comparison_DL", *, posthoc_only=False):
     """One row per run: run (id), label, config_group, config, config_key, model, checkpoints, version, run_dir,
     differences ({key: value} of the YAML overrides that differ from config 0)
     and exp_params. Sorted by model, checkpoints folder and version."""
     configs = _run_configs(comparison_dir, configs_folder)
     rows = []
     for run_dir in glob.glob(os.path.join(comparison_dir, "*_model_results", "checkpoints*", "v_*")):
-        if not os.path.isfile(os.path.join(run_dir, "exp_params.pkl")):
+        if posthoc_only:
+            if not glob.glob(os.path.join(run_dir, "evaluation_on_*", "*", "posthoc_analysis")):
+                continue
+        elif not os.path.isfile(os.path.join(run_dir, "exp_params.pkl")):
             continue
         m = re.fullmatch(r"v_(\d+)", os.path.basename(run_dir))
         if m is None:
@@ -127,7 +130,7 @@ def find_runs(comparison_dir, max_label_keys=None, configs_folder="configs/compa
                          config=config, config_key=None if key is None else str(key),
                          run=f"{model}/{ckpt}/v_{m.group(1)}", model=model, checkpoints=ckpt,
                          version=int(m.group(1)), run_dir=run_dir,
-                         exp_params=_load_exp_params(run_dir)))
+                         exp_params={} if posthoc_only else _load_exp_params(run_dir)))
     if not rows:
         return pd.DataFrame(columns=["run", "label", "config_group", "config", "config_key", "model", "checkpoints", "version", "run_dir",
                                      "differences", "exp_params"])
