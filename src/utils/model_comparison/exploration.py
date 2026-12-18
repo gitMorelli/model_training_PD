@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 from matplotlib.colors import Normalize
 
-from .cohorts import common_scores
 from .loading import censoring_label
 from .separation import BANDS, NULL_VALUES
 
@@ -55,11 +54,7 @@ def panels(group, curves, metric, band, path, delta=False):
     for ax, (name, rows) in zip(axes.flat, files):
         ax.set_title(name, loc="left", fontsize=10)
         ax.axvline(0, color=".7", lw=.9)
-        if delta or metric != "pr_auc":
-            ax.axhline(0 if delta else NULL_VALUES[metric][0], color=".6", ls=":", lw=1)
-        else:
-            baseline = curves[rows.run.iloc[0]]
-            ax.plot(baseline.center, baseline.prevalence, color=".45", ls=":", label="Prevalence")
+        ax.axhline(0 if delta else NULL_VALUES[metric][0], color=".6", ls=":", lw=1)
         ref = None
         for row in rows.itertuples():
             if row.run not in curves:
@@ -113,42 +108,38 @@ def effects_plot(effects, labels, path):
         ax.axvline(0, color=".6", ls="--", lw=1)
         ax.grid(axis="y", alpha=.14)
         sub = effects[effects.window == window]
-        ax.hlines(sub.position, sub.low, sub.high, color="#506577")
         ax.scatter(sub.delta, sub.position, c=np.where(sub.delta >= 0, "#036a85", "#b74736"), s=18)
     axes[0,0].set_yticks(range(len(labels)), labels, fontsize=8)
     axes[0,0].invert_yaxis()
-    fig.supxlabel("Mean change in AP vs C0 · paired 95% intervals where available", fontsize=10)
+    fig.supxlabel("Mean change in AP vs C0 · saved cutoffs", fontsize=10)
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
-def _effects(board, delta, boot, windows):
+def _effects(board, delta, windows):
     rows, labels = [], []
     for i, row in board.iterrows():
         if not row.reference or row.config_key == "0":
             continue
-        ref = board.index[board.run == row.reference][0]
         position = len(labels)
         detail = textwrap.shorten(row.changes, width=110, placeholder=" …")
         labels.append(row.short + ("\n" + textwrap.fill(detail, width=60) if detail else ""))
         for window, times in windows.items():
             if not times or delta.loc[i, times].isna().any():
                 continue
-            lo = hi = np.nan
-            valid = 0
-            if all(t in boot for t in times):
-                draws = np.mean([boot[t][:, i] - boot[t][:, ref] for t in times], axis=0)
-                valid = np.isfinite(draws).sum()
-                if valid >= max(30, .8*len(draws)):
-                    lo, hi = np.nanpercentile(draws, [2.5, 97.5])
             rows.append(dict(run=row.run, config=row.config, config_key=row.config_key,
                              changes=row.changes, position=position, window=window,
-                             horizons=",".join(times), delta=delta.loc[i, times].mean(),
-                             low=lo, high=hi, valid_draws=valid))
+                             horizons=",".join(times), delta=delta.loc[i, times].mean()))
     return pd.DataFrame(rows), labels
 
 
-def explore(runs, table, curves, out_dir, split, modality, metric, band, n_boot, dates_path, score_times):
+def _folder(group):
+    folder = re.sub(r"[^\w.-]", "_", group)
+    return folder if folder not in {"", ".", ".."} else "unmapped"
+
+
+def explore(runs, table, curves, out_dir, split, metric, band,
+            score_times, score_window, effect_windows, t_min, t_max):
     if table.empty:
         return {}
     out = Path(out_dir)
@@ -165,34 +156,44 @@ def explore(runs, table, curves, out_dir, split, modality, metric, band, n_boot,
     board["key_number"] = pd.to_numeric(board.config_key, errors="coerce")
     board = board.sort_values(["config_group", "config", "key_number", "config_key"]).reset_index(drop=True)
     board.drop(columns="key_number", inplace=True)
-    runs = runs.set_index("run").loc[board.run].reset_index()
     table = table.set_index("run").loc[board.run].reset_index()
-    saved = sorted([k[7:] for k in table if k.startswith("pr_auc@")], key=float)
-    requested = list(dict.fromkeys(censoring_label(t) for t in score_times))
-    horizons = sorted(set(saved + requested + ["0"]), key=float)
-    boot, counts, ap_curves = {}, {}, {}
-    note = "Common IDs across models at each cutoff. Eligibility can vary by cutoff."
-    try:
-        ap, boot, counts, bins = common_scores(runs, split, modality, horizons, n_boot, dates_path)
-        bins.to_csv(out/"binned_pr_auc.csv", index=False)
-        ap_curves = dict(tuple(bins.groupby("run")))
-    except (OSError, KeyError, ValueError, ImportError) as exc:
-        (out/"binned_pr_auc.csv").unlink(missing_ok=True)
-        print(f"[WARNING] using saved summaries only: {exc}")
-        note = "Saved summary AP. Cohort overlap unverified. Paired intervals unavailable."
-        ap = pd.DataFrame({t: table[f"pr_auc@{t}"] for t in saved})
-    if ap.empty:
-        print("[WARNING] no AP summaries or usable dated predictions")
-        return {}
-    usable = [t for t in ap if ap[t].notna().any()]
-    selection = [t for t in requested if t in usable]
-    if len(selection) != len(requested):
-        selection = [t for t in usable if float(t) < 0]
-        note += " Incomplete requested grid. Using all available prediagnostic cutoffs."
-    note += " Ranking requires all selected horizons: " + (", ".join(selection) or "none available")
-    print("[AP]", note)
     refs = board[board.config_key == "0"].drop_duplicates("config", keep=False)
     board["reference"] = board.config.map(refs.set_index("config").run).fillna("")
+    saved = sorted([k[7:] for k in table if k.startswith("pr_auc@")], key=float)
+    ap = pd.DataFrame({t: table[f"pr_auc@{t}"] for t in saved})
+    if ap.empty:
+        print("[WARNING] no saved AP at the chosen threshold")
+        for group, rows in board.groupby("config_group"):
+            rows = rows.assign(score=np.nan)
+            dest = out/"groups"/_folder(group)
+            dest.mkdir(parents=True, exist_ok=True)
+            panels(rows, curves, metric, band, dest/"binned_curves.png")
+            panels(rows, curves, metric, band, dest/"binned_changes.png", delta=True)
+        return {}
+
+    def cutoffs(bounds):
+        start, end = bounds
+        return [t for t in saved if start <= float(t) <= end]
+
+    if score_times is not None:
+        selection = list(dict.fromkeys(censoring_label(t) for t in score_times))
+        absent = [t for t in selection if t not in saved]
+        if absent:
+            raise ValueError(f"Missing requested AP cutoffs {absent}. Saved cutoffs: {saved}")
+    elif score_window is not None:
+        selection = cutoffs(score_window)
+    else:
+        selection = [t for t in saved if float(t) < 0]
+    windows = {"Selection": selection}
+    for name, bounds in (effect_windows or {}).items():
+        windows[f"{name} [{bounds[0]:g}, {bounds[1]:g}]"] = cutoffs(bounds)
+    for name, times in windows.items():
+        if not times:
+            print(f"[WARNING] no saved AP cutoffs for {name}. Available: {saved}")
+    note = ("Saved post-hoc AP. Each score requires every selected cutoff. "
+            f"Binned analysis [{t_min:g}, {t_max:g}]. " +
+            " · ".join(f"{name}: {', '.join(times) or 'unavailable'}" for name, times in windows.items()))
+    print("[AP]", note)
     delta = ap.copy() * np.nan
     for i, ref in board.reference.items():
         if ref:
@@ -202,23 +203,20 @@ def explore(runs, table, curves, out_dir, split, modality, metric, band, n_boot,
     board["mean_delta"] = delta[selection].mean(axis=1, skipna=False)
     board["worst_delta"] = delta[selection].min(axis=1, skipna=False)
     board["score_horizons"] = ",".join(selection)
-    board["cohort"] = "common" if counts else "summary"
+    board["cohort"] = "summary"
     board[f"sustained_{metric}_{band}"] = table[f"sep_sustained_{band}"] if f"sep_sustained_{band}" in table else np.nan
     for t in ap:
         board[f"AP@{t}"] = ap[t]
         board[f"delta@{t}"] = delta[t]
-        board[f"n@{t}"], board[f"prevalence@{t}"] = counts.get(t, (np.nan, table.get(f"prevalence@{t}", np.nan)))
+        board[f"prevalence@{t}"] = table.get(f"prevalence@{t}", np.nan)
     board.sort_values("rank").to_csv(out/"leaderboard.csv", index=False)
-    windows = {"Selection": selection, "Early [−20, −10)": [t for t in usable if -20 <= float(t) < -10],
-               "Middle [−10, −5)": [t for t in usable if -10 <= float(t) < -5],
-               "Late [−5, 0]": [t for t in usable if -5 <= float(t) <= 0]}
-    effects, labels = _effects(board, delta, boot, windows)
+    effects, labels = _effects(board, delta, windows)
     if effects.empty:
         effects = pd.DataFrame(columns=["run", "config", "config_key", "changes", "position",
-                                        "window", "horizons", "delta", "low", "high", "valid_draws"])
+                                        "window", "horizons", "delta"])
     effects.to_csv(out/"parameter_effects.csv", index=False)
     effects_plot(effects, labels, out/"parameter_effects.png")
-    limit = max(.001, ap.max().max()) if usable else 1
+    limit = max(.001, ap.max().max())
     dlimit = max(.001, delta.abs().max().max())
     def maps(rows, dest):
         for values, name, vmax, change in [(ap, "pr_auc", limit, False), (delta, "delta_pr_auc", dlimit, True)]:
@@ -227,13 +225,10 @@ def explore(runs, table, curves, out_dir, split, modality, metric, band, n_boot,
                     title + " by cutoff · years relative to diagnosis", dest/f"{name}_heatmap.png", vmax, change)
     maps(board, out)
     for group, rows in board.groupby("config_group"):
-        folder = re.sub(r"[^\w.-]", "_", group)
-        dest = out/"groups"/(folder if folder not in {"", ".", ".."} else "unmapped")
+        dest = out/"groups"/_folder(group)
         dest.mkdir(parents=True, exist_ok=True)
         rows.to_csv(dest/"configurations.csv", index=False)
         maps(rows, dest)
-        panels(rows, ap_curves, "pr_auc", "pointwise", dest/"binned_pr_auc.png")
-        panels(rows, ap_curves, "pr_auc", "pointwise", dest/"binned_pr_auc_changes.png", delta=True)
         panels(rows, curves, metric, band, dest/"binned_curves.png")
         panels(rows, curves, metric, band, dest/"binned_changes.png", delta=True)
     winners = board[board.score.notna() & (board.score == board.groupby("config_group").score.transform("max"))]

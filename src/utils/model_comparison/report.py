@@ -18,8 +18,8 @@ SUMMARY_METRICS = ["roc_auc", "pr_auc", "balanced_acc", "sensitivity", "specific
 def compare_models(comparison_dir, modality="X_window+digit_window+text_window", split="val",
                    axis="case_dt", threshold="youden", metric="roc_auc", upperbound=0,
                    band="pointwise", t_max=0.0, out_dir=None, runs=None, verbose=True,
-                   configs_folder="configs/comparison_DL", n_boot=500, dates_path=None,
-                   score_times=(-15, -10, -5)):
+                   configs_folder="configs/comparison_DL", t_min=-np.inf, score_times=None,
+                   score_window=None, effect_windows=None):
     """Compare every run of `comparison_dir`.
 
     summary   : the summary.pkl metrics of each run, for every censoring horizon, at
@@ -28,7 +28,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
                 binned_metrics_upperbound=<upperbound>.npz (0: data before diagnosis),
                 overlaid for all runs.
     separation: per run, when that curve separates from its null value in
-                [first bin, t_max] (see separation.py), with pointwise and
+                [t_min, t_max] (see separation.py), with pointwise and
                 simultaneous bands. The overlay marks the `band` onset of each run.
 
     Writes to out_dir (default <comparison_dir>/model_comparison/<split>/<modality>/
@@ -38,14 +38,25 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
         summary_long.csv                           run, censoring, metric, value
         binned_<metric>_ub<upperbound>.png         overlay with separation onsets
     For case_dt also generate an offline report, per-group panels, AP heatmaps,
-    rankings and paired changes. The global overlay is limited to five runs.
+    rankings and changes vs config 0. The global overlay is limited to five runs.
     Returns dict(table, long, figure, out_dir, missing) plus available AP results.
     """
+    if not t_min < t_max:
+        raise ValueError("t_min must be below t_max")
+    if score_times is not None and score_window is not None:
+        raise ValueError("choose either score_times or score_window")
+    if "Selection" in (effect_windows or {}):
+        raise ValueError("Selection is reserved for the ranking cutoffs")
+    bounds = list((effect_windows or {}).values())
+    if score_window is not None:
+        bounds.append(score_window)
+    if any(not start <= end for start, end in bounds):
+        raise ValueError("AP window start must be at or below its end")
     if metric not in NULL_VALUES:
         raise ValueError(f"binned metric must be one of {sorted(NULL_VALUES)}, got {metric!r}")
-    runs = find_runs(comparison_dir, configs_folder=configs_folder) if runs is None else runs
+    runs = find_runs(comparison_dir, configs_folder=configs_folder, posthoc_only=True) if runs is None else runs
     if runs.empty:
-        raise FileNotFoundError(f"no runs (…/*_model_results/checkpoints*/v_*/exp_params.pkl) "
+        raise FileNotFoundError(f"no runs (…/*_model_results/checkpoints*/v_*/evaluation_on_*/*/posthoc_analysis) "
                                 f"in {comparison_dir}")
     if out_dir is None:
         out_dir = os.path.join(comparison_dir, "model_comparison", split, modality,
@@ -58,8 +69,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
     for _, r in runs.iterrows():
         summ = load_summary(r["run_dir"], split, modality, axis)
         res = load_binned(r["run_dir"], split, modality, axis, threshold, upperbound)
-        steps = os.path.join(r["run_dir"], f"evaluation_on_{split}", modality, "per_step_predictions.csv")
-        if summ is None and res is None and (axis != "case_dt" or not os.path.isfile(steps)):
+        if summ is None and res is None:
             missing.append((r["run"], "no post-hoc results"))
             continue
         identity = {"run": r["run"], "label": r["label"],
@@ -80,15 +90,19 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
             missing.append((r["run"], "no summary.pkl"))
 
         if res is not None:
-            binned[r["run"]] = res
+            inside = (res.bin_low >= t_min - 1e-9) & (res.bin_high <= t_max + 1e-9)
+            selected = res.loc[inside].copy()
+            if not selected.empty:
+                binned[r["run"]] = selected
             for b in ("pointwise", "simultaneous"):
-                st = separation_times(res, metric, band=b, t_max=t_max)
+                st = separation_times(res, metric, band=b, t_min=t_min, t_max=t_max)
                 row[f"sep_first_{b}"] = st["first"]
                 row[f"sep_sustained_{b}"] = st["sustained"]
                 row[f"sep_bins_{b}"] = f"{st['n_separated']}/{st['n_bins']}"   # separated / pre-dx bins
-            pre = res[(res["metric"] == metric) & (res["bin_high"] <= t_max + 1e-9)]
+            pre = selected[selected["metric"] == metric]
             row[f"binned_{metric}_mean_pre"] = float(pre["estimate"].mean()) if len(pre) else np.nan
-            curves.append((r["label"], res, row[f"sep_sustained_{band}"]))
+            if len(pre):
+                curves.append((r["label"], selected, row[f"sep_sustained_{band}"]))
         else:
             missing.append((r["run"], f"no binned_metrics_upperbound={ub}.npz for threshold {threshold!r}"))
         table_rows.append(row)
@@ -113,7 +127,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
         f.write(f"comparison_dir: {comparison_dir}\nmodality: {modality}  split: {split}  "
                 f"axis: {axis}  threshold: {threshold}\nbinned metric: {metric}  "
                 f"(binned_metrics_upperbound={ub}.npz), separation from "
-                f"{NULL_VALUES[metric][0]:g} in bins ending by {t_max:g}\n\n")
+                f"{NULL_VALUES[metric][0]:g} in bins contained in [{t_min:g}, {t_max:g}]\n\n")
         f.write(_readable(table, metric))
         if missing:
             f.write("\n\nmissing:\n" + "\n".join(f"  {r}: {why}" for r, why in missing))
@@ -131,8 +145,8 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
     result = dict(table=table, long=long, figure=fig_path, out_dir=out_dir, missing=missing)
     if axis == "case_dt":
         from .exploration import explore
-        result.update(explore(runs, table, binned, out_dir, split, modality, metric,
-                              band, n_boot, dates_path, score_times))
+        result.update(explore(runs, table, binned, out_dir, split, metric, band,
+                              score_times, score_window, effect_windows, t_min, t_max))
     return result
 
 

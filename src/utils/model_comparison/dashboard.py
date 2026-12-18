@@ -30,7 +30,7 @@ tr:hover td:first-child{background:#e5f1ee}small{display:block;color:#4f656d;mar
 </style><h1>Prediagnostic model comparison</h1><p id="note"></p>
 <section><label>Group<select id="group"></select></label><label>YAML<select id="yaml"></select></label>
 <label>Measure<select id="mode"><option value="AP">Average precision</option>
-<option value="delta">Change vs config 0</option><option value="n">Eligible IDs</option>
+<option value="delta">Change vs config 0</option>
 <option value="prevalence">Prevalence</option></select></label></section>
 <fieldset id="times"><strong>Cutoff (years)</strong></fieldset>
 <small>Click a heading to sort. Select a model to see all changes. The score uses the fixed ranking horizons.
@@ -53,10 +53,10 @@ function refresh(){
   draw();
 }
 function describe(r){
-  const intervals=data.effects.filter(e=>e.run===r.run && e.low!=null)
-    .map(e=>e.window+' '+e.delta.toFixed(3)+' ['+e.low.toFixed(3)+', '+e.high.toFixed(3)+']');
+  const intervals=data.effects.filter(e=>e.run===r.run)
+    .map(e=>e.window+' '+e.delta.toFixed(3));
   el('details').textContent=r.label+' · '+r.run+' · '+data.onset+' = '+(r[data.onset]??'—')
-    +(intervals.length?' · Paired ΔAP [95% CI] '+intervals.join(' · '):'');
+    +(intervals.length?' · Mean ΔAP '+intervals.join(' · '):'');
 }
 function draw(){
   const mode=el('mode').value;
@@ -87,14 +87,14 @@ function draw(){
     tr.onclick=()=>describe(r);
     fields.forEach((k,i)=>{
       const cell=tr.insertCell(),v=r[k];
-      cell.textContent=v==null?'—':i<2||k.startsWith('n@')?v:v.toFixed(3);
+      cell.textContent=v==null?'—':i<2?v:v.toFixed(3);
       cell.title=r.label;
       if(i>=5 && v!=null){
         const scale=Math.abs(v)/max;
         cell.style.background='rgba('+(v<0?'180,55,33':'5,93,136')+','+scale+')';
         if(scale>.62)cell.style.color='white';
         const t=times[i-5];
-        cell.title+=' · IDs '+(r['n@'+t]??'—')+' · prevalence '+(r['prevalence@'+t]??'—');
+        cell.title+=' · prevalence '+(r['prevalence@'+t]??'—');
       }
     });
   }
