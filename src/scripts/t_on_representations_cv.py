@@ -11,7 +11,9 @@ configs/cross_val/search_spaces/<search_space_config>.yaml, which names its grid
 configs/cross_val/model_params/ (see configs/cross_val/README.md). Feature selection
 is not searched: params["feature_selection"] sets it for every fold.
 
-Predictions of the final model are saved like PD_model_evaluation.py does:
+Training uses censor_time. Held-out folds and final validation use questionnaires
+through diagnosis (inclusive). Per-step predictions use all available time points
+with the final model. Predictions are saved like PD_model_evaluation.py does:
 <run>/evaluation_on_<split>/all/per_step_predictions.csv (and predictions.csv).
 
     python -u -m src.scripts.t_on_representations_cv
@@ -23,17 +25,17 @@ import sys
 import time
 import traceback
 
-import numpy as np
+import pandas as pd
 
 
 from src.utils.data_loading import return_file_paths, load_FE_files
 from src.utils.evaluation import analyze_results
 from src.utils.file_utils import tee_stdout
-from src.utils.rep_training import (copy_summary, cross_validate_search, describe,
+from src.utils.rep_training import (RowLayout, copy_summary, cross_validate_search, describe,
                                     fit_and_evaluate, subject_permutation_importance,
                                     subsample_persons)
 from src.utils.rep_training.configs import load_search_space, save_used_configs
-from src.utils.rep_training.data import next_version_dir, prepare_long_df, save_pickle
+from src.utils.rep_training.data import load_long_df, next_version_dir, prepare_window_df, save_pickle
 from src.utils.rep_training.predictions import (per_step_predictions, predict_split,
                                                 save_evaluation, save_exp_params)
 from src.utils.training_utils import apply_model_requirements, get_holdout_config
@@ -70,7 +72,9 @@ params = {
     #automatically set to [X_original, number_original, hand_original] if pattern_sampler==none, otherwise to these
     "drop_cols": ['median'], #[list of aggregate columns to drop], ['median']
 
-    "censor_time": "+5y" ,#"all_matched", #if any of these is none -> pattern sampler cannot be built and returns none (in data.py)
+    "censor_time": "+5y",                 # training only; upper bound included
+    "validation_censor_time": "pre_diagnosis",
+    "per_step_censor_time": "all_matched",
     "filter_modality": "digit_ordered", #is automatically matched to the available modality names (eg if i use old format i.e. pattern_sampler==none -> digit becomes digit_original)
     "time_axis": "case", # "case", (set to none to use the questinonaire_to_keep approach [non-balanced selection])
     "case_pattern_matching": "random_controls",
@@ -178,17 +182,29 @@ def main():
     fs_data = (params.get("feature_selection") or {}).get("data_driven") or None
 
     start = time.time()
-    df, prop_names, _ = prepare_long_df(params, verbose=VERBOSE)
-    print(f"----- > data ready in {time.time() - start:.1f}s", flush=True)
+    raw_df, prop_names = load_long_df(params, verbose=VERBOSE)
 
     n_splits, n_repeats, max_configs = params["n_splits"], params["n_repeats"], None
     do_importance = params.get("importance")
     if dbg:
         print(f"===== DEBUG RUN: {dbg} =====")
-        df = subsample_persons(df, dbg["frac_persons"], params["seed"], params["person_sep"],
-                               class_col=params["class_col"])
+        raw_df = subsample_persons(raw_df, dbg["frac_persons"], params["seed"], params["person_sep"],
+                                   class_col=params["class_col"])
         n_splits, n_repeats, max_configs = dbg["n_splits"], 1, dbg["max_configs"]
         do_importance = do_importance and dbg["importance"]
+
+    eval_splits = params.get("eval_splits") or ["val"]
+    validation_splits = {"val", *eval_splits}
+    if params["mode"] == "cv":
+        validation_splits.add("train")
+    train_df = prepare_window_df(raw_df[raw_df["split"] == "train"], params, params["censor_time"])
+    validation_df = prepare_window_df(raw_df[raw_df["split"].isin(validation_splits)], params,
+                                      params["validation_censor_time"], inference=True)
+    if train_df.empty or not validation_df["split"].eq("val").any():
+        raise ValueError("the training and final validation windows must both contain data")
+    df = pd.concat([train_df, validation_df[validation_df["split"] == "val"]], ignore_index=True)
+    layout = RowLayout.from_df(raw_df, prop_names)
+    print(f"----- > data ready in {time.time() - start:.1f}s", flush=True)
 
     resume_dir = params.get("resume_dir")
     if resume_dir:
@@ -209,17 +225,20 @@ def main():
         save_used_configs(config_paths, save_dir)
         if params["copy_col"] in df.columns:
             copy_summary(df, params["class_col"], params["copy_col"])
-        layout = None
+        print(f'Training window: {params["censor_time"]} | '
+              f'Validation window: {params["validation_censor_time"]} | '
+              f'Per-step window: {params["per_step_censor_time"]}')
         if params["mode"] == "cv":
             search = cross_validate_search(
                 df, search_space=params["search_space"], prop_names=prop_names,
+                layout=layout, fold_eval_df=validation_df,
                 n_splits=n_splits, n_repeats=n_repeats, max_configs=max_configs,
                 person_id_fn=params["person_sep"], select_by=params["select_by"],
                 n_jobs=params["n_jobs"], copy_col=params["copy_col"], verbose=VERBOSE,
                 checkpoint_dir=save_dir, feature_selection=fs_data, **common)
             search.results.to_csv(os.path.join(save_dir, "cv_results.csv"), index=False)
             search.best_oof.to_csv(os.path.join(save_dir, "cv_oof_best.csv"), index=False)
-            config, layout = search.best_config, search.layout
+            config = search.best_config
             cv_row = search.results.iloc[0]
             print(f"\nCV estimate of the selected config: PR-AUC {cv_row['mean_pr_auc']:.4f} "
                   f"± {cv_row['std_pr_auc']:.4f} (pooled {cv_row['pooled_pr_auc']:.4f})")
@@ -258,9 +277,11 @@ def main():
 
         # predictions in the PD_model_evaluation layout, for post_hoc_analysis & co.
         save_exp_params(save_dir, params)
-        for split in params.get("eval_splits") or ["val"]:
-            preds = predict_split(final, df, split)
-            steps = per_step_predictions(final, df, split, mode=params["per_step_mode"])
+        per_step_df = prepare_window_df(raw_df[raw_df["split"].isin(eval_splits)], params,
+                                        params["per_step_censor_time"], inference=True)
+        for split in eval_splits:
+            preds = predict_split(final, validation_df, split)
+            steps = per_step_predictions(final, per_step_df, split, mode=params["per_step_mode"])
             gdir = save_evaluation(save_dir, split, preds, steps, metadata=params)
             if split != final.eval_split:
                 from sklearn.metrics import average_precision_score
