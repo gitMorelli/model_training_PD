@@ -15,7 +15,8 @@ experiment:
   problem: PD  # handedness, PD
   seed: 42
   from_representation_file: convencoder_32_all_patches 
-  data_modality_name: window_3x_2d_1t 
+  data_modality_name: patch_view_window_like 
+  input_size: 
   #TRAINING MODE
   cross_sectional_train: false  # if true the model is trained on single images, not sequences
   cross_sectional_steps_per_subject: 1 # if cross_sectional_train is true, this is the number of samples per subject used at each epoch
@@ -130,7 +131,6 @@ experiment:
 
   # transforms definitions
   custom_transform: null  # 2xcrop_resize_normalize, crop_normalize, pad_resize_normalize, null; if not null overrides the transform defined for the model with a custom one
-  input_size: 32 #has no impact if custom_transform is null
   norm_mu: imagenet  # imagenet, handedness, mnist, PD_window
   norm_std: imagenet
   apply_augmentation: null  # null, random_crop_half; if data_modality is a list the transform for each view mode will be determined in the code based on the view name

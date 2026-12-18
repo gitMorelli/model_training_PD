@@ -132,7 +132,7 @@ experiment:
 
   # transforms definitions
   custom_transform: null  # 2xcrop_resize_normalize, crop_normalize, pad_resize_normalize, null; if not null overrides the transform defined for the model with a custom one
-  input_size: 32 #has no impact if custom_transform is null
+  input_size: 128 #has no impact if custom_transform is null
   norm_mu: imagenet  # imagenet, handedness, mnist, PD_window
   norm_std: imagenet
   apply_augmentation: null  # null, random_crop_half; if data_modality is a list the transform for each view mode will be determined in the code based on the view name

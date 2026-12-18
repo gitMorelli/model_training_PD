@@ -47,7 +47,7 @@ def main(source_path=None, cfg=None):
         HOME_PATH = "/home/a_morelli/models/model_training_logs/PD/"
         def get_input_folder_path(name):
             if name=="FE":
-                input_file = os.path.join(HOME_PATH, "feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_15")
+                input_file = os.path.join(HOME_PATH, "feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_16")
             elif name=="deep":
                 parallel_run=2
                 version=2
@@ -60,7 +60,7 @@ def main(source_path=None, cfg=None):
             "input_folder":get_input_folder_path("FE"), 
             "per_modality": ['all_combinations'],#['X_window+digit_window+text_window'], #if "all_combinations" all subfolders are processed
             #,'X_window','digit_window','text_window'
-            "per_censoring" : [-5,-3,-1,0,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
+            "per_censoring" : [-5,-3,-1,0,5,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
             #recall to use (before diagnosis) negative values for case_dt and  positive values for censoring_dt 
             "time_axis": "case_dt", # "case_dt", "censoring_dt", "age"
             "thresholds" : {
