@@ -13,6 +13,13 @@ from .parameters import differences, export_parameters, parameter_matrix, refere
 from .separation import BANDS, NULL_VALUES
 
 
+def _change(values, reference, relative):
+    diff = values - reference
+    if relative:
+        return 100 * diff / reference.where(reference != 0)
+    return diff
+
+
 def heatmap(values, labels, groups, title, path, limit, delta=False):
     if values.empty:
         return
@@ -42,7 +49,7 @@ def heatmap(values, labels, groups, title, path, limit, delta=False):
     plt.close(fig)
 
 
-def panels(group, curves, metric, band, path, ref_name, delta=False):
+def panels(group, curves, metric, band, path, ref_name, delta=False, relative=False):
     files = list(group.groupby("config", sort=False))
     if not any(run in curves for run in group.run):
         path.unlink(missing_ok=True)
@@ -75,7 +82,7 @@ def panels(group, curves, metric, band, path, ref_name, delta=False):
                     continue
                 d = d.merge(ref[["bin_low", "bin_high", "estimate"]], on=["bin_low", "bin_high"],
                             suffixes=("", "_ref"))
-                d["estimate"] = d.estimate - d.estimate_ref
+                d["estimate"] = _change(d.estimate, d.estimate_ref, relative)
             if d.empty:
                 continue
             line, = ax.plot(d.center, d.estimate, "o--" if base else "o-", ms=3,
@@ -90,12 +97,13 @@ def panels(group, curves, metric, band, path, ref_name, delta=False):
         ax.remove()
     fig.supxlabel("Years relative to diagnosis", fontsize=10)
     fig.suptitle(f"Reference · {ref_name}", fontsize=10)
-    fig.supylabel(("Change in " if delta else "") + metric, fontsize=10)
+    unit = " (%)" if relative and delta else ""
+    fig.supylabel(("Change in " if delta else "") + metric + unit, fontsize=10)
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
-def effects_plot(effects, labels, path, ref_name):
+def effects_plot(effects, labels, path, ref_name, unit):
     if effects.empty:
         path.unlink(missing_ok=True)
         return
@@ -112,7 +120,7 @@ def effects_plot(effects, labels, path, ref_name):
         ax.scatter(sub.delta, sub.position, c=np.where(sub.delta >= 0, "#036a85", "#b74736"), s=18)
     axes[0,0].set_yticks(range(len(labels)), labels, fontsize=8)
     axes[0,0].invert_yaxis()
-    fig.supxlabel(f"Mean change in AP vs {ref_name} · saved cutoffs", fontsize=10)
+    fig.supxlabel(f"Mean change in AP{unit} vs {ref_name} · saved cutoffs", fontsize=10)
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
@@ -140,10 +148,11 @@ def _folder(group):
 
 
 def explore(runs, table, curves, out_dir, split, metric, band,
-            score_times, score_window, effect_windows, t_min, t_max, reference=None):
+            score_times, score_window, effect_windows, t_min, t_max, reference=None, relative=False):
     if table.empty:
         return {}
     out = Path(out_dir)
+    unit = " (%)" if relative else ""
     board = table[["run", "config_group", "config", "config_key", "label"]].copy()
     board["config_group"] = board.config_group.fillna("unmapped")
     board["config"] = board.config.fillna(board.run)
@@ -182,7 +191,7 @@ def explore(runs, table, curves, out_dir, split, metric, band,
             dest = out/"groups"/_folder(group)
             dest.mkdir(parents=True, exist_ok=True)
             panels(rows, curves, metric, band, dest/"binned_curves.png", ref_name)
-            panels(rows, curves, metric, band, dest/"binned_changes.png", ref_name, delta=True)
+            panels(rows, curves, metric, band, dest/"binned_changes.png", ref_name, delta=True, relative=relative)
         return {}
 
     def cutoffs(bounds):
@@ -211,7 +220,9 @@ def explore(runs, table, curves, out_dir, split, metric, band,
     delta = ap.copy() * np.nan
     for i, ref in board.reference.items():
         if ref:
-            delta.loc[i] = ap.loc[i] - ap.loc[board.index[board.run == ref][0]]
+            baseline = ap.loc[board.index[board.run == ref][0]]
+            delta.loc[i] = _change(ap.loc[i], baseline, relative)
+    board["delta_unit"] = "percent" if relative else "absolute"
     board["score"] = ap[selection].mean(axis=1, skipna=False)
     board["rank"] = board.score.rank(ascending=False, method="min")
     board["mean_delta"] = delta[selection].mean(axis=1, skipna=False)
@@ -228,13 +239,14 @@ def explore(runs, table, curves, out_dir, split, metric, band,
     if effects.empty:
         effects = pd.DataFrame(columns=["run", "reference", "config", "config_key", "changes", "position",
                                         "window", "horizons", "delta"])
+    effects["delta_unit"] = "percent" if relative else "absolute"
     effects.to_csv(out/"parameter_effects.csv", index=False)
-    effects_plot(effects, labels, out/"parameter_effects.png", ref_name)
+    effects_plot(effects, labels, out/"parameter_effects.png", ref_name, unit)
     limit = max(.001, ap.max().max())
     dlimit = max(.001, delta.abs().max().max())
     def maps(rows, dest):
         for values, name, vmax, change in [(ap, "pr_auc", limit, False), (delta, "delta_pr_auc", dlimit, True)]:
-            title = f"Change in AP vs {ref_name}" if change else "Average precision"
+            title = f"Change in AP{unit} vs {ref_name}" if change else "Average precision"
             heatmap(values.loc[rows.index], rows.short, rows.config_group,
                     title + " by cutoff · years relative to diagnosis", dest/f"{name}_heatmap.png", vmax, change)
     maps(board, out)
@@ -245,7 +257,7 @@ def explore(runs, table, curves, out_dir, split, metric, band,
         export_parameters(dest, rows, {run: matrix[run] for run in rows.run if run in matrix})
         maps(rows, dest)
         panels(rows, curves, metric, band, dest/"binned_curves.png", ref_name)
-        panels(rows, curves, metric, band, dest/"binned_changes.png", ref_name, delta=True)
+        panels(rows, curves, metric, band, dest/"binned_changes.png", ref_name, delta=True, relative=relative)
     winners = board[board.score.notna() & (board.score == board.groupby("config_group").score.transform("max"))]
     if not winners.empty:
         heatmap(ap.loc[winners.index], winners.short, winners.config_group, "Highest mean AP in each group",
@@ -253,6 +265,6 @@ def explore(runs, table, curves, out_dir, split, metric, band,
     else:
         (out/"best_per_group.png").unlink(missing_ok=True)
     from .dashboard import write_dashboard
-    write_dashboard(out, board, list(ap), note, split, metric, band, windows, matrix, selected)
+    write_dashboard(out, board, list(ap), note, split, metric, band, windows, matrix, selected, relative)
     print(f"[AP] Open {out / 'report.html'}")
     return dict(leaderboard=board, effects=effects, reference=selected, dashboard=str(out/"report.html"))

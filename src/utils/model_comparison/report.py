@@ -19,7 +19,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
                    axis="case_dt", threshold="youden", metric="roc_auc", upperbound=0,
                    band="pointwise", t_max=0.0, out_dir=None, runs=None, verbose=True,
                    configs_folder="configs/comparison_DL", t_min=-np.inf, score_times=None,
-                   score_window=None, effect_windows=None, reference=None):
+                   score_window=None, effect_windows=None, reference=None, relative=False, exclude_groups=()):
     """Compare every run of `comparison_dir`.
 
     summary   : the summary.pkl metrics of each run, for every censoring horizon, at
@@ -62,9 +62,23 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
     if runs.empty:
         raise FileNotFoundError(f"no runs (…/*_model_results/checkpoints*/v_*/evaluation_on_*/*/posthoc_analysis) "
                                 f"in {comparison_dir}")
+    excluded = {exclude_groups} if isinstance(exclude_groups, str) else set(exclude_groups or ())
+    if excluded:
+        groups = runs["config_group"].fillna("unmapped")
+        unknown = excluded.difference(groups)
+        if unknown:
+            raise ValueError(f"Unknown groups {sorted(unknown)}. Available: {sorted(groups.unique())}")
+        runs = runs.loc[~groups.isin(excluded)].copy()
+        if runs.empty:
+            raise ValueError("Group exclusions removed all runs")
     if out_dir is None:
         out_dir = os.path.join(comparison_dir, "model_comparison", split, modality,
                                f"axis_{axis}", f"threshold_{threshold}")
+        if excluded:
+            from .exploration import _folder
+            out_dir = os.path.join(out_dir, "excluding_" + "_".join(_folder(g) for g in sorted(excluded)))
+        if relative:
+            out_dir = os.path.join(out_dir, "relative")
     os.makedirs(out_dir, exist_ok=True)
     ub = censoring_label(upperbound)
 
@@ -150,7 +164,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
     if axis == "case_dt":
         from .exploration import explore
         result.update(explore(runs, table, binned, out_dir, split, metric, band,
-                              score_times, score_window, effect_windows, t_min, t_max, reference))
+                              score_times, score_window, effect_windows, t_min, t_max, reference, relative))
     return result
 
 

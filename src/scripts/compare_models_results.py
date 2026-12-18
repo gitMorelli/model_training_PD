@@ -44,6 +44,10 @@ def get_args():
     p.add_argument("--t_max", type=float, default=0.0, help="end of binned analysis")
     p.add_argument("--out_dir", type=str, default=None,
                    help="default: <comparison_dir>/model_comparison/<split>/<modality>/axis_<axis>/threshold_<t>")
+    p.add_argument("--relative", action="store_true",
+                   help="show changes as 100 * (value - reference) / reference at each cutoff")
+    p.add_argument("--exclude_groups", nargs="+", action="extend", default=[], metavar="GROUP",
+                   help="omit YAML parent folders from all comparisons, e.g. encoder sampling")
     p.add_argument("--reference", help="run ID (identity/checkpoints/v_40) or YAML and key "
                    "(mixer/pooling.yaml:1). Default: config 0 of each YAML")
     ranking = p.add_mutually_exclusive_group()
@@ -71,7 +75,8 @@ def main():
                    threshold=a.threshold, metric=a.metric, upperbound=a.upperbound,
                    band=a.band, t_max=a.t_max, out_dir=a.out_dir, configs_folder=a.configs_folder,
                    t_min=a.t_min, score_times=a.score_times, score_window=a.score_window,
-                   effect_windows=a.windows, reference=a.reference)
+                   effect_windows=a.windows, reference=a.reference,
+                   relative=a.relative, exclude_groups=a.exclude_groups)
 
 
 if __name__ == "__main__":

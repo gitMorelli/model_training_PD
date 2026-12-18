@@ -2,9 +2,9 @@
 import json
 
 
-def write_dashboard(out, board, horizons, note, split, metric, band, windows, matrix, selected):
+def write_dashboard(out, board, horizons, note, split, metric, band, windows, matrix, selected, relative):
     payload = dict(rows=json.loads(board.to_json(orient="records")), times=horizons, note=note,
-                   windows=windows, parameters=matrix, selected=selected,
+                   windows=windows, parameters=matrix, selected=selected, relative=relative,
                    split=split, onset=f"sustained_{metric}_{band}")
     data = json.dumps(payload, allow_nan=False).replace("<", "\\u003c")
     (out/"report.html").write_text(PAGE.replace("PAYLOAD", data), encoding="utf-8")
@@ -34,12 +34,15 @@ tr:hover td:first-child{background:#e5f1ee}small{display:block;color:#4f656d;mar
 #parameters td.base{background:#dfebf7}
 </style><h1>Prediagnostic model comparison</h1><p id="note"></p>
 <section><label>Reference<select id="reference"></select></label><label>Group<select id="group"></select></label><label>YAML<select id="yaml"></select></label>
+<label>Change units<select id="units"><option value="absolute">Absolute</option>
+<option value="percent">Relative (%)</option></select></label>
 <label>Measure<select id="mode"><option value="AP">Average precision</option>
 <option value="delta">Change vs reference</option>
 <option value="prevalence">Prevalence</option></select></label></section>
+<fieldset id="exclude"><strong>Exclude groups</strong></fieldset>
 <fieldset id="times"><strong>Cutoff (years)</strong></fieldset>
 <small>Click a heading to sort. Select a model to see all changes. The score uses the fixed ranking horizons.
-Blue indicates higher values, red indicates a decrease from the reference. A dash means unavailable.</small>
+Blue indicates higher values, red indicates a decrease from the reference. Relative changes use each cutoff’s reference value. A zero denominator gives a dash.</small>
 <p id="details" aria-live="polite"></p><article><table><thead></thead><tbody></tbody></table></article>
 <h2>Training parameters</h2>
 <section><label>Compare<select id="scope"><option value="groups">Groups</option>
@@ -56,8 +59,10 @@ function options(id,values){
   el(id).replaceChildren(new Option('All',''));
   for(const name of new Set(values)) el(id).add(new Option(name,name));
 }
+const excluded=new Set();
+let included=data.rows;
 function filtered(){
-  return data.rows.filter(r=>!el('group').value||r.config_group===el('group').value);
+  return included.filter(r=>!el('group').value||r.config_group===el('group').value);
 }
 function refresh(){
   options('yaml',filtered().map(r=>r.config));
@@ -65,20 +70,42 @@ function refresh(){
 }
 const byRun=new Map(data.rows.map(row=>[row.run,row]));
 const reference=el('reference');
-reference.add(new Option('Config 0 within each YAML',''));
-for(const r of data.rows) reference.add(new Option(r.short+' · '+r.run,r.run));
-reference.value=data.selected;
+const units=el('units');
+units.value=data.relative?'percent':'absolute';
+const percent=()=>units.value==='percent';
+function formatChange(value){
+  if(value==null)return '—';
+  return percent()?value.toFixed(2)+'%':value.toFixed(3);
+}
+function applyExclusions(){
+  included=data.rows.filter(r=>!excluded.has(r.config_group));
+  const previous=reference.value||'';
+  reference.replaceChildren(new Option('Config 0 within each YAML',''));
+  for(const r of included)reference.add(new Option(r.short+' · '+r.run,r.run));
+  reference.value=included.some(r=>r.run===previous)?previous:'';
+  const scores=included.map(r=>r.score).filter(v=>v!=null).sort((a,b)=>b-a);
+  for(const r of included)r.rank=r.score==null?null:1+scores.indexOf(r.score);
+  const group=el('group').value;
+  options('group',included.map(r=>r.config_group));
+  if(included.some(r=>r.config_group===group))el('group').value=group;
+  options('yaml',filtered().map(r=>r.config));
+  updateReference();
+}
 function mean(values){
   if(!values.length || values.some(x=>x==null))return null;
   return values.reduce((a,b)=>a+b,0)/values.length;
 }
 function updateReference(){
-  for(const r of data.rows){
+  for(const r of included){
     r.reference=reference.value||r.local_reference;
     const ref=byRun.get(r.reference);
     for(const t of data.times){
       const a=r['AP@'+t], b=ref?.['AP@'+t];
-      r['delta@'+t]=a==null||b==null?null:a-b;
+      let change=null;
+      if(a!=null && b!=null && !(percent() && b===0)){
+        change=percent()?100*(a-b)/b:a-b;
+      }
+      r['delta@'+t]=change;
     }
     const selected=data.windows.Selection.map(t=>r['delta@'+t]);
     r.mean_delta=mean(selected);
@@ -146,14 +173,14 @@ function renderParameters(rows){
 function describe(r){
   const intervals=Object.entries(data.windows).map(([name,times])=>{
     const value=mean(times.map(t=>r['delta@'+t]));
-    return name+' '+(value==null?'—':value.toFixed(3));
+    return name+' '+formatChange(value);
   });
   el('details').textContent=r.label+' · '+r.run+' · '+data.onset+' = '+(r[data.onset]??'—')
     +(intervals.length?' · Mean ΔAP '+intervals.join(' · '):'');
 }
 function draw(){
   const mode=el('mode').value;
-  const times=[...document.querySelectorAll('input:checked')].map(x=>x.value);
+  const times=[...document.querySelectorAll('#times input:checked')].map(x=>x.value);
   const fields=['short','rank','score','mean_delta','worst_delta',...times.map(t=>mode+'@'+t)];
   if(!fields.includes(sort)){sort='score';ascending=false}
   const labels=['Model','Rank','Score','Mean Δ','Worst Δ',...times.map(t=>t==='inf'?'All':t)];
@@ -174,14 +201,16 @@ function draw(){
     return ascending?diff:-diff;
   });
   if(rows.length)describe(rows[0]);
+  else el('details').textContent='Include a group to view its models.';
   renderParameters(rows);
-  const max=Math.max(.001,...data.rows.flatMap(r=>data.times.map(t=>Math.abs(r[mode+'@'+t]||0))));
+  const max=Math.max(.001,...included.flatMap(r=>data.times.map(t=>Math.abs(r[mode+'@'+t]||0))));
   for(const r of rows){
     const tr=body.insertRow();
     tr.onclick=()=>describe(r);
     fields.forEach((k,i)=>{
       const cell=tr.insertCell(),v=r[k];
-      cell.textContent=v==null?'—':i<2?v:v.toFixed(3);
+      const isChange=i===3||i===4||(i>=5 && mode==='delta');
+      cell.textContent=isChange?formatChange(v):v==null?'—':i<2?v:v.toFixed(3);
       cell.title=r.label;
       if(i>=5 && v!=null){
         const scale=Math.abs(v)/max;
@@ -198,11 +227,24 @@ for(const t of data.times){
   box.type='checkbox';box.value=t;box.checked=true;box.onchange=draw;
   label.append(box,t==='inf'?'All':t);el('times').append(label);
 }
+for(const group of new Set(data.rows.map(r=>r.config_group))){
+  const label=document.createElement('label'), box=document.createElement('input');
+  box.type='checkbox';
+  box.onchange=()=>{
+    if(box.checked)excluded.add(group);
+    else excluded.delete(group);
+    applyExclusions();
+  };
+  label.append(box,group);
+  el('exclude').append(label);
+}
+units.onchange=updateReference;
 reference.onchange=updateReference;
 el('scope').onchange=draw;
 el('search').oninput=draw;
-options('group',data.rows.map(r=>r.config_group));
+
 el('group').onchange=refresh;el('yaml').onchange=draw;el('mode').onchange=draw;
+applyExclusions();
+reference.value=data.selected;
 updateReference();
-refresh();
 </script></html>"""
