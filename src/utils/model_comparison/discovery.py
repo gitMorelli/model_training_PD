@@ -71,8 +71,14 @@ def _run_configs(comparison_dir, configs_folder):
         if key is None and uid in legacy:
             path, key = legacy[uid]
             config = Path(path).relative_to(root).as_posix()
-        if not config and entry.get("configs_file"):
-            config = Path(entry["configs_file"]).name
+        # A group can itself be the training root, leaving only a bare YAML name.
+        source = entry.get("configs_file")
+        if not config and source:
+            config = Path(source).name
+        if config and not Path(config).parent.name:
+            group = Path(source).parent.name if source else root.name
+            if group:
+                config = (Path(group) / config).as_posix()
         path = (Path(comparison_dir) / folder).resolve()
         if path in configs:
             print(f"[WARNING] multiple progress entries for {folder}, omitting configuration")
@@ -83,7 +89,7 @@ def _run_configs(comparison_dir, configs_folder):
 
 
 def find_runs(comparison_dir, max_label_keys=4, configs_folder="configs/comparison_DL"):
-    """One row per run: run (id), label, config, config_key, model, checkpoints, version, run_dir,
+    """One row per run: run (id), label, config_group, config, config_key, model, checkpoints, version, run_dir,
     differences ({key: value} of the settings that are not the same in every run)
     and exp_params. Sorted by model, checkpoints folder and version."""
     configs = _run_configs(comparison_dir, configs_folder)
@@ -97,12 +103,13 @@ def find_runs(comparison_dir, max_label_keys=4, configs_folder="configs/comparis
         ckpt = os.path.basename(os.path.dirname(run_dir))
         model = os.path.basename(os.path.dirname(os.path.dirname(run_dir)))[:-len("_model_results")]
         config, key = configs.get(Path(run_dir).resolve(), (None, None))
-        rows.append(dict(config=config, config_key=None if key is None else str(key),
+        rows.append(dict(config_group=Path(config).parent.name if config else None,
+                         config=config, config_key=None if key is None else str(key),
                          run=f"{model}/{ckpt}/v_{m.group(1)}", model=model, checkpoints=ckpt,
                          version=int(m.group(1)), run_dir=run_dir,
                          exp_params=_load_exp_params(run_dir)))
     if not rows:
-        return pd.DataFrame(columns=["run", "label", "config", "config_key", "model", "checkpoints", "version", "run_dir",
+        return pd.DataFrame(columns=["run", "label", "config_group", "config", "config_key", "model", "checkpoints", "version", "run_dir",
                                      "differences", "exp_params"])
     runs = pd.DataFrame(rows).sort_values(["model", "checkpoints", "version"]).reset_index(drop=True)
 
@@ -126,4 +133,4 @@ def find_runs(comparison_dir, max_label_keys=4, configs_folder="configs/comparis
                 if k != "model"][:max_label_keys]
         return head + (": " + ", ".join(diff) if diff else "")
     runs["label"] = runs.apply(label, axis=1)
-    return runs[["run", "label", "config", "config_key", "model", "checkpoints", "version", "run_dir", "differences", "exp_params"]]
+    return runs[["run", "label", "config_group", "config", "config_key", "model", "checkpoints", "version", "run_dir", "differences", "exp_params"]]

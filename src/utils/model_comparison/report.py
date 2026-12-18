@@ -58,6 +58,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
             missing.append((r["run"], "no post-hoc results"))
             continue
         identity = {"run": r["run"], "label": r["label"],
+                    "config_group": r.get("config_group"),
                     "config": r.get("config"), "config_key": r.get("config_key")}
         row = identity.copy()
         row.update({f"cfg.{k}": v for k, v in r["differences"].items()})
@@ -87,7 +88,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
         table_rows.append(row)
 
     table = pd.DataFrame(table_rows)
-    info_cols = ["run", "label", "config", "config_key"]
+    info_cols = ["run", "label", "config_group", "config", "config_key"]
     long = pd.DataFrame(long_rows, columns=info_cols + ["censoring", "metric", "value"])
 
     # column order: run info, config differences, summary metrics by horizon, separation
