@@ -9,6 +9,7 @@ file your old `write_log` function wrote to:
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import logging
 from typing import Callable
 
@@ -36,6 +37,20 @@ def attach_write_log(write_log: Callable[[str], None], level=logging.INFO,
     logger.addHandler(handler)
     logger.setLevel(min(logger.level or level, level))
     return handler
+
+
+@contextmanager
+def training_log(write_log: Callable[[str], None]):
+    """Route package messages to one fit, even when a comparison continues after failure."""
+    logger = logging.getLogger(PACKAGE_LOGGER)
+    previous_level = logger.level
+    handler = attach_write_log(write_log)
+    try:
+        yield
+    finally:
+        logger.removeHandler(handler)
+        handler.close()
+        logger.setLevel(previous_level)
 
 
 def rank_zero_logger(name: str):

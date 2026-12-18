@@ -44,8 +44,9 @@ from src.utils.image_processing import ALL,NO_AUG,PHOTO_ONLY,GEOM_ONLY
 from src.utils.tabular_data_utils import preprocess_PD_csv, _manage_cases_selected_as_controls
 from src.utils.training_utils import get_input_modality
 
+from src.utils.training_utils.pd_training.logging_utils import training_log
 from src.utils.training_utils import (DataShape, EvalConfig, LossConfig, OptimConfig, RiskConfig, SchedulerConfig,
-                         PDClassificationModule, PDRiskModule, attach_write_log,
+                         PDClassificationModule, PDRiskModule,
                          default_callbacks, trainer_kwargs,
                          set_automatic_hyperparameters, get_optimization_groups)
 from src.utils.training_utils.pd_training.callbacks.smoothing import SmoothedMetric, split_smoothed_metric
@@ -160,25 +161,26 @@ def main(cfg = None, source_path=None):
     if exp_params['debug_imgs']:
         debug(train_loader,val_loader,exp_params, parallel_run_ext=parallel_run_ext)
     
-    lit_model, shape, eval_cfg = litmodel_initialization(model,counts,write_log,define_optimization_groups,exp_params, exclusion_set, VERBOSE)
+    with training_log(write_log):
+        lit_model, shape, eval_cfg = litmodel_initialization(model,counts,write_log,define_optimization_groups,exp_params, exclusion_set, VERBOSE)
 
-    trainer, metrics_tracker = trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg,
-                                                  pattern_sampler=pattern_sampler, parallel_run_ext=parallel_run_ext)
-    
-    exp_params['timestamp'] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
-    exp_params['best_epoch'] = "N/A (Cancelled)"
-    exp_params['best_val_loss'] = "N/A (Cancelled)"
-    exp_params['best_val_acc'] = "N/A (Cancelled)"
-    exp_params['best_train_acc'] = "N/A (Cancelled)"
-    exp_params['current_version'] = current_version
+        trainer, metrics_tracker = trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg,
+                                                      pattern_sampler=pattern_sampler, parallel_run_ext=parallel_run_ext)
 
-    '''it = iter(train_loader)
-    for _ in range(60): next(it)
-    t = time.time()
-    for _ in range(300): next(it)
-    print("pre-fit time per dataloader:", (time.time() - t) / 300)'''
+        exp_params['timestamp'] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
+        exp_params['best_epoch'] = "N/A (Cancelled)"
+        exp_params['best_val_loss'] = "N/A (Cancelled)"
+        exp_params['best_val_acc'] = "N/A (Cancelled)"
+        exp_params['best_train_acc'] = "N/A (Cancelled)"
+        exp_params['current_version'] = current_version
 
-    trainer.fit(lit_model, train_dataloaders=train_loader, val_dataloaders=val_loader)
+        '''it = iter(train_loader)
+        for _ in range(60): next(it)
+        t = time.time()
+        for _ in range(300): next(it)
+        print("pre-fit time per dataloader:", (time.time() - t) / 300)'''
+
+        trainer.fit(lit_model, train_dataloaders=train_loader, val_dataloaders=val_loader)
     
     # If it finishes successfully, update the metrics dictionary with the real values
     exp_params["best_epoch"] = metrics_tracker.best_epoch
@@ -528,7 +530,6 @@ def debug(train_dataloader,val_dataloader,exp_params, parallel_run_ext=""):
 def litmodel_initialization(model, counts,write_log, define_optimization_groups,exp_params, exclusion_set, verbose):
     additional_kwargs={
     }
-    attach_write_log(write_log)   # once, before building the module
     
     if exp_params['grouped']:
         raise NotImplementedError("Grouped training is not implemented in this version of the code.")
