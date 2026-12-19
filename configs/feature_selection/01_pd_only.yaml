@@ -1,0 +1,5 @@
+description: PD-specific features only
+by_name:
+  groups: [pd]
+data_driven:
+  drop_constant: true

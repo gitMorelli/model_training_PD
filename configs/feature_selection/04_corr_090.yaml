@@ -1,0 +1,4 @@
+description: all features, correlated pairs removed (|r| > 0.90)
+data_driven:
+  drop_constant: true
+  max_corr: 0.90

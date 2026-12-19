@@ -1,0 +1,5 @@
+description: generic features only
+by_name:
+  groups: [generic]
+data_driven:
+  drop_constant: true

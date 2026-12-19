@@ -1,0 +1,3 @@
+description: all features, only constant ones removed (baseline)
+data_driven:
+  drop_constant: true
