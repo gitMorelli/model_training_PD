@@ -73,7 +73,7 @@ params = {
     "rep_dtype": "float32",
     "selected_modalities": ["X","number","hand","hand_sentences_full"],#hand_sentences_full, hand, X, number, number_random
     #automatically set to [X_original, number_original, hand_original] if pattern_sampler==none, otherwise to these
-    "drop_cols": ['median'], #[list of aggregate columns to drop], ['median']
+    "drop_cols": [],#['median'], #[list of aggregate columns to drop], ['median']
 
     "censor_time": "+5y",                 # training only; upper bound included
     "validation_censor_time": "pre_diagnosis",
