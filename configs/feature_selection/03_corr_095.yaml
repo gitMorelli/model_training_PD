@@ -1,0 +1,4 @@
+description: all features, near-duplicates removed (|r| > 0.95)
+data_driven:
+  drop_constant: true
+  max_corr: 0.95

@@ -19,6 +19,7 @@ with the final model. Predictions are saved like PD_model_evaluation.py does:
     python -u -m src.scripts.t_on_representations_cv
 """
 import argparse
+import copy
 import json
 import os
 import sys
@@ -36,6 +37,8 @@ from src.utils.rep_training import (RowLayout, copy_summary, cross_validate_sear
                                     subsample_persons)
 from src.utils.rep_training.configs import load_search_space, save_used_configs
 from src.utils.rep_training.data import load_long_df, next_version_dir, prepare_window_df, save_pickle
+from src.utils.rep_training.explore import (explore_feature_selection, load_selection_options,
+                                            save_exploration)
 from src.utils.rep_training.predictions import (per_step_predictions, predict_split,
                                                 save_evaluation, save_exp_params)
 from src.utils.training_utils import apply_model_requirements, get_holdout_config
@@ -143,6 +146,17 @@ params = {
     "importance_group_by": "prop",        # prop | key | column
     "importance_repeats": 10,
 
+    # ---- count what feature-selection options keep (no training) ---------------
+    # With enabled (or --explore_selection [folder]) the script only prepares the data
+    # with the parameters above and applies every option of config_dir (one YAML file
+    # each, see configs/feature_selection/README.md) to the training split. Results:
+    # <features folder>/feature_selection/v_N/summary.txt (+ summary.csv, details/).
+    "explore_selection": {
+        "enabled": False,
+        "config_dir": "configs/feature_selection",
+        "row_level": "modality",    # default matrix for the data-driven steps
+    },
+
     # ---- quick test on the real data, without the full search ---------------
     # Runs the whole script (loading, masking, copies, CV, final fit, analysis) on a
     # fraction of the persons, with few folds and few configs. Also: --debug.
@@ -174,6 +188,13 @@ def main():
 
     params['input_file_path'] = load_FE_files(params["type_of_repr"], params["model"])
     params["source_path"] = os.path.dirname(params['input_file_path'])
+    if args.explore_selection is not None:
+        params["explore_selection"]["enabled"] = True
+        if args.explore_selection:
+            params["explore_selection"]["config_dir"] = args.explore_selection
+    if params["explore_selection"]["enabled"]:
+        run_selection_exploration(dbg)     # prepares the data, counts, no training
+        return
     config_paths = {}
     if params["mode"] == "cv":     # load (and check) the YAML before the slow data loading
         params["search_space"], config_paths = load_search_space(
@@ -297,12 +318,57 @@ def main():
         print(f"results saved to {save_dir} | total {time.time() - start:.1f}s")
 
 
+def run_selection_exploration(dbg=None):
+    """Prepare the data with the current parameters and count what every option of
+    params["explore_selection"]["config_dir"] keeps; writes a report next to the features."""
+    cfg = params["explore_selection"]
+    options = load_selection_options(cfg["config_dir"])   # fail before the slow loading
+    print(f"[explore] {len(options)} options from {cfg['config_dir']}: {list(options)}")
+    # every option starts from all features: no by-name filter while loading
+    p = copy.deepcopy(params)
+    p["feature_selection"] = {**(p.get("feature_selection") or {}), "by_name": None}
+    start = time.time()
+    raw_df, prop_names = load_long_df(p, verbose=VERBOSE)
+    if prop_names is None:
+        raise ValueError("feature-selection exploration needs named features "
+                         "(type_of_repr='feature')")
+    if dbg:
+        raw_df = subsample_persons(raw_df, dbg["frac_persons"], p["seed"], p["person_sep"],
+                                   class_col=p["class_col"])
+    train_df = prepare_window_df(raw_df[raw_df["split"] == "train"], p, p["censor_time"])
+    print(f"----- > data ready in {time.time() - start:.1f}s", flush=True)
+
+    summary, details = explore_feature_selection(
+        train_df, prop_names, options, class_col=p["class_col"], copy_col=p["copy_col"],
+        default_row_level=cfg.get("row_level", "modality"), seed=p["seed"])
+    out_dir = next_version_dir(os.path.join(params["source_path"], "feature_selection"))
+    n_subj = train_df.loc[train_df["copy"] == 0, "subject_id"].nunique() \
+        if "copy" in train_df else train_df["subject_id"].nunique()
+    context = {
+        "features": params["input_file_path"],
+        "options from": os.path.abspath(cfg["config_dir"]),
+        "data": f"train split, copy 0: {n_subj} subjects" + (" (DEBUG subsample)" if dbg else ""),
+        "modalities": list(p["selected_modalities"]),
+        "drop_cols": p.get("drop_cols"),
+        "censor_time": p.get("censor_time"),
+        "mask_features": p.get("mask_features"),
+    }
+    path = save_exploration(out_dir, summary, details, options, context)
+    print(open(path).read())
+    print(f"[explore] report saved to {out_dir} | total {time.time() - start:.1f}s")
+
+
 def load_args() -> dict:
     parser = argparse.ArgumentParser()
     parser.add_argument("--num_workers", type=int, default=None,
                         help="set params['n_jobs'] to this value (overrides config)")
     parser.add_argument("--resume", type=str, default=None,
                         help="run folder of an interrupted cv run to continue")
+    parser.add_argument("--explore_selection", nargs="?", const="", default=None,
+                        metavar="FOLDER",
+                        help="only prepare the data and count what the feature-selection "
+                             "options of FOLDER (default params['explore_selection']"
+                             "['config_dir']) keep; no training")
     parser.add_argument("--search_space", type=str, default=None,
                         help="name of configs/cross_val/search_spaces/<name>.yaml (or a path)")
     parser.add_argument("--debug", action="store_true",

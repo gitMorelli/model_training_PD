@@ -1,0 +1,5 @@
+description: near-duplicates removed, then the 200 that best separate the classes
+data_driven:
+  drop_constant: true
+  max_corr: 0.95
+  top_k: 200

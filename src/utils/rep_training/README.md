@@ -15,6 +15,7 @@ rep_training/
   selection.py    feature selection: by name (handwriting_features registry), data driven
   configs.py      search spaces / model grids from configs/cross_val/*.yaml
   predictions.py  final-model predictions saved like PD_model_evaluation (per_step_predictions.csv)
+  explore.py      counts what each feature-selection option keeps (--explore_selection)
   search.py       expand_search_space, cross_validate_search, fit_and_evaluate
   importance.py   permutation importance on subject-level PR-AUC
   data.py         load / balance / reshape / mask / label (from archive/t_on_representations.py)
@@ -22,6 +23,7 @@ rep_training/
   tests/pattern_copies_test.py   pattern-sampler copies + train_on="copies"
   tests/resume_test.py           interrupt a checkpointed search and resume it
   tests/selection_predictions_test.py   feature selection + saved predictions
+  tests/explore_test.py                 feature-selection exploration report
 ```
 
 ## Row levels
@@ -126,6 +128,14 @@ between. Adding values to the search space is fine: only the new configurations 
   columns) are kept or dropped, context columns always stay. The final model's choice
   is saved in `selected_features.csv`; `cv_results.csv` has `selected_properties_mean`.
   The settings are part of the checkpoint: a resume with other settings is refused.
+
+### Comparing selection options without training
+
+`python -u -m src.scripts.t_on_representations_cv --explore_selection [folder]` (or
+`params["explore_selection"]["enabled"]`) prepares the data with the script's current
+parameters, applies every option of `configs/feature_selection/` (one YAML file each)
+to the training split (copy 0), and writes `summary.txt`, `summary.csv` and
+`details/<option>.csv` to `<features folder>/feature_selection/v_N/`. No training.
 
 ## Search-space configs
 
