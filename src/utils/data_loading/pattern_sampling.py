@@ -260,8 +260,8 @@ class PatternSampler:
         value = int(self._epoch.value)
         if value < 0:
             if not getattr(self, "_warned_epoch", False):
-                print("[pattern sampler] warning: epoch never set (is the SamplerEpoch callback missing?); "
-                      "using epoch 0, so the control rotation does not advance", flush=True)
+                print("[pattern sampler] warning: epoch never set (is the SamplerEpoch callback missing, "
+                      "or was the train loader read before the trainer was built?); using epoch 0 until it is set", flush=True)
                 self._warned_epoch = True
             return 0
         return value
