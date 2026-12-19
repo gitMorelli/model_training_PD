@@ -316,7 +316,8 @@ def _fit_predict_fold(X, y, uid, is_orig, copy_rows, tr_idx, eval_X, te_idx, mod
                             feature_selection=feature_selection)
         p = predict_positive_proba(pipe, eval_X[te_idx]) if len(te_idx) else np.empty(0)
         sel = pipe.named_steps.get("select")
-        return p, time.time() - t0, None, (sel.n_selected_ if sel is not None else None)
+        ns = None if sel is None else (sel.n_selected_, sel.n_selected_properties_)
+        return p, time.time() - t0, None, ns
     except Exception as e:  # recorded, the search goes on
         return None, time.time() - t0, f"{type(e).__name__}: {e}", None
 
@@ -350,7 +351,8 @@ def _score_config(cfg, i, fk, splits, fold_out, eval_rows, fold_subjects):
            "n_failed_folds": len(errors),
            "error": errors[0] if errors else None,
            "fit_seconds": round(secs, 2),
-           "selected_properties_mean": float(np.mean(n_sel)) if n_sel else None}
+           "selected_units_mean": float(np.mean([u for u, _ in n_sel])) if n_sel else None,
+           "selected_properties_mean": float(np.mean([q for _, q in n_sel])) if n_sel else None}
     oof = None
     if errors:
         rec.update(mean_pr_auc=np.nan, std_pr_auc=np.nan, pooled_pr_auc=np.nan,
@@ -716,8 +718,11 @@ def fit_and_evaluate(
                         feature_selection=feature_selection)
     sel = pipe.named_steps.get("select")
     if sel is not None and verbose:
-        print(f"[final] feature selection kept {sel.n_selected_} of {sel.n_properties_} "
-              f"properties ({len(sel.keep_cols_)} of {sel.n_features_in_} columns)")
+        unit_txt = ("" if sel.unit_used_ == "property" else
+                    f"{sel.n_selected_} of {sel.n_units_} (modality, property) pairs, ")
+        print(f"[final] feature selection kept {unit_txt}{sel.n_selected_properties_} of "
+              f"{sel.n_properties_} properties ({len(sel.keep_cols_)} of {sel.n_features_in_} "
+              f"columns)")
     p = predict_positive_proba(pipe, rows_ev.X)
     if verbose:
         print(f"[final] fitted on {rows_tr.n_rows} rows in {time.time() - t0:.1f}s, "

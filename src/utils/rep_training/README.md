@@ -122,11 +122,22 @@ between. Adding values to the search space is fine: only the new configurations 
   names) from `src/utils/handwriting_features`. Every column (`hf_cell_<key>_<red>`,
   `hf_hist_<feature>_<i>`, ...) is resolved to its registered feature, whatever
   reductions / histogram sizes were extracted. Applied once in `prepare_long_df`.
-* `data_driven`: `drop_constant`, `max_corr`, `top_k` (int or fraction). A
+  `per_modality: {number: {groups: [pd]}}` adds rules for single modalities: the
+  properties they exclude are blanked (NaN) in that modality's vectors only, so e.g.
+  `number` uses only PD features while `X` keeps everything.
+* `data_driven`: `drop_constant`, `max_corr`, `top_k` (int or fraction), `unit`. A
   `PropertySelector` is the first pipeline step, so it is fitted on the training rows of
-  every fold and of the final fit; whole properties (all their questionnaire / modality
-  columns) are kept or dropped, context columns always stay. The final model's choice
-  is saved in `selected_features.csv`; `cv_results.csv` has `selected_properties_mean`.
+  every fold and of the final fit; context columns always stay.
+  * `unit: property` (default): whole properties (all their questionnaire / modality
+    columns) are kept or dropped; the score is averaged over the modalities.
+  * `unit: modality_property`: (modality, property) pairs are scored, pruned and counted
+    separately, so a property can be kept for `X` and dropped for `number`; `top_k`
+    counts pairs, `max_corr` also compares the same property across modalities. Needs
+    columns per modality (subject `concat` / `mod`, questionnaire `concat`); with
+    modality-level rows or `mean` it falls back to `property` with a warning.
+
+  The final model's choice is saved in `selected_features.csv`; `cv_results.csv` has
+  `selected_units_mean` and `selected_properties_mean`.
   The settings are part of the checkpoint: a resume with other settings is refused.
 
 ### Comparing selection options without training
