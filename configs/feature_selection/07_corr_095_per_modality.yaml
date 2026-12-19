@@ -1,0 +1,5 @@
+description: near-duplicates removed per (modality, property) pair
+data_driven:
+  drop_constant: true
+  max_corr: 0.95
+  unit: modality_property      # a property can stay for one modality and go for another

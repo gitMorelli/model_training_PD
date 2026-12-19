@@ -115,6 +115,8 @@ params = {
             "include": None,        # e.g. ["pd_pdad", "zones"]
             "exclude": None,        # e.g. ["trends"]
             "keep_unmatched": False,  # keep columns no registered feature produces (hf_status, ...)
+            "per_modality": None,   # e.g. {"number": {"groups": ["pd"]}}: extra rules for one
+                                    # modality (excluded properties are blanked there only)
         },
         # data-driven, fitted on the training rows of every CV fold and of the final fit
         # (held-out rows never choose features); whole properties are kept or dropped
@@ -122,6 +124,10 @@ params = {
             "drop_constant": True,  # properties without variation
             "max_corr": 0.95,       # e.g. 0.95: of two properties more correlated, keep one
             "top_k": None,          # e.g. 100 or 0.2: properties that best separate the classes
+            "unit": "property",     # or "modality_property": select (modality, property)
+                                    # pairs, so a property can stay for X and go for number
+                                    # (needs columns per modality: subject concat / mod,
+                                    # questionnaire concat; else falls back to property)
         },
     },
 

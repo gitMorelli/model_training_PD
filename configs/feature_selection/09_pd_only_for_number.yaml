@@ -1,0 +1,6 @@
+description: all features, but only the PD ones for the number task
+by_name:
+  per_modality:
+    number: {groups: [pd]}     # modality names as in the data (X, number, hand, ...)
+data_driven:
+  drop_constant: true

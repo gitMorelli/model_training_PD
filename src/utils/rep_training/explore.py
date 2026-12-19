@@ -5,31 +5,38 @@ Every YAML file of a folder (default configs/feature_selection/) is one option:
     description: PD features, without near-duplicates      # optional
     by_name:                     # as params["feature_selection"]["by_name"]
       groups: [pd]
+      per_modality:              # optional extra rules for single modalities
+        number: {groups: [pd]}
     data_driven:                 # as params["feature_selection"]["data_driven"]
       drop_constant: true
       max_corr: 0.95
       top_k: null
+      unit: property             # or modality_property
     data:                        # matrix the data-driven steps look at (optional)
-      row_level: modality        # modality (default): one row per (subject, q, modality)
-      combine: none              # subject / questionnaire levels as in the search space
+      row_level: modality        # default: modality for unit=property,
+      combine: none              # questionnaire/concat for unit=modality_property
 
-All options are applied to the same data: the training split (copy 0) prepared with
-the script's current parameters. The data-driven steps are fitted once on all those
-rows; in training they are fitted again in every fold, so counts there can differ a
-little (top_k is fixed; max_corr / drop_constant can vary by fold).
+Each option goes through the same steps as in training: the by-name rules on the
+training split (copy 0) prepared with the script's current parameters, the design
+matrix, then the data-driven steps, fitted once on all those rows (in training they
+are refitted in every fold, so counts there can differ a little).
+
+Units: a property (all its modalities together) or, when an option uses
+unit=modality_property or per-modality rules, a (modality, property) pair.
 
 Output, in a new folder (e.g. <features folder>/feature_selection/v_N/):
-    summary.txt                 readable tables: counts per option, kept features by
-                                group and by family
+    summary.txt                 readable tables: counts per option, kept by group, by
+                                modality and by family
     summary.csv                 the per-option counts
-    details/<option>.csv        every property: feature, group, family, missing
-                                fraction, score, kept, why it was dropped
+    details/<option>.csv        every unit: modality, property, feature, group, family,
+                                missing fraction, score, kept, why it was dropped
     configs/<option>.yaml       copies of the option files
 """
 import json
 import os
 import shutil
 import time
+import warnings
 from pathlib import Path
 from typing import Optional
 
@@ -38,12 +45,13 @@ import pandas as pd
 import yaml
 
 from .rows import RowLayout, build_rows, originals
-from .selection import (BY_NAME_KEYS, PropertySelector, by_name_active, check_data_driven,
-                        data_driven_active, property_of, resolve_feature_columns,
-                        select_by_name)
+from .selection import (PropertySelector, apply_name_selection, by_name_active, check_by_name,
+                        check_data_driven, data_driven_active,
+                        name_selection_units, resolve_feature_columns)
 
 CONFIG_DIR = Path(__file__).resolve().parents[3] / "configs" / "feature_selection"
 OPTION_KEYS = ("description", "by_name", "data_driven", "data")
+PAIR_UNIT = "modality x property"
 
 
 def load_selection_options(folder=None) -> dict:
@@ -57,10 +65,11 @@ def load_selection_options(folder=None) -> dict:
         unknown = set(cfg) - set(OPTION_KEYS)
         if unknown:
             raise KeyError(f"{path}: unknown keys {sorted(unknown)}; use {list(OPTION_KEYS)}")
-        bad = set(cfg.get("by_name") or {}) - set(BY_NAME_KEYS)
-        if bad:
-            raise KeyError(f"{path}: by_name: unknown keys {sorted(bad)}; use {BY_NAME_KEYS}")
-        check_data_driven(cfg.get("data_driven"))
+        try:
+            check_by_name(cfg.get("by_name"))
+            check_data_driven(cfg.get("data_driven"))
+        except (KeyError, ValueError, TypeError) as e:
+            raise type(e)(f"{path}: {e}") from None
         options[path.stem] = {**cfg, "_path": str(path)}
     if not options:
         raise FileNotFoundError(f"no .yaml files in {folder}")
@@ -72,6 +81,17 @@ def _describe(d: Optional[dict]) -> str:
     return ", ".join(f"{k}={v}" for k, v in d.items()) if d else "-"
 
 
+def _missing(df: pd.DataFrame, props) -> dict:
+    """Missing fraction of every property, per modality ({(mod, prop)}) and overall ({"*"})."""
+    out, total = {}, []
+    for m, g in df.groupby("modality", sort=False):
+        R = np.isnan(np.stack(g["rep"].to_numpy()).astype(float))
+        total.append(R)
+        out.update({(m, p): float(v) for p, v in zip(props, R.mean(axis=0))})
+    out["*"] = dict(zip(props, np.vstack(total).mean(axis=0).tolist()))
+    return out
+
+
 def explore_feature_selection(df: pd.DataFrame, prop_names, options: dict, *, class_col: str,
                               id_col: str = "subject_id", copy_col: str = "copy",
                               split: str = "train", default_row_level: str = "modality",
@@ -80,90 +100,115 @@ def explore_feature_selection(df: pd.DataFrame, prop_names, options: dict, *, cl
     part = originals(df[df["split"] == split], copy_col)
     if part.empty:
         raise ValueError(f"no rows in split {split!r}")
-    layout = RowLayout.from_df(part, prop_names)
-    props = list(layout.prop_names)
-    registry = resolve_feature_columns(props).set_index("column")
-    n_blocks = len(layout.qs) * len(layout.modalities)
+    props = list(prop_names)
+    base_layout = RowLayout.from_df(part, props)
+    modalities = list(base_layout.modalities)
+    n_q = len(base_layout.qs)
+    registry = resolve_feature_columns(props).set_index("column")[["feature", "group", "family"]]
 
-    matrices = {}
+    cache = {}
 
-    def matrix(row_level, combine):
-        key = (row_level, combine)
-        if key not in matrices:
+    def matrix(by_name, row_level, combine):
+        key = (json.dumps(by_name or {}, sort_keys=True, default=str), row_level, combine)
+        if key not in cache:
             t0 = time.time()
-            rs = build_rows(part, layout, row_level, combine, False, class_col=class_col,
-                            id_col=id_col, copy_col=copy_col)
-            prop_of_col = np.array([property_of(n) for n in rs.names], dtype=object)
-            miss = pd.Series(np.isnan(rs.X).mean(axis=0)).groupby(prop_of_col).mean()
-            matrices[key] = (rs, prop_of_col, miss)
+            dfo, po = (apply_name_selection(part, props, by_name, verbose=False)
+                       if by_name_active(by_name) else (part, props))
+            rs = build_rows(dfo, RowLayout.from_df(dfo, po), row_level, combine, False,
+                            class_col=class_col, id_col=id_col, copy_col=copy_col)
+            cache[key] = (rs, _missing(dfo, po))
             if verbose:
                 print(f"[explore] {row_level}/{combine} matrix: {rs.X.shape[0]} rows x "
                       f"{rs.X.shape[1]} columns ({time.time() - t0:.0f}s)")
-        return matrices[key]
+        return cache[key]
 
     rows, details = [], {}
     for name, opt in options.items():
         t0 = time.time()
         by_name = opt.get("by_name") or {}
-        dd = opt.get("data_driven") or {}
+        dd = dict(opt.get("data_driven") or {})
+        unit = dd.get("unit", "property")
         data = opt.get("data") or {}
-        row_level = data.get("row_level", default_row_level)
+        row_level = data.get("row_level", "questionnaire" if unit == "modality_property"
+                             else default_row_level)
         combine = data.get("combine", "none" if row_level == "modality" else "concat")
+        pairs = unit == "modality_property" or bool(by_name.get("per_modality"))
         rec = {"option": name, "description": opt.get("description", ""),
                "by_name": _describe(by_name), "data_driven": _describe(dd),
-               "matrix": f"{row_level}/{combine}", "properties_total": len(props),
+               "matrix": f"{row_level}/{combine}",
+               "unit": PAIR_UNIT if pairs else "property",
+               "properties_total": len(props),
                "features_total": int(registry["feature"].nunique())}
         try:
-            # by name
-            if by_name_active(by_name):
-                keep, _ = select_by_name(props, verbose=False,
-                                         **{k: v for k, v in by_name.items() if k in BY_NAME_KEYS})
-            else:
-                keep = np.ones(len(props), dtype=bool)
-            after_name = [p for p, k in zip(props, keep) if k]
-            det = pd.DataFrame({"property": props})
-            det = det.join(registry[["feature", "group", "family"]], on="property")
-            det["kept"] = keep
-            det["reason"] = np.where(keep, "", "by_name")
+            # by name: which units survive the name rules
+            units = name_selection_units(props, modalities, by_name)
+            if not pairs:            # same answer for every modality: one row per property
+                units = units.drop_duplicates("property").assign(modality="*")
+            units["unit"] = np.where(units["modality"] == "*", units["property"],
+                                     units["modality"] + "|" + units["property"])
+            det = units.join(registry, on="property").reset_index(drop=True)
+            det["kept"] = det["kept_by_name"].astype(bool)
+            det["reason"] = np.where(det["kept"], "", "by_name")
             det["score"] = np.nan
 
-            # data driven, on the chosen matrix
-            rs, prop_of_col, miss = matrix(row_level, combine)
-            det["missing_frac"] = det["property"].map(miss)
-            rec.update(after_by_name=len(after_name), dropped_constant=0, dropped_corr=0,
-                       dropped_top_k=0)
+            # the matrix and the missing fraction of every unit
+            rs, miss = matrix(by_name, row_level, combine)
+            if pairs:
+                det["missing_frac"] = [miss.get((m, p_), np.nan)
+                                       for m, p_ in zip(det["modality"], det["property"])]
+            else:
+                det["missing_frac"] = det["property"].map(miss["*"])
+
+            # data driven
+            rec.update(units_total=len(det), after_by_name=int(det["kept"].sum()),
+                       dropped_constant=0, dropped_corr=0, dropped_top_k=0)
             if data_driven_active(dd):
-                cols = np.flatnonzero(np.isin(prop_of_col, after_name) | pd.isna(prop_of_col))
-                sel = PropertySelector(names=rs.names[cols], random_state=seed, **dd)
-                sel.fit(rs.X[:, cols], rs.y)
-                r = sel.report_.set_index("property")
-                det = det.set_index("property")
-                det.loc[r.index, "score"] = r["score"]
-                dropped = r.index[~r["kept"]]
-                det.loc[dropped, "kept"] = False
-                det.loc[dropped, "reason"] = r.loc[dropped, "reason"]
-                det = det.reset_index()
-                reasons = r.loc[~r["kept"], "reason"]
-                rec.update(dropped_constant=int((reasons == "constant").sum()),
-                           dropped_corr=int(reasons.str.startswith("corr").sum()),
-                           dropped_top_k=int((reasons == "top_k").sum()))
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    sel = PropertySelector(names=rs.names, random_state=seed, **dd)
+                    sel.fit(rs.X, rs.y)
+                if sel.unit_used_ != unit:
+                    rec["note"] = (f"unit={unit} needs columns per modality; {row_level}/"
+                                   f"{combine} shares them, selected by {sel.unit_used_}")
+                r = sel.report_.set_index("unit")
+                key = det["unit"] if (pairs and sel.unit_used_ == "modality_property") \
+                    else det["property"]
+                kept_dd = key.map(r["kept"]).fillna(False).astype(bool).to_numpy()
+                det["score"] = key.map(r["score"]).to_numpy()
+                newly = det["kept"].to_numpy() & ~kept_dd
+                det.loc[newly, "kept"] = False
+                det.loc[newly, "reason"] = key.map(r["reason"]).fillna("").to_numpy()[newly]
+                dropped = det.loc[newly, "reason"]
+                rec.update(dropped_constant=int((dropped == "constant").sum()),
+                           dropped_corr=int(dropped.str.startswith("corr").sum()),
+                           dropped_top_k=int((dropped == "top_k").sum()))
             kept = det[det["kept"]]
-            rec.update(properties_kept=len(kept),
+            rec.update(units_kept=len(kept),
+                       properties_kept=int(kept["property"].nunique()),
                        features_kept=int(kept["feature"].nunique()),
-                       unmatched_kept=int(kept["feature"].isna().sum()),
-                       concat_columns=len(kept) * n_blocks,
+                       unmatched_kept=int(kept.drop_duplicates("property")["feature"].isna().sum()),
+                       concat_columns=(len(kept) * n_q if pairs
+                                       else len(kept) * n_q * len(modalities)),
                        seconds=round(time.time() - t0, 1))
             for g, n in kept["group"].fillna("unmatched").value_counts().items():
                 rec[f"kept_{g}"] = int(n)
-            details[name] = det.sort_values(["kept", "score"], ascending=[False, False])
+            if pairs:
+                for m, n in kept["modality"].value_counts().items():
+                    rec[f"kept_in_{m}"] = int(n)
+            details[name] = (det[["unit", "modality", "property", "feature", "group", "family",
+                                  "missing_frac", "score", "kept", "reason"]]
+                             .sort_values(["kept", "score"], ascending=[False, False]))
         except Exception as e:                    # one bad option does not stop the others
             rec["error"] = f"{type(e).__name__}: {e}"
             if verbose:
                 print(f"[explore] {name}: {rec['error']}")
         rows.append(rec)
         if verbose and "error" not in rec:
-            print(f"[explore] {name}: {rec['properties_kept']} of {len(props)} properties "
-                  f"({rec['features_kept']} features) kept")
+            msg = (f"[explore] {name}: {rec['properties_kept']} of {len(props)} properties "
+                   f"({rec['features_kept']} features)")
+            if pairs:
+                msg += f", {rec['units_kept']} of {rec['units_total']} (modality, property) pairs"
+            print(msg + (f" | {rec['note']}" if rec.get("note") else ""))
     return pd.DataFrame(rows), details
 
 
@@ -178,46 +223,60 @@ def save_exploration(out_dir: str, summary: pd.DataFrame, details: dict, options
     for name, opt in options.items():
         shutil.copy(opt["_path"], os.path.join(out_dir, "configs", f"{name}.yaml"))
 
-    count_cols = [c for c in ["option", "properties_total", "after_by_name", "dropped_constant",
-                              "dropped_corr", "dropped_top_k", "properties_kept",
-                              "features_kept", "concat_columns", "error"] if c in summary]
-    group_cols = ["option"] + sorted(c for c in summary if c.startswith("kept_"))
-    by_family = (pd.DataFrame({n: d[d["kept"]]["family"].fillna("(unmatched)").value_counts()
+    def ints(df):
+        return df.fillna(0).astype({c: int for c in df.columns if c not in ("option", "unit")})
+
+    count_cols = [c for c in ["option", "unit", "units_total", "after_by_name", "dropped_constant",
+                              "dropped_corr", "dropped_top_k", "units_kept", "properties_kept",
+                              "features_kept", "concat_columns"] if c in summary]
+    group_cols = ["option"] + sorted(c for c in summary if c.startswith("kept_")
+                                     and not c.startswith("kept_in_"))
+    mod_cols = ["option"] + sorted(c for c in summary if c.startswith("kept_in_"))
+    by_family = (pd.DataFrame({n: d[d["kept"]].drop_duplicates("property")["family"]
+                               .fillna("(unmatched)").value_counts()
                                for n, d in details.items()}).fillna(0).astype(int))
     by_family.index.name = "family"
+    ok = summary[~summary["option"].isin(summary.get("option")[summary["error"].notna()])] \
+        if "error" in summary else summary
     lines = [
         "Feature selection exploration",
         "=" * 29,
         f"written      : {time.strftime('%Y-%m-%d %H:%M:%S')}",
         *[f"{k:<13}: {v}" for k, v in context.items()],
         "",
-        "Counts are properties (entries of the feature vector, e.g. hf_cell_pd_pdad_x_mean).",
-        "In the subject-level concat matrix each property gives one column per",
-        "questionnaire x modality block (concat_columns).",
+        "A property is one entry of the feature vector (e.g. hf_cell_pd_pdad_x_mean); a",
+        "feature (e.g. pd_pdad) has many properties. Units are what the selection keeps",
+        "or drops: a property for every modality, or a (modality, property) pair when",
+        "the option uses unit=modality_property or per-modality rules.",
+        "concat_columns = columns of the subject-level concat matrix (one per questionnaire",
+        "and modality of every kept unit).",
         "Data-driven steps here are fitted once on all training rows; in training they",
-        "are fitted again in every fold.",
+        "are refitted in every fold.",
         "",
         "Options",
         "-------",
         summary[["option", "description", "by_name", "data_driven", "matrix"]]
         .to_string(index=False),
         "",
-        "Properties kept",
-        "---------------",
-        summary[count_cols].to_string(index=False),
+        "Kept",
+        "----",
+        ints(ok[count_cols]).to_string(index=False),
         "",
-        "Kept by group",
-        "-------------",
-        summary[group_cols].fillna(0).astype({c: int for c in group_cols[1:]})
-        .to_string(index=False),
-        "",
-        "Kept by family (properties)",
-        "---------------------------",
-        by_family.to_string(),
-        "",
-        "Per-property details (feature, group, family, missing fraction, score = |Cohen's d|,",
-        "kept, reason): details/<option>.csv",
+        "Kept units by group",
+        "-------------------",
+        ints(ok[group_cols]).to_string(index=False),
     ]
+    if len(mod_cols) > 1:
+        lines += ["", "Kept (modality, property) pairs by modality",
+                  "--------------------------------------------",
+                  ints(ok.loc[ok["unit"] == PAIR_UNIT, mod_cols]).to_string(index=False)]
+    lines += ["", "Kept properties by family", "-------------------------", by_family.to_string()]
+    for col, title in (("note", "Notes"), ("error", "Errors")):
+        if col in summary and summary[col].notna().any():
+            lines += ["", title, "-" * len(title),
+                      summary.loc[summary[col].notna(), ["option", col]].to_string(index=False)]
+    lines += ["", "Per-unit details (modality, property, feature, group, family, missing",
+              "fraction, score = |Cohen's d|, kept, reason): details/<option>.csv"]
     path = os.path.join(out_dir, "summary.txt")
     with open(path, "w") as f:
         f.write("\n".join(lines) + "\n")

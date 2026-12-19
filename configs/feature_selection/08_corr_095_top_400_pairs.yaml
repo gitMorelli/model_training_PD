@@ -1,0 +1,6 @@
+description: near-duplicates removed, then the 400 best (modality, property) pairs
+data_driven:
+  drop_constant: true
+  max_corr: 0.95
+  top_k: 400
+  unit: modality_property

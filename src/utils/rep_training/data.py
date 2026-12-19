@@ -11,7 +11,7 @@ import re
 import numpy as np
 import pandas as pd
 
-from .selection import apply_name_selection, by_name_active
+from .selection import apply_name_selection, by_name_active, check_by_name
 
 from src.utils.data_loading import build_pattern_sampler, questionnaires_to_keep
 
@@ -411,6 +411,7 @@ def _load_long_features(params, verbose):
     # feature selection by name (handwriting_features groups / families / names);
     # the data-driven selection runs later, inside every fold
     by_name = (params.get("feature_selection") or {}).get("by_name")
+    check_by_name(by_name)               # typos fail even when no rule is active
     if by_name_active(by_name):
         if prop_names is None:
             print("[feature selection] by_name ignored: representations have no feature names")
