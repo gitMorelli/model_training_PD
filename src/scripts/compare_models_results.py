@@ -59,6 +59,7 @@ def get_args():
                    help="repeat to compare mean AP changes vs C0 over named inclusive ranges")
     args = p.parse_args()
     args.windows = {}
+    
     for name, start, end in args.effect_window or []:
         if name in args.windows or name == "Selection":
             p.error(f"duplicate or reserved window name: {name}")

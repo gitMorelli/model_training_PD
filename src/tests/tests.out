@@ -1,120 +1,148 @@
-Experiment Parameters:
-problem: PD
-seed: 42
-from_representation_file: convnext_tiny_all_windows
-data_modality_name: window_3x_2d_1t
-cross_sectional_train: False
-cross_sectional_steps_per_subject: None
-label_smoothing: 0.0
-use_balanced_weights: True
-loss_name: standard
-loss_kwargs: {'pi': 0.03, 'learnable_pi': False}
-balancing_factor: 10
-balanced_data: False
-balance_validation: False
-censor_time: pre_diagnosis
-filter_modality: digit
-time_axis: case
-case_pattern_matching: random_controls
-match_modality_pattern: True
-match_num_chunks: True
-random_drop: None
-model_parameters: {'use_view_groups': True, 'modalities': None, 'view_agg': 'hierarchical', 'view_kwargs': {'intra': 'attention', 'inter': 'attention', 'modality_dropout': 0, 'view_dropout': 0, 'dropout_level': 'subject', 'view_pos': True, 'modality_emb': True, 'modality_norm': True}, 'n_blocks': 3, 'kernel': 5, 'd_model': 128, 'n_heads': 4, 'n_layers': 1, 'ff_mult': 2, 'dropout': 0.2, 'count_norm': 2, 'use_spread': False, 'use_count_feature': False, 'use_attention_pool': False, 'seq_model': 'mean', 'bidirectional': True}
-batch_size: 16
-accumulate_grad_batches: 4
-lr_backbone: 0.0001
-eta_min_cosine: 1e-06
-scale_lr_with_batch_size: False
-num_epochs: 100
-patience: 20
-stopping_metric: val/pr_auc_smooth
-smoothing_window: 3
-save_top_k: 1
-weight_decay: 0.01
-warmup_fraction: 0.05
-gradient_clip_val: 1.0
-debug: False
-debugging_callbacks: True
-fast_dev_run: False
-pass_example_input_array: False
-log_every_n_steps: 10
-grouped: False
-pre_training: False
-bce_aux_weight: 0.3
-synthetic: None
-selected_properties: []
-global_fusion: late
-merge_shards: False
-num_tiles: 6
-use_grid: True
-majority_class_id: 0
-threshold_num: 1
-num_classes: 1
-filter_missing: all
-model: identity
-custom_pre_trained_weights_name: None
-load_full_model: False
-pretrained: True
-model_structure: ModularModel
-val_check_interval: None
-align_train_metrics_to_val: False
-min_window_steps: 50
-custom_transform: None
-input_size: 32
-norm_mu: [0.459]
-norm_std: [0.226]
-apply_augmentation: None
-invert_color: True
-to_grayscale: True
-image_pixel_space_augmentations: None
-lora_tuning: False
-use_opt_groups: True
-lr_decay: 1.0
-lr_classifier_head: 0.001
-lr_scheduling: cosine
-stage1_fraction: 0.2
-stage1_lr_names: ['lr_head']
-max_steps: -1
-layers_to_unfreeze: ['all']
-precision: bf16-mixed
-prefetch_factor: 4
-data_modality: ['X_window', 'X_window', 'X_window', 'digit_window', 'digit_window', 'text_window']
-custom_pre_trained_weights: None
-synthetic_proportions: [0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333]
-list_of_ids_paths: /home/a_morelli/datasets/id_lists/PD_training_set_20_07_26.parquet
-data_folder: /mnt/beegfs02/scratch/a_morelli/model_training/shards/PD/final_png_whitebg_21_07_26
-grid_dict_path: /home/a_morelli/datasets/id_lists/h5/PD_data_h5
-class_col: diag_park_final1_quest
-representation_file_path: /home/a_morelli/models/model_training_logs/PD/representation_extraction/convnext_tiny/16122026_224220/representations_PD.parquet
-debug_imgs: True
-representation_dim: 768
-num_channels: 1
-huggingface_transform: False
-CHECKPOINT_PATH: /home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26/identity_model_results/checkpoints
-OUTPUT_PATH: /home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26/identity_model_results
-SOURCE_PATH: /home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26
-timestamp: 2026-12-18 03:57:02
-best_epoch: 37
-best_val_loss: 1.2472786903381348
-best_val_acc: 0.8754863739013672
-best_train_acc: 0.6599087119102478
-current_version: 40
-best_checkpoint: best-37-005624-0.1899.ckpt
-optimization_groups: {'names': ['classifier'], 'lr': 0.001, 'lr_name': 'lr_head'}
+             uid                    config  config_key       status  version  \
+8   cfb7890847ba  bests/convtiny_conv.yaml           0     finished       63   
+9   d574181e1657  bests/convtiny_conv.yaml           1     finished       64   
+10  93c7c0868860  bests/convtiny_conv.yaml           2     finished       65   
+11  4c9161293de0  bests/convtiny_conv.yaml           3     finished       66   
+12  432403e21571  bests/convtiny_conv.yaml           4     finished       67   
+13  78d54c5f60f8  bests/convtiny_conv.yaml           5     finished       68   
+14  212bfaf00c28  bests/convtiny_conv.yaml           6     finished       69   
+15  0ea844950c8b  bests/convtiny_conv.yaml           7     finished       70   
+16  d99a2616e071  bests/convtiny_conv.yaml           8     finished       71   
+17  5ee72c7bc37c  bests/convtiny_conv.yaml           9     finished       72   
+18  962673de21ec  bests/convtiny_conv.yaml          10     finished       73   
+19  1cdcca4fb2fa  bests/convtiny_conv.yaml          11     finished       74   
+20  d691c344a081  bests/convtiny_conv.yaml          12     finished       75   
+21  80a43564f3f0  bests/convtiny_conv.yaml          13     finished       76   
+22  ac8c6ca44b0e  bests/convtiny_conv.yaml          14     finished       77   
+23  e11b74efccf0  bests/convtiny_conv.yaml          15     finished       78   
+24  05bc0848f35c   bests/convtiny_rnn.yaml           0     finished       79   
+25  dda99ed49ea0   bests/convtiny_rnn.yaml           1     finished       80   
+26  3c1c7ad85333   bests/convtiny_rnn.yaml           2     finished       81   
+27  6d4680c38a09   bests/convtiny_rnn.yaml           3     finished       82   
+28  0d0d3091764c   bests/convtiny_rnn.yaml           4     finished       83   
+29  ede83d4cf70c   bests/convtiny_rnn.yaml           5     finished       84   
+30  8f02b9b87c6f   bests/convtiny_rnn.yaml           6     finished       85   
+31  cc9886091896   bests/convtiny_rnn.yaml           7     finished       86   
+32  a20d6abb65a1   bests/convtiny_rnn.yaml           8     finished       87   
+33  c3b67d661734   bests/convtiny_rnn.yaml           9  not started     <NA>   
+34  4bbd588f7907   bests/convtiny_rnn.yaml          10  not started     <NA>   
+35  008c80fea06b   bests/convtiny_rnn.yaml          11  not started     <NA>   
+36  9d71d676ea02   bests/convtiny_rnn.yaml          12  not started     <NA>   
+37  888a5ca4f6d0   bests/convtiny_rnn.yaml          13  not started     <NA>   
+38  e6f6d741bc40   bests/convtiny_rnn.yaml          14  not started     <NA>   
+
+                                    run_dir  n_checkpoints evaluations  \
+8   identity_model_results/checkpoints/v_63              2      val: 8   
+9   identity_model_results/checkpoints/v_64              2      val: 8   
+10  identity_model_results/checkpoints/v_65              2      val: 8   
+11  identity_model_results/checkpoints/v_66              2      val: 8   
+12  identity_model_results/checkpoints/v_67              2      val: 8   
+13  identity_model_results/checkpoints/v_68              2      val: 8   
+14  identity_model_results/checkpoints/v_69              2      val: 8   
+15  identity_model_results/checkpoints/v_70              2      val: 8   
+16  identity_model_results/checkpoints/v_71              2      val: 8   
+17  identity_model_results/checkpoints/v_72              2      val: 8   
+18  identity_model_results/checkpoints/v_73              2      val: 8   
+19  identity_model_results/checkpoints/v_74              2      val: 8   
+20  identity_model_results/checkpoints/v_75              2      val: 8   
+21  identity_model_results/checkpoints/v_76              2      val: 8   
+22  identity_model_results/checkpoints/v_77              2      val: 8   
+23  identity_model_results/checkpoints/v_78              2      val: 8   
+24  identity_model_results/checkpoints/v_79              2      val: 8   
+25  identity_model_results/checkpoints/v_80              2      val: 8   
+26  identity_model_results/checkpoints/v_81              2      val: 8   
+27  identity_model_results/checkpoints/v_82              2      val: 8   
+28  identity_model_results/checkpoints/v_83              2      val: 8   
+29  identity_model_results/checkpoints/v_84              2      val: 8   
+30  identity_model_results/checkpoints/v_85              2      val: 8   
+31  identity_model_results/checkpoints/v_86              2      val: 8   
+32  identity_model_results/checkpoints/v_87              2      val: 8   
+33                                     None              0               
+34                                     None              0               
+35                                     None              0               
+36                                     None              0               
+37                                     None              0               
+38                                     None              0               
+
+    n_post_hoc                                    note last_error  \
+8            1                                               None   
+9            1                                               None   
+10           1                                               None   
+11           1                                               None   
+12           1                                               None   
+13           1                                               None   
+14           1                                               None   
+15           1                                               None   
+16           1                                               None   
+17           1                                               None   
+18           1                                               None   
+19           1                                               None   
+20           1                                               None   
+21           1                                               None   
+22           0                                               None   
+23           0                                               None   
+24           1                                               None   
+25           1                                               None   
+26           1                                               None   
+27           1                                               None   
+28           1                                               None   
+29           1                                               None   
+30           1                                               None   
+31           1                                               None   
+32           1                                               None   
+33           0  no version yet (training not finished)       None   
+34           0  no version yet (training not finished)       None   
+35           0  no version yet (training not finished)       None   
+36           0  no version yet (training not finished)       None   
+37           0  no version yet (training not finished)       None   
+38           0  no version yet (training not finished)       None   
+
+                                              explore  
+8                                                  {}  
+9                                        {'seed': 20}  
+10                            {'censor_time': '+15y'}  
+11   {'batch_size': 2, 'accumulate_grad_batches': 16}  
+12  {'model_parameters': {'n_blocks': 1, 'kernel':...  
+13  {'model_parameters': {'n_blocks': 1, 'kernel':...  
+14  {'model_parameters': {'n_blocks': 2, 'kernel':...  
+15  {'model_parameters': {'n_blocks': 3, 'kernel':...  
+16  {'model_parameters': {'n_blocks': 3, 'kernel':...  
+17              {'model_parameters': {'d_model': 64}}  
+18             {'model_parameters': {'d_model': 128}}  
+19             {'model_parameters': {'dropout': 0.2}}  
+20  {'from_representation_file': 'convencoder_128_...  
+21    {'batch_size': 8, 'accumulate_grad_batches': 1}  
+22            {'data_modality_name': 'window_view_2'}  
+23      {'data_modality_name': 'window_view_minimal'}  
+24                                                 {}  
+25                                       {'seed': 20}  
+26                            {'censor_time': '+15y'}  
+27   {'batch_size': 2, 'accumulate_grad_batches': 16}  
+28               {'model_parameters': {'hidden': 16}}  
+29               {'model_parameters': {'hidden': 32}}  
+30  {'model_parameters': {'d_model': 32, 'hidden':...  
+31  {'model_parameters': {'d_model': 32, 'hidden':...  
+32  {'model_parameters': {'d_model': 128, 'hidden'...  
+33  {'model_parameters': {'d_model': 32, 'hidden':...  
+34  {'from_representation_file': 'convencoder_128_...  
+35             {'model_parameters': {'dropout': 0.2}}  
+36    {'batch_size': 8, 'accumulate_grad_batches': 1}  
+37            {'data_modality_name': 'window_view_2'}  
+38      {'data_modality_name': 'window_view_minimal'}  
 
 ----------------------------------------------
 |                SLURM EPILOG                |
 ----------------------------------------------
-Job ID: 6582294
+Job ID: 6583661
 Cluster: flamingo
 User/Group: a_morelli/gs_hpc_u1018
-Nodelist: n27
+Nodelist: n17
 Nodes: 1
 Cores per node: 2
-Job started at: 2026-12-18 17:30:29
-Job ended at:   2026-12-18 17:30:44
-Job Wall-clock time: 00:00:15
-CPU Utilized: 00:00:04
-CPU Efficiency: 13.33% of 00:00:30 core-walltime
-Memory Utilized: 944.00 KB
+Job started at: 2026-12-19 16:21:08
+Job ended at:   2026-12-19 16:21:19
+Job Wall-clock time: 00:00:11
+CPU Utilized: 00:00:08
+CPU Efficiency: 36.36% of 00:00:22 core-walltime
+Memory Utilized: 1.13 MB
 Memory Efficiency: 0.00% of 24.00 GB

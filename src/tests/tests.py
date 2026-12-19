@@ -2744,11 +2744,17 @@ def check_case_quantiles():
 def check_comparison_status():
     comparison_dir="/home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26"
     configs_folder = "/home/a_morelli/vscode_projects/model_training/configs/comparison_DL"
-    r = get_run("942ad2009e7a", comparison_dir, configs_folder=configs_folder, verbose=False)   # one row per run
-    r2 = get_run("48332aa7b690", comparison_dir, configs_folder=configs_folder, verbose=False)   # one row per run
+    #r = get_run("942ad2009e7a", comparison_dir, configs_folder=configs_folder, verbose=False)   # one row per run
+    #r2 = get_run("48332aa7b690", comparison_dir, configs_folder=configs_folder, verbose=False)   # one row per run
     df = list_runs(comparison_dir, configs_folder)   # one row per ID
-    print(r)
-    print(r2)
+    #print(r)
+    #print(r2)
+
+    #filter only the runs with status!=finished
+    #df = df[df["status"] != "finished"]
+
+    #filter only the runs that have bests as a substring in the config column
+    df = df[df["config"].str.contains("bests")]
     with pd.option_context('display.max_rows', None, 'display.max_columns', None):
         print(df)
 
@@ -2874,4 +2880,4 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    open_exp_parameters()
+    check_comparison_status()

@@ -4,13 +4,12 @@
 #SBATCH --error=/home/a_morelli/vscode_projects/model_training/results/comparisons/compare_DL.err
 #SBATCH --nodes=1                      # Run on a single node
 #SBATCH --ntasks=1                     # Run a single task
-#SBATCH --cpus-per-task=16             # Number of CPU cores per task
+#SBATCH --cpus-per-task=20             # Number of CPU cores per task
 #SBATCH --mem=86G                      # Job memory request
-#SBATCH --time=04:00:00                # Time limit hrs:min:sec
+#SBATCH --time=24:00:00                # Time limit hrs:min:sec
 #SBATCH --partition=gpgpuq,visuq
 #SBATCH --gres=gpu:1
-#SBATCH --exclude=gpu01
-#,gpu02,gpu04
+#SBATCH --exclude=gpu01,gpu02,gpu04
 
 # --- Environment Setup ---
 #source ~/anaconda3/etc/profile.d/conda.sh
@@ -38,7 +37,7 @@ HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 cd $HOME_DIR
 # --- Execution ---
 $ENV_PYTHON -m src.scripts.compare_DL_models \
-    --num_workers 14 \
+    --num_workers 18 \
     --comparison_dir /home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26 \
     --configs_folder /home/a_morelli/vscode_projects/model_training/configs/comparison_DL \
     --parallel_run 1

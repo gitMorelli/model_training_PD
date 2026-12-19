@@ -6,7 +6,7 @@
 #SBATCH --ntasks=1                     # Run a single task
 #SBATCH --cpus-per-task=20              # Number of CPU cores per task
 #SBATCH --mem=48G                      # Job memory request
-#SBATCH --time=03:00:00                # Time limit hrs:min:sec
+#SBATCH --time=24:00:00                # Time limit hrs:min:sec
 #--partition=shortq
 #SBATCH --partition=gpgpuq,visuq
 #SBATCH --gres=gpu:1

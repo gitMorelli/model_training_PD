@@ -41,4 +41,5 @@ $ENV_PYTHON -u -m src.scripts.compare_models_results \
     --effect_window intermediate -5 -3 \
     --effect_window late -3 0 \
     --score_window -20 -3 \
-    --out_dir /home/a_morelli/vscode_projects/model_training/results/comparisons/17_12_26
+    --out_dir /home/a_morelli/vscode_projects/model_training/results/comparisons/17_12_26 \
+    --relative

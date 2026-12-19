@@ -120,8 +120,8 @@ params = {
         # (held-out rows never choose features); whole properties are kept or dropped
         "data_driven": {
             "drop_constant": True,  # properties without variation
-            "max_corr": None,       # e.g. 0.95: of two properties more correlated, keep one
-            "top_k": 50,          # e.g. 100 or 0.2: properties that best separate the classes
+            "max_corr": 0.95,       # e.g. 0.95: of two properties more correlated, keep one
+            "top_k": None,          # e.g. 100 or 0.2: properties that best separate the classes
         },
     },
 

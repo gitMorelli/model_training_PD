@@ -177,6 +177,7 @@ MIXERS = {
     'conv':        lambda d, c: ConvMixer(d, n_blocks=c.get('n_blocks', 3),
                                           k=c.get('kernel', 5), mult=c.get('ff_mult', 2),
                                           dropout=c.get('dropout', 0.1)),
+                                          #receptive field is (k-1) * (2**n_blocks - 1) + 1
     'gru':         lambda d, c: GRUMixer(d, hidden=c.get('hidden', None),
                                          n_layers=c.get('n_layers', 1),
                                          dropout=c.get('dropout', 0.1),

@@ -1,36 +1,50 @@
 explore:
   1:
+    seed: 20 #to have an idea of the variability of the results, we run the same experiment with different seeds
+  2:
+    censor_time: +15y
+  3:
+    batch_size: 2
+    accumulate_grad_batches: 16  # effective batch = batch_size * accumulate_grad_batches, or null
+  4:
+    model_parameters:
+      n_blocks: 1
+      kernel: 3
+  5:
+    model_parameters:
+      n_blocks: 1
+      kernel: 5
+  6:
     model_parameters:
       n_blocks: 2
+      kernel: 3
+  7:
+    model_parameters:
+      n_blocks: 3
       kernel: 5
-      seq_model: conv  
-      d_model: 128
-      dropout: 0.2
-      ff_mult: 2  # the hidden dimension of the feedforward layer is ff_mult * d_model
-  2:
+  8:
     model_parameters:
       n_blocks: 3
       kernel: 3
-      seq_model: conv  
+  9:
+    model_parameters:
+      d_model: 64
+  10:
+    model_parameters:
       d_model: 128
-      dropout: 0.2
-      ff_mult: 2  # the hidden dimension of the feedforward layer is ff_mult * d_model
-  3:
+  11:
     model_parameters:
-      n_blocks: 3
-      kernel: 5
-      seq_model: conv  
-      d_model: 256
       dropout: 0.2
-      ff_mult: 2  # the hidden dimension of the feedforward layer is ff_mult * d_model
-  4:
-    model_parameters:
-      n_blocks: 3
-      kernel: 5
-      seq_model: conv  
-      d_model: 32
-      dropout: 0.2
-      ff_mult: 2  # the hidden dimension of the feedforward layer is ff_mult * d_model
+  12:
+    from_representation_file: convencoder_128_8x8_all_windows 
+    input_size: 128
+  13:
+    batch_size: 8
+    accumulate_grad_batches: 1
+  14:
+    data_modality_name: window_view_2
+  15:
+    data_modality_name: window_view_minimal
 
 experiment:
   ####### TO SET ###### 
@@ -52,7 +66,7 @@ experiment:
   balanced_data: false  # note that this and balance_validation are independent
   balance_validation: false  # if true the validation set is balanced, if false it is not balanced
   #PATTERN MATCHING
-  censor_time: pre_diagnosis  # all_matched, pre_diagnosis, 5y, 10y ..
+  censor_time: +5y
   filter_modality: digit
   time_axis: case #null, case 
   case_pattern_matching: random_controls
@@ -66,7 +80,7 @@ experiment:
     # pooling options
     use_view_groups: true  # if true uses the view_groups parameter to group the views by modality, if false uses the view_mask parameter to mask the views
     modalities: null  # null or a list of modalities to keep, e.g. [digit_window, text_window] or [X_crop, digit_crop, text_crop]; with null all modalities are kept
-    view_agg: hierarchical  # hierarchical pools within each modality, then across modalities;
+    view_agg: attention  # hierarchical pools within each modality, then across modalities;
                             # mean, max, lse, attention, pma, transformer, concat -> pools across all views with a single attention layer; mean = simple mean; max = simple max
     view_kwargs:
       intra: attention
@@ -79,22 +93,22 @@ experiment:
       modality_norm: true  # if true uses a separate LayerNorm per modality on the crop features
 
     # sequence model
-    n_blocks: 3
+    n_blocks: 2
     kernel: 5
-    d_model: 128
+    d_model: 32
     n_heads: 4  # -> for each head 128/4 = 32 is the hidden dimension during the attention computation
     n_layers: 1
     ff_mult: 2  # the hidden dimension of the feedforward layer is ff_mult * d_model
-    dropout: 0.2
+    dropout: 0.4
     count_norm: 2
     use_spread: false  # add a variance feature of dimension d_model to the average d_model feature
     use_count_feature: false
     use_attention_pool: false  # if true overrides use_spread and use_count_feature
-    seq_model: conv  # causal_gru (bidirectional has no impact, predictions are returned per_step)
+    seq_model: gru  # causal_gru (bidirectional has no impact, predictions are returned per_step)
     bidirectional: true
   # TRAINING HYPERPARAMETERS
   batch_size: 16
-  accumulate_grad_batches: 4  # effective batch = batch_size * accumulate_grad_batches, or null
+  accumulate_grad_batches: 2  # effective batch = batch_size * accumulate_grad_batches, or null
   lr_backbone: 1.0e-4
   eta_min_cosine: 1.0e-6  # the timm-style convention (base/100)
   scale_lr_with_batch_size: false  # if true scales the learning rate with the batch size, if false uses lr_backbone and lr_classifier_head as given
