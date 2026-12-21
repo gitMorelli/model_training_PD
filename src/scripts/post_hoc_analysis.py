@@ -21,6 +21,8 @@ from src.utils.evaluation.helpers import build_modality_names
 from src.utils.longitudinal_analysis import run_discrimination
 from src.utils.longitudinal_analysis import run_analysis, compare_models, compare_range
 from src.utils.evaluation.binned_metrics import binned_metrics, plot_binned_metrics
+from src.utils.evaluation.share_above_threshold import (share_above_threshold, positive_probability, share_table,
+                                                        plot_share_above_threshold)
 from src.utils.file_utils import tee_stdout
 from src.utils.evaluation.analysis import get_threshold_from_results_df
 from src.utils.others import set_randomicity
@@ -68,6 +70,7 @@ def main(source_path=None, cfg=None):
                 'target_sensitivity':0.9,
                 'fixed': 0.5
             },
+            "share_threshold": 0.5, #cut for the share of subjects scored above it (share_above_<cut>.png/.csv)
             #this is used if the file path is a directory -> i have per modality results
             "split_to_examine":'val',
             "threshold_to_load_in_test": 'youden',
@@ -168,8 +171,20 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
     if params['split_to_examine'] == 'test': #i load the correct time intervals from the subfolders -> i am sure there are no misalignements
         params['per_censoring'] = force_censoring_parameters(os.path.dirname(threshold_dict_path))
 
+    share_rows = [] #share of subjects scored above params['share_threshold'], one row per horizon
+    share_cut = params.get('share_threshold', 0.5)
     for cens in params['per_censoring']:
         summary[cens] = {}
+
+        #same rows as the summary (last prediction per subject before the horizon); independent of the threshold method
+        c_share = np.inf if cens == 'inf' else float(cens)
+        share_src = select_data_n_years_before_diagnosis(df, dt_years=c_share, time_column=params['time_axis'])
+        if not share_src.empty:
+            probs_s, _, labels_s = extract_probs_labels_from_results_df(share_src, time_column=params['time_axis'])
+            prob_cols = [col for col in share_src.columns if col.startswith('probability_')]
+            share_rows.append({"horizon": cens, **share_above_threshold(positive_probability(probs_s, prob_cols),
+                                                                         labels_s, threshold=share_cut)})
+
         for t in all_thresholds:
             thresh_summary = {}
             combination_path = os.path.join(local_save_path, f"censoring_{cens}", f"threshold_{t}")
@@ -224,6 +239,18 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
     #save the summary to a pickle file
     with open(summary_save_path, "wb") as f:
         pickle.dump(summary, f)
+
+    #share of subjects scored above share_cut, per horizon (all, positives, negatives)
+    if share_rows:
+        share_df = share_table(share_rows)
+        share_name = f"share_above_{share_cut:g}"
+        share_df.to_csv(os.path.join(local_save_path, f"{share_name}.csv"), index=False)
+        fig = plot_share_above_threshold(share_df, time_axis=params['time_axis'],
+                                         title=f"{params['split_to_examine']} · {os.path.basename(os.path.normpath(path))}")
+        fig.savefig(os.path.join(local_save_path, f"{share_name}.png"), dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        print(f"[INFO] Share of subjects with probability_1 >= {share_cut:g}:")
+        print(share_df[["horizon", "n", "prevalence", "share_all", "share_pos", "share_neg"]].round(3).to_string(index=False))
     
     #save the threshold_dict to a pickle file
     if params['split_to_examine'] == 'val':
