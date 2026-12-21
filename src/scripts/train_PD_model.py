@@ -347,32 +347,45 @@ def validity_checks(exp_params):
         raise ValueError("Error: you have selected grouped=False but the data_folder contains 'group' in its name. Please check your settings.")
     
 
+# stopping metrics: names the module actually logs
+_MAX_METRICS = {"val/pr_auc", "val/f1_pos", "val/mcc", "val/acc", "val/balanced_acc",
+                "val_subject/pr_auc", "val_subject/balanced_accuracy"}
+_MIN_METRICS = {"val/loss", "val/loss_unweighted"}
+# per-step window labels (step_label_window): every validation step against its own window label
+_STEP_WINDOW_METRICS = {"val_step/roc_auc", "val_step/pr_auc"}
+# logged rank_zero_only -> missing on ranks > 0 -> MisconfigurationException
+_UNMONITORABLE = {"val/balanced_accuracy": "val/balanced_acc"}
+
+
+def resolve_stopping_mode(metric, lit_model=None):
+    """'max' or 'min' for a stopping_metric (without the _smooth suffix); raises for a metric
+    the module does not log."""
+    # risk model: val_h{H}/roc_auc and val_h{H}/pr_auc, one pair per eval horizon
+    if re.fullmatch(r"val_h\d+(\.\d+)?/(roc_auc|pr_auc)", metric):
+        return "max"
+    if metric in _STEP_WINDOW_METRICS:
+        if getattr(lit_model, "step_label_window", None) is None:
+            raise ValueError(f"'{metric}' is only logged with step_label_window (per-step window labels)")
+        return "max"
+    if metric in _UNMONITORABLE:
+        raise ValueError(
+            f"'{metric}' is logged rank_zero_only and cannot be monitored under "
+            f"DDP. Use '{_UNMONITORABLE[metric]}' instead.")
+    if metric in _MAX_METRICS:
+        return "max"
+    if metric in _MIN_METRICS:
+        return "min"
+    raise ValueError(
+        f"Unknown stopping_metric '{metric}'. Valid: "
+        f"{sorted(_MAX_METRICS | _MIN_METRICS)}; for the risk model, "
+        f"val_h{{H}}/roc_auc or val_h{{H}}/pr_auc for an eval horizon H; with step_label_window, "
+        f"{sorted(_STEP_WINDOW_METRICS)}. Any of them can take the _smooth suffix.")
+
+
 def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, cv=None, pattern_sampler=None,
                        parallel_run_ext=""):
-    # names the module actually logs
-    _MAX_METRICS = {"val/pr_auc", "val/f1_pos", "val/mcc", "val/acc", "val/balanced_acc",
-                    "val_subject/pr_auc", "val_subject/balanced_accuracy"}
-    _MIN_METRICS = {"val/loss", "val/loss_unweighted"}
-    # logged rank_zero_only -> missing on ranks > 0 -> MisconfigurationException
-    _UNMONITORABLE = {"val/balanced_accuracy": "val/balanced_acc"}
-
-
     def _resolve_mode(metric):
-        # risk model: val_h{H}/roc_auc and val_h{H}/pr_auc, one pair per eval horizon
-        if re.fullmatch(r"val_h\d+(\.\d+)?/(roc_auc|pr_auc)", metric):
-            return "max"
-        if metric in _UNMONITORABLE:
-            raise ValueError(
-                f"'{metric}' is logged rank_zero_only and cannot be monitored under "
-                f"DDP. Use '{_UNMONITORABLE[metric]}' instead.")
-        if metric in _MAX_METRICS:
-            return "max"
-        if metric in _MIN_METRICS:
-            return "min"
-        raise ValueError(
-            f"Unknown stopping_metric '{metric}'. Valid: "
-            f"{sorted(_MAX_METRICS | _MIN_METRICS)} and, for the risk model, "
-            f"val_h{{H}}/roc_auc or val_h{{H}}/pr_auc for an eval horizon H")
+        return resolve_stopping_mode(metric, lit_model)
 
 
     def _val_runs_per_epoch(lit_model):
