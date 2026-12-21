@@ -31,7 +31,8 @@ def wilson_interval(k: int, n: int, z: float = 1.959964):
     den = 1 + z ** 2 / n
     centre = (p + z ** 2 / (2 * n)) / den
     half = z * math.sqrt(p * (1 - p) / n + z ** 2 / (4 * n ** 2)) / den
-    return max(0.0, centre - half), min(1.0, centre + half)
+    # the interval contains p; rounding can put a bound 1e-16 on the wrong side when p is 0 or 1
+    return max(0.0, min(p, centre - half)), min(1.0, max(p, centre + half))
 
 
 def positive_probability(all_probs: np.ndarray, prob_cols: Optional[Iterable[str]] = None) -> np.ndarray:
@@ -99,6 +100,7 @@ def plot_share_above_threshold(df: pd.DataFrame, time_axis: str = "case_dt", tit
         y = df[f"share_{key}"].to_numpy(float)
         err = np.vstack([y - df[f"share_{key}_lo"].to_numpy(float),
                          df[f"share_{key}_hi"].to_numpy(float) - y])
+        err = np.where(np.isnan(err), np.nan, np.clip(err, 0.0, None))   # matplotlib refuses negatives
         ax.errorbar(x, y, yerr=err, color=color, ls=ls, marker=mk, ms=4.5, lw=lw,
                     elinewidth=0.9, capsize=2.5, label=label)
     # direct label for the headline series, at its last point
