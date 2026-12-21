@@ -21,6 +21,7 @@ from src.utils.evaluation.helpers import build_modality_names
 from src.utils.longitudinal_analysis import run_discrimination
 from src.utils.longitudinal_analysis import run_analysis, compare_models, compare_range
 from src.utils.evaluation.binned_metrics import binned_metrics, plot_binned_metrics
+from src.utils.evaluation.risk_rescoring import horizon_tag, load_cuts, rescore_risk_horizon
 from src.utils.evaluation.share_above_threshold import (share_above_threshold, positive_probability, share_table,
                                                         plot_share_above_threshold)
 from src.utils.file_utils import tee_stdout
@@ -71,6 +72,9 @@ def main(source_path=None, cfg=None):
                 'fixed': 0.5
             },
             "share_threshold": 0.5, #cut for the share of subjects scored above it (share_above_<cut>.png/.csv)
+            #risk models only: null keeps probability_1 = risk within the training horizon; a cut (e.g. 20) or 'inf'
+            #recomputes it from the hazard_k columns and writes the results to posthoc_analysis_risk<H>/
+            "risk_score_horizon": None,
             #this is used if the file path is a directory -> i have per modality results
             "split_to_examine":'val',
             "threshold_to_load_in_test": 'youden',
@@ -123,6 +127,13 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
     df = pd.read_csv(all_predictions_path) 
     #drop case_dt
     df = df.drop(columns=['case_dt'], errors='ignore')
+
+    #risk models: optionally score every step at another horizon (from its hazards) instead of the training one
+    risk_score_horizon = params.get('risk_score_horizon', None)
+    if risk_score_horizon is not None:
+        df = rescore_risk_horizon(df, risk_score_horizon, cuts=load_cuts(path))
+        print(f"[INFO] probability_1 recomputed as the risk of diagnosis within {horizon_tag(risk_score_horizon)} years "
+              f"(hazard columns, risk_intervals.json)", flush=True)
     print(f"[INFO] Loaded predictions df, columns: {df.columns}, shape: {df.shape}")
     #has columns -> true_label, predicted_label, probability_0, probability_1, unique_id, slot
     #may have "time" (time before censoring in risk models), "hazard_{k}" (in risk models) and "has_modality_data" (tells if the row had data for the modality 
@@ -148,7 +159,7 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
     matched_ids = get_matched_ids(df,exp_params, split=params['split_to_examine'])
     df_matched = df[df['unique_id'].isin(matched_ids)]
 
-    subfolder = 'posthoc_analysis'
+    subfolder = 'posthoc_analysis' if risk_score_horizon is None else f'posthoc_analysis_risk{horizon_tag(risk_score_horizon)}'
     local_save_path = os.path.join(path, subfolder,'axis_' + params['time_axis'])
     summary_save_path = os.path.join(local_save_path, "summary.pkl")
 

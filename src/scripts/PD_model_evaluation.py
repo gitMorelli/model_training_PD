@@ -139,6 +139,7 @@ def main(args=None, source_path=None):
         # 1. Gather predictions using the best checkpoint saved during training
         # Setting ckpt_path="best" tells Lightning to automatically find your top model
         lit_model = litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params)
+        sync_risk_config(exp_params, lit_model)
 
         tb_logger=False
         # 4. Initialize Trainer and Fit
@@ -285,6 +286,23 @@ def process_results_per_group(save_path,group_name,results, results_df_pre_diagn
                             f, indent=2)
     
     
+def sync_risk_config(exp_params, lit_model):
+    """Risk models score with the cuts and horizon saved in the checkpoint, whatever the config says:
+    copy them into exp_params so risk_intervals.json describes the probabilities actually written."""
+    risk_cfg = getattr(lit_model, 'risk_cfg', None)
+    if risk_cfg is None:
+        return
+    cuts = [float(c) for c in risk_cfg.interval_cuts]
+    horizon = float(risk_cfg.horizon)
+    if exp_params.get('risk_horizon') is not None and float(exp_params['risk_horizon']) != horizon:
+        print(f"[WARNING] risk_horizon={exp_params['risk_horizon']} in the config, but the checkpoint scores the risk "
+              f"within {horizon:g} years; using {horizon:g}. To analyse another horizon set risk_score_horizon "
+              f"in post_hoc_analysis.", flush=True)
+    exp_params['risk_interval_cuts'] = cuts
+    exp_params['risk_horizon'] = horizon
+    exp_params['risk_eval_horizons'] = [float(h) for h in risk_cfg.eval_horizons] or [horizon]
+
+
 # MARK: Retrieve results for per-step models
 
 def get_per_step_results_per_group(outputs, class_names=None):
