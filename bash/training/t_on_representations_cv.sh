@@ -19,5 +19,4 @@ export KMP_DUPLICATE_LIB_OK=TRUE
 HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 cd $HOME_DIR
 $ENV_PYTHON -u -m src.scripts.t_on_representations_cv \
-    --num_workers 6 \
-    --explore_selection
+    --num_workers 6

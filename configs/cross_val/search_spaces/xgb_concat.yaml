@@ -3,9 +3,10 @@
 model_params: xgb            # grid: configs/cross_val/model_params/xgb.yaml
 
 data:
-  row_level: [subject, questionnaire,modality]      # subject | questionnaire | modality
-  combine: [concat, mod]              # subject: concat | mod | mean; questionnaire: concat | mean
-  add_context: [true]                 # one-hot columns for the questionnaire (and modality) of a row
+  row_level: [subject]      # subject | questionnaire | modality
+  combine: [concat]              # subject: concat | mod | mean; questionnaire: concat | mean
+  add_context: [true]                 # one-hot columns for the questionnaire (and modality) of a row (switched off authomatically for the subject 
+  #level training; only used for the questionnaire or modality level training)
 
 preprocessing:
   # impute: null | mean | median | most_frequent | zero | constant | knn

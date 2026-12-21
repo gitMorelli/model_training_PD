@@ -49,16 +49,16 @@ def main(source_path=None, cfg=None):
             if name=="FE":
                 input_file = os.path.join(HOME_PATH, "feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_16")
             elif name=="deep":
-                parallel_run=2
-                version=2
+                parallel_run=1
+                version=32
                 parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
                 input_file = os.path.join(HOME_PATH, f"convnext_tiny_model_results/checkpoints{parallel_run_ext}/v_{version}")
                 #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_26")
             return input_file
         params = {
             #input info
-            "input_folder":get_input_folder_path("FE"), 
-            "per_modality": ['all_combinations'],#['X_window+digit_window+text_window'], #if "all_combinations" all subfolders are processed
+            "input_folder":get_input_folder_path("deep"), 
+            "per_modality": ['X_window+digit_window+text_window'],#['X_window+digit_window+text_window'], #if "all_combinations" all subfolders are processed
             #,'X_window','digit_window','text_window'
             "per_censoring" : [-5,-3,-1,0,5,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
             #recall to use (before diagnosis) negative values for case_dt and  positive values for censoring_dt 

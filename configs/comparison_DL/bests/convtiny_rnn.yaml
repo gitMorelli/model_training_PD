@@ -43,6 +43,22 @@ explore:
     data_modality_name: window_view_2
   14:
     data_modality_name: window_view_minimal
+  15:
+    lr_classifier_head: 1.0e-4
+  16:
+    lr_classifier_head: 1.0e-5
+  17:
+    lr_classifier_head: 1.0e-4
+    model_parameters:
+      dropout: 0.2
+  18:
+    lr_classifier_head: 1.0e-4
+    batch_size: 16
+    accumulate_grad_batches: 1
+  19:
+    lr_classifier_head: 1.0e-4
+    batch_size: 2
+    accumulate_grad_batches: 16
   
 experiment:
   ####### TO SET ###### 

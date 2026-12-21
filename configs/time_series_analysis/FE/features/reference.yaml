@@ -1,0 +1,23 @@
+type_of_input_file: FE
+feature_file: 09-12-26
+signal_column: cell_dx
+
+# FE params
+# these are not used directly here but inside the balancing functions when i preprocess the FE files (check if you need other such parameters)
+balanced_data: false
+balance_validation: false  # if true the validation set is balanced, if false it is not balanced
+balancing_factor: 3
+mask_features: true  # if true it will mask the features according to the logic in the function mask_features
+
+experiment: statistical_analysis #"time_resolved_discrimination","statistical_analysis" #"time_series_comparison" #"plot_property" , #binned_metrics, 
+seed: 42
+time_axis: censoring_dt #case_dt #censoring_dt
+min_time: null  # minimum time to include in the analysis
+max_time: 1     # maximum time to include in the analysis
+
+# statistical analysis parameters
+type_of_analysis: single_model  # compare_steps, single_model, compare_models
+time_model: spline              # spline or quadratic
+dof_spline: 4                   # degrees of freedom for the spline model
+use_split: true                 # if true it will use the split column in the statistical analysis, if false it will not use it
+adjust: slot_add                # auto (= slot if use_split else null), null, s...

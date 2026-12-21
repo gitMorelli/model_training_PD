@@ -43,14 +43,14 @@ from src.utils.rep_training.predictions import (per_step_predictions, predict_sp
                                                 save_evaluation, save_exp_params)
 from src.utils.training_utils import apply_model_requirements, get_holdout_config
 
-RESUME_DIR = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_14"
+RESUME_DIR = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_19"
 
 params = {
     # ---- resume an interrupted run --------------------------------------------
     # Run folder (…/trained_models/cv_<model>/v_N) of an interrupted "cv" run, or None.
     # Every cv run saves a checkpoint there; with resume_dir (or --resume) the finished
     # configurations are not run again. Settings, data and folds must be unchanged.
-    "resume_dir": None, #RESUME_DIR, #RESUME_DIR or none 
+    "resume_dir": RESUME_DIR, #RESUME_DIR, #RESUME_DIR or none 
 
     "mode": "cv",                         # "cv" | "holdout"
     "type_of_repr": "feature",            # representation, feature
@@ -101,7 +101,7 @@ params = {
 
     # configs/cross_val/search_spaces/<name>.yaml (also --search_space <name>); it names
     # its model-parameter grid in configs/cross_val/model_params/
-    "search_space_config": "xgb",
+    "search_space_config": "xgb_concat",
 
     # ---- feature selection: fixed settings, not searched ----------------------
     "feature_selection": {
@@ -123,8 +123,8 @@ params = {
         "data_driven": {
             "drop_constant": True,  # properties without variation
             "max_corr": 0.95,       # e.g. 0.95: of two properties more correlated, keep one
-            "top_k": None,          # e.g. 100 or 0.2: properties that best separate the classes
-            "unit": "property",     # or "modality_property": select (modality, property)
+            "top_k": 400,          # e.g. 100 or 0.2: properties that best separate the classes
+            "unit": "modality_property",     # "property" or "modality_property": select (modality, property)
                                     # pairs, so a property can stay for X and go for number
                                     # (needs columns per modality: subject concat / mod,
                                     # questionnaire concat; else falls back to property)
