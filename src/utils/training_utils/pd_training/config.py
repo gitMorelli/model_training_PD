@@ -154,6 +154,12 @@ class EvalConfig:
     # metrics after grouping a validation run's steps by subject (binary only).
     subject_level_metrics: bool = False
     subject_agg: str = "mean_logit"   # one of metrics.AGGREGATIONS
+    # Prior diagnostics (metrics/prior.py), written to TensorBoard at every validation run:
+    # where the outputs sit vs the training prior and the val prevalence, and how the mean
+    # probability per class depends on sequence / prefix length. Binary problems only.
+    prior_monitor: bool = False
+    prior_prefix_batches: int = 10                   # val batches that also get forward_prefixes
+    prior_len_edges: Sequence[int] = (1, 3, 6, 9)    # buckets 1-2, 3-5, 6-8, 9+
 
     @property
     def aligned(self) -> bool:

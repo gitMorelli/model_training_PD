@@ -13,6 +13,7 @@ from ..losses import (ClassificationLoss,SilentPositiveLoss, binary_pos_weight, 
                       n_stat_classes, validate_class_counts)
 from ..metrics import (SubjectAggregator, build_score_metrics, class_stats_payload, logits_to_preds,
                        probs_and_preds, scores_for_metrics)
+from ..metrics.prior import PriorMonitor, binary_logit, last_slots, prefix_lengths
 from .base import PDModuleBase
 
 
@@ -91,6 +92,18 @@ class PDClassificationModule(PDModuleBase):
                 raise ValueError("subject_level_metrics supports binary problems only")
             self.subject_agg = SubjectAggregator(eval_cfg.subject_agg)
 
+        # prior diagnostics written to TensorBoard at every validation run (binary only)
+        self.prior_monitor = None
+        if eval_cfg.prior_monitor:
+            if k != 2:
+                raise ValueError("prior_monitor supports binary problems only")
+            self.prior_monitor = PriorMonitor(
+                self.class_counts,
+                pos_weight=getattr(self.criterion, "pos_weight", None),
+                class_weights=getattr(self.criterion, "weight", None),
+                len_edges=eval_cfg.prior_len_edges,
+                prefix_batches=eval_cfg.prior_prefix_batches)
+
     # ---- outputs -> loss inputs --------------------------------------------------------
     def _split_outputs(self, outputs, b: PDBatch):
         """-> (logits for the loss, targets for the loss, subject-level logits)."""
@@ -149,6 +162,8 @@ class PDClassificationModule(PDModuleBase):
         if stage == "val" and self.subject_agg is not None:
             self.subject_agg.update(b.subject_ids, scores_for_metrics(score_logits, self.num_classes), labels)
         self._update_extra_metrics(b, logits, subject_logits, stage)
+        if self.prior_monitor is not None:
+            self._update_prior_monitor(b, score_logits, labels, stage)
 
         if stage == "train":
             self.train_samples_seen += bsz
@@ -158,6 +173,48 @@ class PDClassificationModule(PDModuleBase):
                  on_epoch=True, batch_size=bsz)
         return None
     
+    # ---- prior monitor ------------------------------------------------------------------
+    def _update_prior_monitor(self, b: PDBatch, score_logits, labels, stage):
+        z = binary_logit(score_logits)
+        if z is None:
+            return
+        self.prior_monitor.update(stage, z, labels, b.lengths,
+                                  last_slots(b.seq_ids, b.slot_ids, b.size))
+
+    @torch.no_grad()
+    def _update_prior_prefixes(self, batch):
+        """Causal-prefix logits of one validation batch (CNN once, head per prefix)."""
+        mon = self.prior_monitor
+        if not callable(getattr(self.model, "forward_prefixes", None)):
+            mon.warn_once("no_prefixes", "prior_monitor: the model has no forward_prefixes; "
+                                         "prior_by_prefix is not logged")
+            return
+        b = PDBatch.from_collate(batch)
+        if bool((b.lengths <= 1).all()):
+            return                                    # one-step sequences: prefix = the step
+        out = self.model.forward_prefixes(*b.model_args(), max_cost=self.causal_max_cost,
+                                          **b.covariates())
+        z = binary_logit(self._score_logits(out))
+        if z is None:
+            return
+        mon.update_prefix(z, b.labels.long().view(-1)[b.seq_ids],
+                          prefix_lengths(b.seq_ids, b.slot_ids))
+
+    def _head_bias(self):
+        bias = getattr(getattr(getattr(self.model, "classifier", None), "head", None), "bias", None)
+        if bias is None:
+            return None
+        bias = bias.detach().float().view(-1)
+        if bias.numel() == 1:
+            return float(bias[0])
+        return float(bias[1] - bias[0]) if bias.numel() == 2 else None
+
+    def validation_step(self, batch, batch_idx):
+        super().validation_step(batch, batch_idx)
+        mon = self.prior_monitor
+        if mon is not None and batch_idx < mon.prefix_batches and not self.trainer.sanity_checking:
+            self._update_prior_prefixes(batch)
+
     def _supports_subsets(self):
         return (callable(getattr(self.model, 'forward_subsets', None))
                 and getattr(self.model.classifier, 'modality_aware', False))
@@ -240,6 +297,11 @@ class PDClassificationModule(PDModuleBase):
 
     def on_validation_epoch_end(self):
         super().on_validation_epoch_end()
+        if self.prior_monitor is not None:
+            if self.trainer.sanity_checking:
+                self.prior_monitor.reset_val()
+            elif self.trainer.is_global_zero:
+                self.prior_monitor.write(self.logger, self.trainer.global_step, self._head_bias())
         if self.subject_agg is None:
             return
         if self.trainer.sanity_checking:
