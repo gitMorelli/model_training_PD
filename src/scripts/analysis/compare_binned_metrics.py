@@ -29,6 +29,8 @@ path). PATH can be:
     - an .npz file saved by plot_binned_metrics (the n_quest file is then looked
       for in the n_quest/ folder next to it)
 Give several --upperbound values to get one set of figures per value.
+For a risk model re-scored in post_hoc_analysis (risk_score_horizon), pass
+--posthoc_folder posthoc_analysis_risk<H> to read those results.
 
 Panels: any metric of ALL_METRICS, "means" (mean probability of both classes in
 one panel: solid = positives, dashed = negatives) and "counts" (rows per bin).
@@ -99,7 +101,8 @@ def parse_model_spec(spec):
     return "/".join(parts[-3:]), path
 
 
-def candidate_paths(path, split, modality, axis, threshold, upperbound, n_quest=False):
+def candidate_paths(path, split, modality, axis, threshold, upperbound, n_quest=False,
+                    posthoc_folder="posthoc_analysis"):
     """Where the .npz can be, from the most to the least specific layout."""
     u = censoring_label(upperbound)
     name = f"binned_metrics_upperbound={u}.npz"
@@ -108,14 +111,16 @@ def candidate_paths(path, split, modality, axis, threshold, upperbound, n_quest=
             return [path]
         return [os.path.join(os.path.dirname(path), N_QUEST, name)]
     in_run_dir = binned_metrics_path(path, split, modality, axis, threshold, upperbound)
-    in_modality_dir = os.path.join(path, "posthoc_analysis", f"axis_{axis}", "binned_metrics",
+    if posthoc_folder != "posthoc_analysis":
+        in_run_dir = in_run_dir.replace(f"{os.sep}posthoc_analysis{os.sep}", f"{os.sep}{posthoc_folder}{os.sep}")
+    in_modality_dir = os.path.join(path, posthoc_folder, f"axis_{axis}", "binned_metrics",
                                    f"threshold_{threshold}", name)
     if n_quest:
         return [os.path.join(os.path.dirname(p), N_QUEST, name) for p in (in_run_dir, in_modality_dir)]
     return [in_run_dir, in_modality_dir]
 
 
-def load_models(model_specs, split, modality, axis, threshold, upperbound):
+def load_models(model_specs, split, modality, axis, threshold, upperbound, posthoc_folder="posthoc_analysis"):
     """One dict per model: label, color, and for each x axis ('time', 'n_quest')
     the loaded result and its path (None when the file is missing)."""
     models, labels = [], set()
@@ -126,7 +131,8 @@ def load_models(model_specs, split, modality, axis, threshold, upperbound):
         labels.add(label)
         m = {"label": label, "color": MODEL_COLORS[i % len(MODEL_COLORS)]}
         for source, nq in (("time", False), (N_QUEST, True)):
-            candidates = candidate_paths(path, split, modality, axis, threshold, upperbound, n_quest=nq)
+            candidates = candidate_paths(path, split, modality, axis, threshold, upperbound, n_quest=nq,
+                                         posthoc_folder=posthoc_folder)
             found = next((c for c in candidates if os.path.isfile(c)), None)
             m[source] = load_binned_metrics(found) if found else None
             m[f"{source}_path"] = found
@@ -304,6 +310,8 @@ def get_args():
     p.add_argument("--split", default="val", choices=["val", "test"])
     p.add_argument("--axis", default="case_dt", help="case_dt, censoring_dt, age")
     p.add_argument("--threshold", default="youden", help="youden, target_sensitivity, fixed")
+    p.add_argument("--posthoc_folder", default="posthoc_analysis",
+                   help="posthoc_analysis, or posthoc_analysis_risk<H> for a risk model re-scored at horizon H")
     p.add_argument("--upperbound", nargs="+", default=["0"],
                    help="censoring upper bound(s) of the saved files, e.g. -5 0 inf")
     p.add_argument("--metrics", nargs="+", choices=PANEL_CHOICES,
@@ -336,7 +344,7 @@ def main():
     for ub in a.upperbound:
         u = censoring_label(ub)
         print(f"\n[INFO] upperbound={u}")
-        models = load_models(a.models, a.split, a.modality, a.axis, a.threshold, ub)
+        models = load_models(a.models, a.split, a.modality, a.axis, a.threshold, ub, a.posthoc_folder)
         panels = []
         for source, names in (("time", time_panels), (N_QUEST, nq_panels)):
             if not names:
