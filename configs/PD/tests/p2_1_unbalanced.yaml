@@ -116,8 +116,8 @@ experiment:
   lora_tuning: false  # if true uses LoRA tuning for the model, if false uses standard fine-tuning
   use_opt_groups: true
   lr_decay: 1.0  # (also used for lora_lr_decay) -> decay factor for the learning rate of the backbone layers, if use_opt_groups is true
-  lr_backbone: 5.0e-6
-  lr_classifier_head: 5.0e-5
+  lr_backbone: 5.0e-5
+  lr_classifier_head: 5.0e-4
   eta_min_cosine: 1.0e-6  # the timm-style convention (base/100)
   lr_scheduling: two_stage  # cosine, two_stage, step, null
   stage1_fraction: 0.2  # 0.2

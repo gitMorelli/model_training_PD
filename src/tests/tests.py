@@ -2593,6 +2593,55 @@ def prepare_censoring_dt_datasets():
     print(f"Dataframe with case_dt columns saved to {save_path}")
     return
 
+def prepare_risk_dt_values():
+    '''
+    like case_dt but uses the time of diagnosis of the case for computing the time for the controls questionnaires
+    '''
+    source_folder = "/home/a_morelli/datasets/id_lists"
+    path_training_set = os.path.join(source_folder, "PD_training_set_20_07_26.parquet")
+    path_df_with_times = os.path.join(source_folder, "final_table_for_matching_splitted_13_7_26.csv")
+    save_folder = os.path.join(source_folder, "risk_dt_df")
+    os.makedirs(save_folder, exist_ok=True)
+
+    df_w_times = pd.read_csv(path_df_with_times)
+    df = pd.read_parquet(path_training_set)
+    to_convert = [f'dateq{i}' for i in range(1, 14)]+['date_suivi_diag1_quest','birth_date']
+    #convert the columns in to_convert to datetime format
+    for col in to_convert:
+        df_w_times[col] = pd.to_datetime(df_w_times[col], errors='coerce', format='%Y-%m-%d')
+    
+
+    #keep only these columns in df: unique_id,case_control
+    df = df[['unique_id', 'case_control','diag_park_final1_quest']]
+    #add the group column to df
+    df['group'] = df['unique_id'].str.split('_').str[1]
+    df['ident_projet'] = df['unique_id'].str.split('_').str[0]
+    #merge the date_suivi_diag1_quest column from df_w_times to df 
+    df = df.merge(
+        df_w_times[['ident_projet', 'date_suivi_diag1_quest']],
+        on='ident_projet', how='left'
+    )
+    #add the columns risk_dt_dateq{i} for i in 1..13 from df_w_times: case_dt_dateq{i}='date_suivi_diag1_quest'-'dateq{i}' for the corresponding ident_projet
+    for i in range(1, 14):
+        df = df.merge(df_w_times[['ident_projet', f'dateq{i}']], 
+                        on='ident_projet', how='left')
+        df[f'risk_dt_dateq{i}'] = (df[f'date_suivi_diag1_quest'] - df[f'dateq{i}']).dt.days / 365.25
+        df = df.drop(columns=[f'dateq{i}'])
+        
+
+    
+    columns = df.columns
+    for col in columns:
+        print(f"Column: {col}")
+    with pd.option_context('display.max_rows', None, 'display.max_columns', None):
+        print(df.head(30))
+
+    #save the df dataframe to a parquet file
+    timestamp = pd.Timestamp.now().strftime("%d_%m_%y")
+    save_path = os.path.join(save_folder, f"dt_{timestamp}.parquet")
+    df.to_parquet(save_path, index=False)
+    print(f"Dataframe with case_dt columns saved to {save_path}")
+    return
 
 def prepare_age_datasets():
     source_folder = "/home/a_morelli/datasets/id_lists/"
@@ -2880,4 +2929,4 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    open_exp_parameters()
+    prepare_risk_dt_values()

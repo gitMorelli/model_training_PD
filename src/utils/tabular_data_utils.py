@@ -3,7 +3,7 @@ import pandas as pd
 import warnings
 
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
-from src.utils.data_loading import return_dt_path, return_age_path, return_censoring_dt_path
+from src.utils.data_loading import return_dt_path, return_age_path, return_censoring_dt_path, return_risk_dt_path
 
 _MAP_COLUMNS = {
     'etudegp': 'one_hot',
@@ -14,6 +14,7 @@ _MAP_COLUMNS = {
     'age_q*': 'normalize',
     'diag_park_final1_quest': 'no_transform',
 
+    'risk_dt_dateq*': 'no_transform',
     'censoring_dt_dateq*': 'no_transform',
 }
 
@@ -58,6 +59,18 @@ def _force_censoring_dt_values(df_source, df_path):
     
     return df
 
+def _force_risk_dt_values(df_source, df_path):
+    df = df_source.copy()
+    load_age_path = return_risk_dt_path(df_path)
+    dt_df = pd.read_parquet(load_age_path)
+    risk_cols = [f'risk_dt_dateq{i}' for i in range(1,14)]
+    dt_df = dt_df[['unique_id'] + risk_cols]
+    
+    df = df.drop(columns=risk_cols, errors='ignore')
+    df = df.merge(dt_df, on='unique_id', how='left', validate='many_to_one')
+    
+    return df
+
 def preprocess_PD_csv(df, columns, split_col='split', train_df_path=None, verbose=False):
     '''
     take col names with the naming convention used for the model conditioning
@@ -80,6 +93,9 @@ def preprocess_PD_csv(df, columns, split_col='split', train_df_path=None, verbos
         df = _force_censoring_dt_values(df, train_df_path)
         print(f"[DEBUG] forced censoring_dt values from {train_df_path}", flush=True)
 
+        df = _force_risk_dt_values(df, train_df_path)
+        print(f"[DEBUG] forced risk_dt values from {train_df_path}", flush=True)
+    
     ohe_cols = []
     num_cols = []
     raw_cols = []
