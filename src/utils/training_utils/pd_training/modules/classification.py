@@ -5,6 +5,8 @@ from typing import Optional, Sequence
 
 import torch.nn as nn
 import torch
+from torchmetrics import MetricCollection
+from torchmetrics.classification import BinaryAUROC, BinaryAveragePrecision
 from torchmetrics.functional.classification import binary_average_precision
 
 from ..batch import PDBatch
@@ -81,6 +83,27 @@ class PDClassificationModule(PDModuleBase):
             self.criterion = ClassificationLoss(num_classes)
         self.criterion_unweighted = ClassificationLoss(num_classes)
 
+        # per-step window labels (see LossConfig.step_label_window)
+        self.step_label_window = loss_cfg.step_label_window
+        self.step_label_ignore_band = float(loss_cfg.step_label_ignore_band or 0.0)
+        self._step_pos_sum, self._step_pos_n = 0.0, 0     # subject-weighted share of positive steps (train)
+        if self.step_label_window is not None:
+            if not self.per_step:
+                raise ValueError("step_label_window needs a per-step (causal) model, e.g. causal_gru")
+            if num_classes != 1:
+                raise ValueError("step_label_window needs num_classes: 1 (single-logit head)")
+            if self.step_label_ignore_band < 0:
+                raise ValueError("step_label_ignore_band must be >= 0")
+            if loss_cfg.step_label_pos_weight is not None:
+                if loss_cfg.loss_name != "standard":
+                    raise ValueError("step_label_pos_weight is only supported with loss_name: standard")
+                self.criterion = ClassificationLoss(
+                    num_classes, pos_weight=torch.tensor([float(loss_cfg.step_label_pos_weight)]))
+            self.val_step_metrics = MetricCollection(
+                {"roc_auc": BinaryAUROC(), "pr_auc": BinaryAveragePrecision()}, prefix="val_step/")
+        elif loss_cfg.step_label_pos_weight is not None:
+            raise ValueError("step_label_pos_weight is only used with step_label_window")
+
         k = n_stat_classes(num_classes)
         self.train_metrics = build_score_metrics(k, "train/", include_pr_auc=not eval_cfg.drop_train_pr_auc)
         self.val_metrics = build_score_metrics(k, "val/")
@@ -106,15 +129,88 @@ class PDClassificationModule(PDModuleBase):
 
     # ---- outputs -> loss inputs --------------------------------------------------------
     def _split_outputs(self, outputs, b: PDBatch):
-        """-> (logits for the loss, targets for the loss, subject-level logits)."""
+        """-> (logits for the loss, targets for the loss, subject-level logits).
+
+        With step_label_window the targets are (labels (N, 1), keep (N,) bool)."""
         if self.per_step:
             logits, subject_logits = outputs
+            if self.step_label_window is not None:
+                labels, keep = self._window_step_labels(b)
+                return logits, (labels.unsqueeze(1), keep), subject_logits
             labels = b.labels[b.seq_ids]          # one label per token
         else:
             logits = subject_logits = outputs
             labels = b.labels
         targets = labels.float().unsqueeze(1) if self.num_classes == 1 else labels.long()
         return logits, targets, subject_logits
+
+    # ---- per-step window labels ------------------------------------------------------------
+    def _step_times_for_labels(self, b: PDBatch) -> torch.Tensor:
+        rp = b.risk_properties
+        if rp is None or rp.ndim != 2 or rp.shape[1] < 1 or rp.shape[0] != b.seq_ids.numel():
+            raise ValueError("step_label_window needs each step's time to diagnosis in the batch: set "
+                             "exp_params['risk_columns'] = ['risk_dt_dateq*']")
+        return rp[:, 0].float()
+
+    def _window_step_labels(self, b: PDBatch):
+        """Loss labels per step -> (labels (N,) float, keep (N,) bool).
+
+        case step, time <= X:                 1 (diagnosed within X years; post-diagnosis steps too)
+        case step, time > X + band:           0
+        case step in the band, or no time:    left out of the loss
+        control step:                         0"""
+        time = self._step_times_for_labels(b)
+        case = b.labels.view(-1)[b.seq_ids] > 0.5
+        x, band = float(self.step_label_window), self.step_label_ignore_band
+        pos = case & (time <= x)
+        neg_case = case & (time > x + band)
+        keep = ~case | pos | neg_case                   # NaN times fail both comparisons -> left out
+        return pos.float(), keep
+
+    def _window_metric_step_labels(self, b: PDBatch) -> torch.Tensor:
+        """Labels per step for metrics (no band): 1 for a case step within X years of diagnosis;
+        a case step with no time keeps the subject's label."""
+        time = self._step_times_for_labels(b)
+        case = b.labels.view(-1)[b.seq_ids] > 0.5
+        within = torch.where(torch.isnan(time), torch.ones_like(case), time <= float(self.step_label_window))
+        return (case & within).long()
+
+    def _metric_labels(self, b: PDBatch) -> torch.Tensor:
+        """Subject labels for the val/ and train/ metrics: the subject's label, or with
+        step_label_window the window label of its last step (the step subject_logits come from)."""
+        if self.step_label_window is None:
+            return b.labels.long().view(-1)
+        last = self._last_token(b.seq_ids, b.slot_ids, b.size)
+        return self._window_metric_step_labels(b)[last]
+
+    def _track_step_pos_share(self, b: PDBatch, targets, stage):
+        """Subject-weighted share of positive steps among the kept ones (what the loss balances)."""
+        labels, keep = targets
+        lab = labels.view(-1)[keep]
+        sid = b.seq_ids[keep]
+        if lab.numel() == 0:
+            return
+        n_tok = torch.bincount(sid, minlength=b.size).float()
+        n_pos = torch.zeros(b.size, device=lab.device).scatter_add_(0, sid, lab.float())
+        has = n_tok > 0
+        share = (n_pos[has] / n_tok[has])
+        if stage == "train":
+            self._step_pos_sum += float(share.sum())
+            self._step_pos_n += int(has.sum())
+            self.log("train/step_pos_share", share.mean(), on_step=False, on_epoch=True, batch_size=b.size)
+        else:
+            self.log("val/step_pos_share", share.mean(), on_step=False, on_epoch=True, batch_size=b.size)
+
+    def step_label_effective_prior(self) -> Optional[float]:
+        """Prior the per-step window loss is calibrated to: w*s / (w*s + 1 - s), with s the
+        subject-weighted share of positive steps seen in training and w the pos_weight."""
+        if self.step_label_window is None or self._step_pos_n == 0:
+            return None
+        s = self._step_pos_sum / self._step_pos_n
+        pw = getattr(self.criterion, "pos_weight", None)
+        w = float(pw.reshape(-1)[0]) if pw is not None else 1.0
+        den = w * s + (1.0 - s)
+        return w * s / den if den > 0 else None
 
     def _score_logits(self, logits):
         """Model logits -> the logits metrics and predictions read (num_classes columns).
@@ -125,6 +221,11 @@ class PDClassificationModule(PDModuleBase):
         """Hook for subclasses that log additional metrics; called every train/val step."""
 
     def _loss(self, criterion, logits, targets, b: PDBatch):
+        if self.per_step and self.step_label_window is not None:
+            labels, keep = targets
+            if not bool(keep.any()):
+                return logits.sum() * 0.0               # keeps the graph; nothing to learn from this batch
+            return criterion(logits[keep], labels[keep], b.seq_ids[keep], b.size)
         if self.per_step:
             return criterion(logits, targets, b.seq_ids, b.size)
         return criterion(logits, targets)
@@ -142,7 +243,7 @@ class PDClassificationModule(PDModuleBase):
         if stage == "train" and not self.guard_finite(loss, "loss"):
             return None
 
-        labels = b.labels.long().view(-1)
+        labels = self._metric_labels(b)
         score_logits = self._score_logits(subject_logits)
         preds = logits_to_preds(score_logits, self.num_classes)
         self.update_class_stats(labels, preds, stage)
@@ -162,6 +263,12 @@ class PDClassificationModule(PDModuleBase):
         if stage == "val" and self.subject_agg is not None:
             self.subject_agg.update(b.subject_ids, scores_for_metrics(score_logits, self.num_classes), labels)
         self._update_extra_metrics(b, logits, subject_logits, stage)
+        if self.step_label_window is not None:
+            self._track_step_pos_share(b, targets, stage)
+            if stage == "val":
+                tok_labels = self._window_metric_step_labels(b)
+                self.val_step_metrics.update(torch.sigmoid(logits.float().view(-1)), tok_labels)
+                self.log_dict(self.val_step_metrics, on_step=False, on_epoch=True, batch_size=bsz)
         if self.prior_monitor is not None:
             self._update_prior_monitor(b, score_logits, labels, stage)
 
@@ -197,8 +304,9 @@ class PDClassificationModule(PDModuleBase):
         z = binary_logit(self._score_logits(out))
         if z is None:
             return
-        mon.update_prefix(z, b.labels.long().view(-1)[b.seq_ids],
-                          prefix_lengths(b.seq_ids, b.slot_ids))
+        tok_labels = (self._window_metric_step_labels(b) if self.step_label_window is not None
+                      else b.labels.long().view(-1)[b.seq_ids])
+        mon.update_prefix(z, tok_labels, prefix_lengths(b.seq_ids, b.slot_ids))
 
     def _head_bias(self):
         bias = getattr(getattr(getattr(self.model, "classifier", None), "head", None), "bias", None)
@@ -298,6 +406,9 @@ class PDClassificationModule(PDModuleBase):
     def on_validation_epoch_end(self):
         super().on_validation_epoch_end()
         if self.prior_monitor is not None:
+            pi = self.step_label_effective_prior()
+            if pi is not None:
+                self.prior_monitor.set_train_prior(pi)   # window labels: the prior the loss targets
             if self.trainer.sanity_checking:
                 self.prior_monitor.reset_val()
             elif self.trainer.is_global_zero:

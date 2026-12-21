@@ -129,6 +129,17 @@ class LossConfig:
     pi: float = 0.1
     learnable_pi: bool = False
 
+    # Per-step (causal) models only: label each step by its distance from diagnosis instead of
+    # copying the subject's label to every step. A case's step is 1 when it is at most
+    # `step_label_window` years before diagnosis (or after it), 0 when further; controls' steps are
+    # always 0. Each step's time is the first risk column (exp_params['risk_columns'], risk_dt_dateq*).
+    step_label_window: Optional[float] = None
+    # case steps with window < time <= window + band are left out of the loss (fuzzy boundary)
+    step_label_ignore_band: float = 0.0
+    # overrides pos_weight when the window labels are on (the subject counts no longer give the
+    # share of positive steps); None keeps the pos_weight from the class counts
+    step_label_pos_weight: Optional[float] = None
+
 
 @dataclass(frozen=True)
 class EvalConfig:

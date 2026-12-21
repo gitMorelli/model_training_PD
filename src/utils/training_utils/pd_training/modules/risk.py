@@ -47,6 +47,9 @@ class PDRiskModule(PDClassificationModule):
                  sched_cfg: SchedulerConfig = SchedulerConfig(),
                  eval_cfg: EvalConfig = EvalConfig(),
                  example_input_array=None):
+        if getattr(loss_cfg, "step_label_window", None) is not None:
+            raise ValueError("step_label_window is for the classification loss; the risk model already "
+                             "labels each step by its own time")
         if loss_cfg.loss_name not in ("standard", "risk"):
             raise ValueError(f"loss_name={loss_cfg.loss_name!r} cannot be combined with the risk model")
         # num_classes=1: the metrics see one logit, the risk within the horizon
