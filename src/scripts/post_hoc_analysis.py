@@ -137,6 +137,9 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
     time_column = params['time_axis']
     time_stats = df[time_column].describe()
     #print(f"[INFO] Statistics of the {time_column} column for split {params['split_to_examine']}: {time_stats}")
+    #add the number of quesitonnaires used for an observation
+    df = df.sort_values(["unique_id", "q"])
+    df["n_quest"] = df.groupby("unique_id").cumcount() + 1   # 1st, 2nd, 3rd... completed questionnaire
     
     #compute matched df
     matched_ids = get_matched_ids(df,exp_params, split=params['split_to_examine'])
