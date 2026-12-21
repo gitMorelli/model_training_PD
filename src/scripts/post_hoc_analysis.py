@@ -52,7 +52,7 @@ def main(source_path=None, cfg=None):
                 input_file = os.path.join(HOME_PATH, "feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_16")
             elif name=="deep":
                 parallel_run=1
-                version=32
+                version=42
                 parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
                 input_file = os.path.join(HOME_PATH, f"convnext_tiny_model_results/checkpoints{parallel_run_ext}/v_{version}")
                 #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_26")

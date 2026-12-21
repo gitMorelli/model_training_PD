@@ -38,7 +38,7 @@ HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 cd $HOME_DIR
 # --- Execution ---
 $ENV_PYTHON -m src.scripts.train_PD_model \
-    --config $HOME_DIR/configs/PD/bests/convtiny_rnn.yaml \
+    --config $HOME_DIR/configs/PD/tests/p2_1_unbalanced.yaml \
     --num_workers 14 \
     --parallel_run 2
 echo "PYTORCH_CUDA_ALLOC_CONF=$PYTORCH_CUDA_ALLOC_CONF"

@@ -961,8 +961,8 @@ def inspect_statistics_PD():
 
 def open_exp_parameters():
     #path = "/home/a_morelli/models/model_training_logs/pre_trained_models/E3N/convnext_tiny_model_results/checkpoints/v_2/exp_params.pkl"
-    path = "/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_27/exp_params.pkl"
-    path = "/home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26/identity_model_results/checkpoints/v_40/exp_params.pkl"
+    path = "/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints_3/v_1/exp_params.pkl"
+    #path = "/home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26/identity_model_results/checkpoints/v_40/exp_params.pkl"
     #path = "/home/a_morelli/models/model_training_logs/PD/representation_extraction/convnext_tiny/10112026_183319/metadata_PD.json"
     #load the exp_params.pkl file and print the keys and values
     with open(path, "rb") as f:
@@ -2880,4 +2880,4 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    check_comparison_status()
+    open_exp_parameters()
