@@ -578,8 +578,26 @@ def litmodel_initialization(model, counts,write_log, define_optimization_groups,
                 model, counts, shape, num_classes=exp_params['num_classes'],
                 optim_cfg=optim_cfg, loss_cfg=loss_cfg, sched_cfg=sched, eval_cfg=eval_cfg,
             )
+        check_risk_censoring(exp_params, lit_model)
     
     return lit_model, shape, eval_cfg
+
+def check_risk_censoring(exp_params, lit_model):
+    """censor_time='risk_censoring' gives controls their steps after the index date and cases only their
+    pre-diagnosis steps. Only a causal (per-step) risk model can use that: each step is predicted from its
+    own history, with its own time to diagnosis/exit. A model that reads the whole sequence would learn the
+    label from where the sequence ends, and the risk loss would only see the last step's time."""
+    if exp_params.get('censor_time') != 'risk_censoring':
+        return
+    if not exp_params.get('risk_model', False):
+        raise ValueError("censor_time='risk_censoring' needs risk_model: true")
+    if not getattr(lit_model, 'per_step', False):
+        raise ValueError("censor_time='risk_censoring' needs a per-step (causal) sequence model, e.g. causal_gru: "
+                         "a model that reads the whole sequence would see that controls' sequences run past the "
+                         "index date")
+    if not any(str(c).startswith('risk_dt_dateq') for c in exp_params.get('risk_columns') or []):
+        print("[WARNING] censor_time='risk_censoring' with risk_columns not built from risk_dt_dateq*: "
+              "controls' post-index steps need times to their own exit, not to the index date", flush=True)
 
 def build_risk_config(exp_params):
     """RiskConfig from exp_params, or None when exp_params['risk_model'] is off.

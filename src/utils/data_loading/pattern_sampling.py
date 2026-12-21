@@ -7,7 +7,9 @@ import numpy as np
 import torch
 import re
 
-from src.utils.data_loading.absolute_path_helpers import return_pattern_df_path
+from src.utils.data_loading.absolute_path_helpers import return_pattern_df_path, return_risk_dt_path
+
+RISK_CENSORING = "risk_censoring"
 
 def build_pattern_sampler(params, legacy=None):
     #legacy=True: val patterns use only drop==0 steps, as before the drop column (train is unchanged)
@@ -53,6 +55,11 @@ def build_pattern_sampler(params, legacy=None):
     #add the drop columns
     pattern_df['drop'] = 0
 
+    #risk_censoring: the sampler is built as with pre_diagnosis, then each control's own pattern is
+    #extended with its steps after the index date (see _risk_extension_rows)
+    risk_censoring = years_before_diagnosis == RISK_CENSORING
+    raw_pattern_df = pattern_df.copy() if risk_censoring else None
+
     #exclude rows with time_axis outside the defined interval
     pattern_df = filter_by_censor_time(pattern_df, years_before_diagnosis)
 
@@ -94,6 +101,15 @@ def build_pattern_sampler(params, legacy=None):
     print(f"[DEBUG] Group sizes: {group_sizes.value_counts().sort_index()}")
 
 
+    if risk_censoring:
+        pattern_df["ext"] = 0
+        risk_dt_long = load_risk_dt_long(params['list_of_ids_paths'])
+        ext_rows = _risk_extension_rows(raw_pattern_df, pattern_df, risk_dt_long, modality_map[filter_modality])
+        pattern_df = pd.concat([pattern_df, ext_rows], ignore_index=True)
+        n_ext = ext_rows[["unique_id", "q"]].drop_duplicates()
+        print(f"[DEBUG] risk_censoring: {len(n_ext)} post-index steps added to the own patterns of "
+              f"{n_ext['unique_id'].nunique()} controls")
+
     print(f"[DEBUG] Pattern sampler legacy mode: {legacy}")
     sampler = PatternSampler.from_df(pattern_df, case_pattern_matching=case_pattern_matching, n_q=13,
                                      legacy=legacy) #cause the max_q is 12 after filtering with pre_diag and 
@@ -121,6 +137,52 @@ def build_pattern_sampler(params, legacy=None):
 
     return sampler, chunk_lookup
 
+# MARK: risk censoring
+def load_risk_dt_long(list_of_ids_path):
+    """(unique_id, q, risk_dt) from the risk_dt file (risk_dt_dateq1..13): years from questionnaire q to the
+    subject's own end of follow-up (diagnosis for cases and for controls who later got PD, exit otherwise);
+    positive before it, negative after."""
+    risk_df = pd.read_parquet(return_risk_dt_path(list_of_ids_path))
+    cols = [f"risk_dt_dateq{i}" for i in range(1, 14)]
+    long = risk_df[["unique_id"] + cols].melt(id_vars="unique_id", var_name="q", value_name="risk_dt")
+    long["q"] = long["q"].str.replace("risk_dt_dateq", "", regex=False).astype(int)
+    return long
+
+
+def _risk_extension_rows(raw_df: pd.DataFrame, built_df: pd.DataFrame, risk_dt_long: pd.DataFrame,
+                         filter_mod: str) -> pd.DataFrame:
+    """Steps after the index date that extend each control's OWN training pattern (risk_censoring).
+
+    Kept: rows of controls that still have a pre-index step in the built sampler (so they are in their
+    case's pool), with time_axis > 0 (after the case's diagnosis), risk_dt > 0 (before the control's own
+    end of follow-up, i.e. before its own diagnosis for a control that later got PD) and the filter
+    modality present at that step (num_chunks > 0). All modalities of a kept step are returned, as for
+    the pre-index steps.
+
+    These steps are only ever used by the control itself (a case draws the pre-index bank), so
+    num_intersection is set to the control's own num_chunks: update_num_chunks then loads the
+    control's own chunks instead of imputing modalities the case does not have after diagnosis.
+    """
+    kept_pre = built_df[built_df["drop"] == 0]
+    eligible = set(kept_pre.loc[kept_pre["case_control"] == False, "unique_id"])
+
+    ext = raw_df[(raw_df["case_control"] == False) & raw_df["unique_id"].isin(eligible)]
+    ext = ext.dropna(subset=["time_axis"])
+    ext = ext[ext["time_axis"] > 0]
+    ext = ext.merge(risk_dt_long, on=["unique_id", "q"], how="left")
+    ext = ext[ext["risk_dt"] > 0]                              # NaN (no date) is left out too
+
+    has_filter = (ext["mod"] == filter_mod) & (ext["num_chunks"].fillna(0) > 0)
+    step_ok = has_filter.groupby([ext["unique_id"], ext["q"]]).transform("any")
+    ext = ext[step_ok].drop(columns=["risk_dt"]).copy()
+
+    ext["num_chunks"] = ext["num_chunks"].fillna(0)
+    ext["num_intersection"] = ext["num_chunks"]              # own chunks, no matching with the case
+    ext["drop"] = 0
+    ext["ext"] = 1
+    return ext
+
+
 # MARK: interval helpers
 def _parse_val(token: str, allow_post: bool) -> float:
     s = token.strip()
@@ -140,7 +202,7 @@ def filter_by_censor_time(pattern_df: pd.DataFrame, censor_time: str) -> pd.Data
 
     if censor_time in {"all", "all_matched"}:
         return pattern_df
-    if censor_time == "pre_diagnosis":
+    if censor_time in ("pre_diagnosis", RISK_CENSORING):   # risk_censoring: extended afterwards
         return pattern_df[pattern_df["time_axis"] <= 0]
 
     if ":" in censor_time:
@@ -167,9 +229,12 @@ def check_nonempty(df, step):
     return df
 
 class PatternSampler:
-    def __init__(self, bank, uids, pools, seed=None, val_bank=None, legacy=False):
+    def __init__(self, bank, uids, pools, seed=None, val_bank=None, legacy=False, own_bank=None):
         """
         bank:     (S, L) bool array, row i = own pattern of uids[i], built from drop==0 rows (used for train)
+        own_bank: (S, L) bool array used for train when a subject uses its OWN pattern; with risk_censoring
+                  it adds each control's post-index steps to `bank`. Cases drawing a control's pattern
+                  always get `bank` (pre-index steps only). Defaults to `bank`.
         val_bank: (S, L) bool array, row i = own pattern of uids[i], built from every row with
                   num_chunks>0, flagged or not (used for val). Defaults to `bank`.
         legacy:   default for sample/all_patterns: if True the val split uses `bank`
@@ -179,9 +244,11 @@ class PatternSampler:
                   (subjects missing from `pools` train on their own pattern)
         """
         self.bank = bank
+        self.own_bank = bank if own_bank is None else own_bank
         self.val_bank = bank if val_bank is None else val_bank
         self.legacy = bool(legacy)
         assert self.val_bank.shape == self.bank.shape, "bank and val_bank must have the same shape"
+        assert self.own_bank.shape == self.bank.shape, "bank and own_bank must have the same shape"
         self.uids = np.asarray(uids, dtype=object)   # bank row i  <->  self.uids[i]
         self.row = {u: i for i, u in enumerate(uids)}
 
@@ -329,9 +396,17 @@ class PatternSampler:
             self.rng = np.random.default_rng(torch.initial_seed() % 2**32)
             self._rng_pid = os.getpid()
 
+    def _train_patterns(self, src, rows):
+        """Train patterns: `own_bank` where a subject uses its own pattern, `bank` where it uses another's."""
+        own_bank = getattr(self, "own_bank", self.bank)      # samplers pickled before own_bank existed
+        out = self.bank[src].copy()
+        own = np.asarray(src) == np.asarray(rows)
+        out[own] = own_bank[np.asarray(src)[own]]
+        return out
+
     @classmethod
     def from_df(cls, df, n_q=None, seed=None, case_pattern_matching="random_controls",
-                drop_column="drop", chunks_column="num_chunks", legacy=False):
+                drop_column="drop", chunks_column="num_chunks", legacy=False, ext_column="ext"):
         n_q = int(df["q"].max()) if n_q is None else n_q
         q = df["q"].to_numpy().astype(int)
         assert q.min() >= 1 and q.max() <= n_q, "q must be in 1..n_q"
@@ -342,24 +417,33 @@ class PatternSampler:
         else:
             kept = np.ones(len(df), dtype=bool)
         has_chunks = (df[chunks_column].fillna(0) > 0).to_numpy()
+        # risk_censoring: post-index steps of controls, used only in their own train pattern
+        ext = (df[ext_column] == 1).to_numpy() if ext_column in df.columns else np.zeros(len(df), dtype=bool)
 
         # one bank row per subject seen in df (flagged or not), shared by both banks
         uids = pd.Index(df["unique_id"].unique())
         row_of = uids.get_indexer(df["unique_id"])
 
         # train bank: bank[s, q-1] = 1 if any kept row has that q (same rule as before)
+        base = kept & ~ext
         bank = np.zeros((len(uids), n_q), dtype=bool)
-        bank[row_of[kept], q[kept] - 1] = True
+        bank[row_of[base], q[base] - 1] = True
 
-        # val bank: val_bank[s, q-1] = 1 if any row with num_chunks>0 has that q
+        # own-pattern train bank: bank + the extension steps (== bank without risk_censoring)
+        own_bank = bank.copy()
+        own_bank[row_of[kept & ext], q[kept & ext] - 1] = True
+
+        # val bank: val_bank[s, q-1] = 1 if any row with num_chunks>0 has that q (extension steps excluded:
+        # validation stays as with pre_diagnosis)
+        vrows = has_chunks & ~ext
         val_bank = np.zeros((len(uids), n_q), dtype=bool)
-        val_bank[row_of[has_chunks], q[has_chunks] - 1] = True
+        val_bank[row_of[vrows], q[vrows] - 1] = True
 
         # Subject -> group (each subject must belong to exactly one group)
         assert df.groupby("unique_id")["group"].nunique().max() == 1
 
-        # pools are built from kept rows only, so flagged controls never enter a case's pool
-        df_kept = df[kept]
+        # pools are built from kept pre-index rows only, so flagged controls never enter a case's pool
+        df_kept = df[base]
         grp = df_kept.drop_duplicates("unique_id").set_index("unique_id")["group"]
         controls = set(df_kept.loc[df_kept["case_control"] == False, "unique_id"])
         is_ctrl = grp.index.isin(list(controls))
@@ -378,7 +462,7 @@ class PatternSampler:
         else:
             raise ValueError(f"Unknown case_pattern_matching: {case_pattern_matching}")
 
-        return cls(bank, list(uids), pools, seed=seed, val_bank=val_bank, legacy=legacy)
+        return cls(bank, list(uids), pools, seed=seed, val_bank=val_bank, legacy=legacy, own_bank=own_bank)
 
     def _own_bank(self, legacy=None):
         # bank used for the val split: drop==0 steps (legacy) or every step with num_chunks>0
@@ -392,7 +476,8 @@ class PatternSampler:
         split="val":   own pattern; every step with num_chunks>0, flagged or not
                        (legacy=True: own drop==0 steps only, as before the drop column;
                         legacy=None uses the value set when the sampler was built)
-        otherwise:     the subject's pool, drop==0 steps only: an independent random draw, or
+        otherwise:     the subject's pool, drop==0 steps only (own pattern: + its risk_censoring
+                       extension steps): an independent random draw, or
                        (cycled mode, see enable_cycling) the case's control of this epoch
                        (paired mode, see enable_pairing: case -> the control of this epoch,
                         control -> its own pattern if picked this epoch, else None;
@@ -413,7 +498,7 @@ class PatternSampler:
             skipped = src < 0
             if single and skipped[0]:
                 return (None, None) if return_source else None
-            out = self.bank[np.where(skipped, 0, src)]
+            out = self._train_patterns(np.where(skipped, 0, src), np.where(skipped, -1, rows))
             out[skipped] = False
             src_ids = self.uids[np.where(skipped, 0, src)]
             src_ids[skipped] = None
@@ -422,12 +507,12 @@ class PatternSampler:
             return (out, src_ids) if return_source else out
         elif getattr(self, "cycling", False):
             src = np.fromiter((self._cycled_src(r) for r in rows), dtype=int, count=len(rows))
-            out = self.bank[src]
+            out = self._train_patterns(src, rows)
         else:
             lo, hi = self.ptr[rows], self.ptr[rows + 1]
             pick = lo + (self.rng.random(len(rows)) * (hi - lo)).astype(int)
             src = self.pool_idx[pick]                    # row of the subject whose pattern was drawn
-            out = self.bank[src]                         # drop==0 steps only
+            out = self._train_patterns(src, rows)        # drop==0 steps (+ own extension steps)
 
         src_ids = self.uids[src]
 
@@ -456,7 +541,7 @@ class PatternSampler:
                 outs.append(self._own_bank(legacy)[src])
             else:
                 src = self.pool_idx[self.ptr[r]:self.ptr[r + 1]]
-                outs.append(self.bank[src])
+                outs.append(self._train_patterns(src, np.full(len(src), r)))
             srcs.append(self.uids[src])
 
         if single:
