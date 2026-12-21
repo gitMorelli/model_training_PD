@@ -92,3 +92,18 @@ def test_plot(tmp_path):
     path = tmp_path / "share_above_0.5.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
     assert path.stat().st_size > 10_000
+
+
+def test_interval_contains_share_at_0_and_1(tmp_path):
+    import matplotlib
+    matplotlib.use("Agg")
+    for k, n in [(10, 10), (37, 37), (0, 12), (1, 1)]:
+        lo, hi = wilson_interval(k, n)
+        assert lo <= k / n <= hi
+    # every positive above the cut (e.g. a risk model re-scored at a long horizon): plots without error
+    rows = [{"horizon": h, **share_above_threshold(np.array([0.9] * 10 + [0.2, 0.7, 0.4]),
+                                                    np.array([1] * 10 + [0, 0, 0]))} for h in [-5, 0, "inf"]]
+    table = share_table(rows)
+    assert (table["share_pos"] == 1.0).all()
+    fig = plot_share_above_threshold(table)
+    fig.savefig(tmp_path / "all_positives_above.png")
