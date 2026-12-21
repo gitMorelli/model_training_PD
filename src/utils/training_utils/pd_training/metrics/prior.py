@@ -202,6 +202,12 @@ class PriorMonitor:
         buf = self.train if stage == "train" else self.val
         buf.add(z, labels, length=lengths, last_slot=last_slot)
 
+    def set_train_prior(self, pi: float):
+        """Replace the effective training prior (e.g. with per-step window labels, where the share of
+        positive steps, not the subject counts, sets what the loss is calibrated to)."""
+        if pi is not None and 0.0 < float(pi) < 1.0:
+            self.pi_train = float(pi)
+
     def update_prefix(self, z: torch.Tensor, labels: torch.Tensor, prefix_len: torch.Tensor):
         self.prefix.add(z, labels, prefix_len=prefix_len)
 
