@@ -50,6 +50,7 @@ from src.utils.training_utils import (DataShape, EvalConfig, LossConfig, OptimCo
                          default_callbacks, trainer_kwargs,
                          set_automatic_hyperparameters, get_optimization_groups)
 from src.utils.training_utils.pd_training.callbacks.smoothing import SmoothedMetric, split_smoothed_metric
+from src.utils.training_utils.pd_training.callbacks.sequence_patterns import SequencePatternLogger
 from src.utils.training_utils.pd_training.callbacks.diagnostics import (BestMetricTracker, ClearCache, 
                                                                         TimeLoader, MemMonitor, BatchTimer, ThroughputMonitor, WriteProbe,
                                                                         ParameterSummary)
@@ -468,6 +469,11 @@ def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, c
     sampler = pattern_sampler[0] if pattern_sampler is not None else None
     if sampler is not None and getattr(sampler, "cycling", False):
         extra_callbacks.append(SamplerEpoch(sampler))   # tells the dataloader workers the epoch
+    if exp_params.get('save_sequence_patterns', True) and not exp_params.get('unsupervised_pretrain', False):
+        # questionnaire patterns that actually reached the model -> CSVs in the checkpoint folder
+        extra_callbacks.append(SequencePatternLogger(
+            ckpt_dir, epochs=exp_params.get('sequence_pattern_epochs', [0]),
+            suffix=f"_run{cv}" if cv is not None else ""))
     trainer = L.Trainer(
         **trainer_kwargs(shape, eval_cfg),
         max_steps=exp_params.get('max_steps', -1),
