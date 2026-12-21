@@ -263,8 +263,20 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
                 res = binned_metrics(df_filtered, n_steps=10,step_is_years=False, group_column="set",
                                 threshold=threshold, alpha=0.05, n_boot=2000, time_column=params['time_axis'])
                 u_name = int(upperbound) if upperbound != 'inf' else 'inf'
-                plot_binned_metrics(res, save_path=binned_metrics_path, save_name=f"binned_metrics_upperbound={u_name}",
+                fig, _ = plot_binned_metrics(res, save_path=binned_metrics_path, save_name=f"binned_metrics_upperbound={u_name}",
                                     data_path=os.path.join(binned_metrics_path, f"binned_metrics_upperbound={u_name}.npz"))
+                plt.close(fig)
+
+                #same rows, binned by the number of questionnaires used for the prediction (one bin per value)
+                n_quest_path = os.path.join(binned_metrics_path, "n_quest")
+                os.makedirs(n_quest_path, exist_ok=True)
+                n_max = int(df_filtered["n_quest"].max())
+                res_nq = binned_metrics(df_filtered, group_column="set", threshold=threshold, alpha=0.05, n_boot=2000,
+                                        time_column="n_quest", bin_edges=np.arange(0.5, n_max + 1.5))
+                fig, _ = plot_binned_metrics(res_nq, xlabel="number of questionnaires used",
+                                    save_path=n_quest_path, save_name=f"binned_metrics_upperbound={u_name}",
+                                    data_path=os.path.join(n_quest_path, f"binned_metrics_upperbound={u_name}.npz"))
+                plt.close(fig)
     
     inspect_eval_results(summary_save_path, save_to_txt=True)
             
