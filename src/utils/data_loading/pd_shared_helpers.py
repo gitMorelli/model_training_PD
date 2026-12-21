@@ -636,6 +636,9 @@ def questionnaires_to_keep(last_q, censor_time, questionnaire_info, train_df,sub
     
     subject_images is a dictionary with the images, the q key is present only if there are files for the questionnaire
     '''
+    if censor_time == 'risk_censoring':
+        raise ValueError("censor_time='risk_censoring' needs the pattern sampler (set time_axis, case_pattern_matching "
+                         "and filter_modality): without it cases and controls cannot be censored differently")
     if train_df is None and censor_time != 'pre_diagnosis':
         raise ValueError("train_df must be provided for censor_time other than 'pre_diagnosis' ")
     else:

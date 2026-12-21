@@ -22,7 +22,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[4]
 def _load_pattern_sampling():
     sys.modules.setdefault("torch", types.SimpleNamespace(initial_seed=lambda: 0))
     sys.modules.setdefault("src.utils.data_loading.absolute_path_helpers",
-                           types.SimpleNamespace(return_pattern_df_path=None))
+                           types.SimpleNamespace(return_pattern_df_path=None,
+                                                 return_risk_dt_path=None))
     spec = importlib.util.spec_from_file_location(
         "pattern_sampling", ROOT / "src/utils/data_loading/pattern_sampling.py")
     mod = importlib.util.module_from_spec(spec)
