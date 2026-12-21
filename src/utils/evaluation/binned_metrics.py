@@ -139,7 +139,7 @@ def binned_metrics(df, n_steps=20, step_is_years=False,
                    time_column="case_dt", group_column="group",
                    metrics=ALL_METRICS, threshold=0.5, min_count=1,
                    alpha=0.05, n_boot=2000, lr_continuity=0.5, seed=0,
-                   verbose=True):
+                   verbose=True, bin_edges=None):
     """Per-bin metrics with pointwise and simultaneous (1-alpha) bands.
 
     Parameters
@@ -153,6 +153,9 @@ def binned_metrics(df, n_steps=20, step_is_years=False,
         of its simultaneous band.
     lr_continuity : added to the 2x2 cells (Haldane correction) so LRs stay
         finite when a cell is empty. Set 0 to disable.
+    bin_edges : explicit, increasing bin edges (overrides n_steps / step_is_years).
+        Rows outside [bin_edges[0], bin_edges[-1]] are dropped. For an integer
+        axis such as n_quest use np.arange(0.5, n_max + 1.5): one bin per value.
 
     Returns
     -------
@@ -179,10 +182,19 @@ def binned_metrics(df, n_steps=20, step_is_years=False,
         raise ValueError(f"{label_column} must be 0/1")
 
     # ---- binning (same rule as plot_probability_trajectories) ----
-    lo, hi = d[time_column].min(), d[time_column].max()
-    if step_is_years:
-        n_steps = max(1, int(np.ceil((hi - lo) / n_steps)))
-    edges = np.linspace(lo, hi, n_steps + 1)
+    if bin_edges is not None:
+        edges = np.asarray(bin_edges, dtype=float)
+        if edges.ndim != 1 or edges.size < 2 or np.any(np.diff(edges) <= 0):
+            raise ValueError("bin_edges must be 1-D, increasing, with at least 2 values")
+        d = d[(d[time_column] >= edges[0]) & (d[time_column] <= edges[-1])]
+        if d.empty:
+            raise ValueError(f"no rows of {time_column} inside bin_edges")
+        lo, hi, n_steps = edges[0], edges[-1], edges.size - 1
+    else:
+        lo, hi = d[time_column].min(), d[time_column].max()
+        if step_is_years:
+            n_steps = max(1, int(np.ceil((hi - lo) / n_steps)))
+        edges = np.linspace(lo, hi, n_steps + 1)
     centers = 0.5 * (edges[:-1] + edges[1:])
     b = np.clip(np.digitize(d[time_column], edges) - 1, 0, n_steps - 1)
     if verbose:
