@@ -66,3 +66,10 @@ def test_skips_baseline_panel_and_plots(tmp_path):
     df = make(n_sets=60)
     for d in (df, df[df.case_dt > -8]):
         plot_case_evolution(case_evolution(d, n_boot=50)).savefig(tmp_path / "x.png")
+
+
+def test_time_column():
+    df = make(n_sets=60)
+    renamed = df.rename(columns={"case_dt": "censoring_dt"}).assign(case_dt=np.nan)
+    pd.testing.assert_frame_equal(case_evolution(df, n_boot=50),
+                                  case_evolution(renamed, n_boot=50, time_column="censoring_dt"), check_flags=False)

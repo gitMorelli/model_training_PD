@@ -1,4 +1,4 @@
-"""How the cases' predictions evolve on the case_dt axis (years from diagnosis). Only cases are drawn.
+"""How the cases' predictions evolve with the years from diagnosis (case_dt or censoring_dt). Only cases are drawn.
 
 A. Within-person change: mean change in log-odds of a case versus her own level before
    `baseline_dt`. Subject fixed effects (logit = subject + time bin) are used because different
@@ -77,11 +77,12 @@ def _onset(t):
 
 
 def case_evolution(df, baseline_dt=-10.0, bin_years=2.0, specificity=0.9, min_cases=20,
-                   n_boot=2000, alpha=0.05, seed=0):
+                   n_boot=2000, alpha=0.05, seed=0, time_column="case_dt"):
     """Table with one row per (panel, bin); onsets in df.attrs["onset"] (None = never).
 
-    df needs unique_id, set, case_dt, true_label, probability_1 (raw or calibrated)."""
-    d = df.dropna(subset=["case_dt", "probability_1"])
+    df needs unique_id, set, true_label, probability_1 (raw or calibrated) and time_column
+    (years from diagnosis, negative before it)."""
+    d = df.dropna(subset=[time_column, "probability_1"])
     if "has_modality_data" in d.columns:
         d = d[d["has_modality_data"].astype(bool)]
     d = d.assign(_z=logit(d["probability_1"]), _g=pd.factorize(d["set"])[0])
@@ -89,8 +90,8 @@ def case_evolution(df, baseline_dt=-10.0, bin_years=2.0, specificity=0.9, min_ca
     rng = np.random.default_rng(seed)
     weights = np.vstack([np.ones(G), rng.multinomial(G, np.full(G, 1 / G), size=n_boot)]).astype(float)
     cases = d["true_label"] == 1
-    edges = _bin_edges(d["case_dt"], bin_years)
-    d["_bin"] = np.digitize(d["case_dt"], edges) - 1
+    edges = _bin_edges(d[time_column], bin_years)
+    d["_bin"] = np.digitize(d[time_column], edges) - 1
     n_cases = d[cases].groupby("_bin")["unique_id"].nunique()
     bins = [int(k) for k in n_cases.index[n_cases >= min_cases]]
 
@@ -102,7 +103,7 @@ def case_evolution(df, baseline_dt=-10.0, bin_years=2.0, specificity=0.9, min_ca
     tables = []
 
     # A: bins entirely before baseline_dt are pooled into column 0
-    is_base = d["case_dt"] < baseline_dt
+    is_base = d[time_column] < baseline_dt
     later = [k for k in bins if edges[k] >= baseline_dt]
     n_base = d.loc[cases & is_base, "unique_id"].nunique()
     if n_base >= min_cases and later:
@@ -129,7 +130,7 @@ def case_evolution(df, baseline_dt=-10.0, bin_years=2.0, specificity=0.9, min_ca
     if not tables:
         raise ValueError(f"no time bin with at least {min_cases} cases")
     res = pd.concat(tables, ignore_index=True)
-    res.attrs.update(baseline_dt=baseline_dt, n_baseline=int(n_base), specificity=specificity,
+    res.attrs.update(baseline_dt=baseline_dt, n_baseline=int(n_base), specificity=specificity, time_column=time_column,
                      onset={p: _onset(t) for p, t in res.groupby("panel")})
     return res
 
@@ -167,7 +168,7 @@ def plot_case_evolution(res, title=None):
         ax.set_axisbelow(True)
         ax.spines[["top", "right"]].set_visible(False)
     axes[-1, 0].set_xlim(x_min, x_max)
-    axes[-1, 0].set_xlabel("years from diagnosis (case_dt)")
+    axes[-1, 0].set_xlabel(f"years from diagnosis ({a['time_column']})")
     if title:
         fig.suptitle(title, fontsize=10.5, x=0.01, ha="left")
     note = "band: 95% simultaneous, bootstrap over matched sets · dotted: first bin whose band stays above the dashed reference"

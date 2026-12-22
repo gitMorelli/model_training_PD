@@ -3,7 +3,7 @@
     logit(p_cal) = intercept + slope * logit(p_raw)
 
 Fit on val, saved next to the predictions, loaded unchanged on test:
-    evaluation_on_val/<modality>/calibration/platt.json
+    evaluation_on_val/<modality>/calibration/axis_<time axis>/platt.json
 
 Rows of a subject are repeated measures and subjects come in matched sets, so
     - each subject has total weight 1 in the fit, however many questionnaires it has;
@@ -85,9 +85,9 @@ def apply_platt(p, cal):
 
 
 # MARK: per-step predictions
-def _fit_rows(df, reference_dt):
+def _fit_rows(df, reference_dt, time_column):
     """Rows the calibrator is fit on: before reference_dt, with data for the modality."""
-    keep = df["case_dt"] < reference_dt                 # NaN -> False
+    keep = df[time_column] < reference_dt                 # NaN -> False
     if "has_modality_data" in df.columns:
         blank = ~df["has_modality_data"].astype(bool)
         print(f"[calibration] {int((keep & blank).sum())} of {int(keep.sum())} rows have no data for this "
@@ -111,16 +111,17 @@ def _with_calibrated(df, p_cal):
     return out
 
 
-def calibrate_val(df, save_dir, reference_dt=-1.0, n_folds=5, seed=0):
+def calibrate_val(df, save_dir, reference_dt=-1.0, n_folds=5, seed=0, time_column="case_dt"):
     """Fit on val, save platt.json, return (df with calibrated probability_0/1, calibrator).
 
     Extra columns: raw_probability_1, and oof_probability_1 from calibrators fit without the
-    row's set, to judge the calibration on val. df needs unique_id, set, case_dt, true_label."""
-    keep = _fit_rows(df, reference_dt)
+    row's set, to judge the calibration on val. df needs unique_id, set, true_label and
+    time_column: years from diagnosis, negative before it (case_dt or censoring_dt)."""
+    keep = _fit_rows(df, reference_dt, time_column)
     cal = _fit(df[keep])
     if cal["slope"] <= 0:
         raise ValueError(f"calibration slope {cal['slope']:.3f} <= 0: the scores do not rank cases above controls")
-    cal["reference_dt"] = float(reference_dt)
+    cal["reference_dt"], cal["time_column"] = float(reference_dt), time_column
     os.makedirs(save_dir, exist_ok=True)
     with open(os.path.join(save_dir, "platt.json"), "w") as f:
         json.dump(cal, f, indent=2)
@@ -140,7 +141,10 @@ def calibrate_val(df, save_dir, reference_dt=-1.0, n_folds=5, seed=0):
 
 def calibrate_test(df, val_dir):
     """Apply the calibrator saved on val."""
-    with open(os.path.join(val_dir, "platt.json")) as f:
+    path = os.path.join(val_dir, "platt.json")
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"{path} not found: run the val split first, with the same time axis")
+    with open(path) as f:
         cal = json.load(f)
     print(f"[calibration] loaded from {val_dir}: {cal}")
     return _with_calibrated(df, apply_platt(df["probability_1"], cal)), cal
