@@ -21,6 +21,7 @@ from src.utils.evaluation.helpers import build_modality_names
 from src.utils.longitudinal_analysis import run_discrimination
 from src.utils.longitudinal_analysis import run_analysis, compare_models, compare_range
 from src.utils.evaluation.binned_metrics import binned_metrics, plot_binned_metrics
+from src.utils.evaluation.calibration import calibrate_test, calibrate_val, calibration_report, shift_prior
 from src.utils.evaluation.risk_rescoring import horizon_tag, load_cuts, rescore_risk_horizon
 from src.utils.evaluation.share_above_threshold import (share_above_threshold, positive_probability, share_table,
                                                         plot_share_above_threshold)
@@ -75,6 +76,9 @@ def main(source_path=None, cfg=None):
             #risk models only: null keeps probability_1 = risk within the training horizon; a cut (e.g. 20) or 'inf'
             #recomputes it from the hazard_k columns and writes the results to posthoc_analysis_risk<H>/
             "risk_score_horizon": None,
+            #None: use the scores as they are. Otherwise Platt calibration, fit on val per modality and reused on test;
+            #results go to posthoc_analysis_calibrated/. reference_dt: rows with case_dt before it are used for the fit
+            "calibration": {"reference_dt": -1, "train_prior": 0.5},
             #this is used if the file path is a directory -> i have per modality results
             "split_to_examine":'val',
             "threshold_to_load_in_test": 'youden',
@@ -155,16 +159,33 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
     df = df.sort_values(["unique_id", "q"])
     df["n_quest"] = df.groupby("unique_id").cumcount() + 1   # 1st, 2nd, 3rd... completed questionnaire
     
+    #calibrate probability_0/1 (before the matched subset is taken, so both cohorts share one calibrator)
+    calibration = params.get('calibration', None)
+    if calibration:
+        if any(col.startswith('hazard_') for col in df.columns):
+            raise ValueError("calibration is for the binary classifiers: a risk within a horizon is not P(true_label=1)")
+        val_path = os.sep.join('evaluation_on_val' if part == 'evaluation_on_test' else part for part in path.split(os.sep))
+        calibration_path = os.path.join(val_path, "calibration")
+        if params['split_to_examine'] == 'val':
+            df, calibrator = calibrate_val(df, calibration_path, reference_dt=calibration.get('reference_dt', -1), seed=params['seed'])
+        else:
+            df, calibrator = calibrate_test(df, calibration_path)
+
     #compute matched df
     matched_ids = get_matched_ids(df,exp_params, split=params['split_to_examine'])
     df_matched = df[df['unique_id'].isin(matched_ids)]
 
     subfolder = 'posthoc_analysis' if risk_score_horizon is None else f'posthoc_analysis_risk{horizon_tag(risk_score_horizon)}'
+    if calibration:
+        subfolder += '_calibrated'
     local_save_path = os.path.join(path, subfolder,'axis_' + params['time_axis'])
     summary_save_path = os.path.join(local_save_path, "summary.pkl")
 
     if params['split_to_examine'] == 'val':
-        all_thresholds = params['thresholds'] #on val i do the analysis for different thresholds
+        all_thresholds = dict(params['thresholds']) #on val i do the analysis for different thresholds
+        if calibration and all_thresholds.get('fixed') is not None:
+            #the fixed cut is meant for a 1:1 ratio: restate it at the prevalence of the calibrated probabilities (0.5 -> prevalence)
+            all_thresholds['fixed'] = shift_prior(all_thresholds['fixed'], calibration.get('train_prior', 0.5), calibrator['prevalence'])
     else:
         all_thresholds = {params['threshold_to_load_in_test']: None} #on test i select the threshold to use to get results
     
@@ -181,6 +202,14 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
 
     if params['split_to_examine'] == 'test': #i load the correct time intervals from the subfolders -> i am sure there are no misalignements
         params['per_censoring'] = force_censoring_parameters(os.path.dirname(threshold_dict_path))
+
+    if calibration:
+        rows_by_horizon = {}
+        for cens in params['per_censoring']:
+            rows = select_data_n_years_before_diagnosis(df, dt_years=np.inf if cens == 'inf' else float(cens), time_column=params['time_axis'])
+            if not rows.empty:
+                rows_by_horizon[cens] = last_row_per_subject(rows, time_column=params['time_axis'])
+        calibration_report(rows_by_horizon, matched_ids, calibrator, local_save_path, train_prior=calibration.get('train_prior', 0.5))
 
     share_rows = [] #share of subjects scored above params['share_threshold'], one row per horizon
     share_cut = params.get('share_threshold', 0.5)
@@ -456,12 +485,13 @@ def select_data_n_years_before_diagnosis(result_df_source, dt_years=0, time_colu
         #select only rows with time_column < n_years (n_years expected positive, it is the age)
         result_df = result_df[result_df[time_column] < dt_years]
     return result_df
-def extract_probs_labels_from_results_df(result_df_source, time_column='case_dt'):
+def last_row_per_subject(result_df_source, time_column='case_dt'):
     #filter the result_df to only include one row for each unique_id, the row with the highest case_dt (closest to diagnosis)
     if time_column in ['case_dt','age']:
-        result_df = result_df_source.loc[result_df_source.groupby('unique_id')[time_column].idxmax()]
-    else:
-        result_df = result_df_source.loc[result_df_source.groupby('unique_id')[time_column].idxmin()]
+        return result_df_source.loc[result_df_source.groupby('unique_id')[time_column].idxmax()]
+    return result_df_source.loc[result_df_source.groupby('unique_id')[time_column].idxmin()]
+def extract_probs_labels_from_results_df(result_df_source, time_column='case_dt'):
+    result_df = last_row_per_subject(result_df_source, time_column=time_column)
     #get the all_probs, all_preds, all_labels from the columns of result_df
     prob_cols = [col for col in result_df.columns if col.startswith('probability_')]
     all_probs = result_df[prob_cols].values
