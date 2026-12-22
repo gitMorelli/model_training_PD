@@ -91,7 +91,7 @@ def share_table(rows: list) -> pd.DataFrame:
 
 def plot_share_above_threshold(df: pd.DataFrame, time_axis: str = "case_dt", title: Optional[str] = None):
     """Share above the cut per horizon: all subjects, positives and negatives, with Wilson 95% CIs.
-    The dotted line is the prevalence (the share of positives)."""
+    The prevalence is only in the table: the share above the cut is not expected to match it."""
     import matplotlib.pyplot as plt
 
     threshold = float(df["threshold"].iloc[0])
@@ -111,8 +111,6 @@ def plot_share_above_threshold(df: pd.DataFrame, time_axis: str = "case_dt", tit
     y_last = float(df["share_all"].iloc[-1])
     ax.annotate(f"{100 * y_last:.0f}%", (x[-1], y_last), xytext=(6, 0), textcoords="offset points",
                 va="center", fontsize=8.5, color="0.2")
-    ax.plot(x, df["prevalence"].to_numpy(float), color="0.45", lw=0.9, ls=":", label="prevalence")
-    ax.axhline(0.5, color="0.75", lw=0.8, ls="-", zorder=0)
 
     ax.set_xticks(x)
     ax.set_xticklabels([str(h) for h in df["horizon"]])
