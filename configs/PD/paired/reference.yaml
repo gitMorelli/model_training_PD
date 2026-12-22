@@ -7,6 +7,8 @@ experiment:
   debugging_callbacks: true
   fast_dev_run: false  # can be false, null or true; false and null have the same behavior
   pass_example_input_array: false
+  prior_monitor: true
+  save_sequence_patterns: true #true by default
 
   #logging
   log_every_n_steps: 10
@@ -28,7 +30,7 @@ experiment:
 
   # loss options
   label_smoothing: 0.0  # 0.0 = no smoothing // 0.1, 0.2, 0.3, 0.4, 0.5; if set to x != 0 -> num_classes=2 and crossentropy is used
-  use_balanced_weights: true
+  use_balanced_weights: false
   loss_name: standard  # standard or silent
   loss_kwargs:
     pi: 0.03  # the share of positives among normal-looking cases (P(y=1 | no visible signs)); 1-recall = P(no visible signs | y=1)
@@ -45,7 +47,7 @@ experiment:
   #pattern matching
   filter_missing: all  # all, last_q; if all remove only ids with grid_pattern=0000..00 13 times,
                        # if last_q with the first last_q equal to 0
-  censor_time: pre_diagnosis  # all_matched, pre_diagnosis, 5y, 10y ..
+  censor_time: +5y
   filter_modality: digit
   time_axis: case #null, case 
   case_pattern_matching: paired_control
@@ -73,13 +75,13 @@ experiment:
     # pooling options
     use_view_groups: true  # if true uses the view_groups parameter to group the views by modality, if false uses the view_mask parameter to mask the views
     modalities: null  # null or a list of modalities to keep, e.g. [digit_window, text_window] or [X_crop, digit_crop, text_crop]; with null all modalities are kept
-    view_agg: hierarchical  # hierarchical pools within each modality, then across modalities;
+    view_agg: attention  # hierarchical pools within each modality, then across modalities;
                             # mean, max, lse, attention, pma, transformer, concat -> pools across all views with a single attention layer; mean = simple mean; max = simple max
     view_kwargs:
       intra: attention
       inter: attention
-      modality_dropout: 0.1
-      view_dropout: 0.1
+      modality_dropout: 0
+      view_dropout: 0
       dropout_level: subject
       view_pos: true  # if true uses a positional embedding (modality + order in modality)
       modality_emb: true  # if true uses a learned embedding per modality (added to views in flat mode, to the modality tokens in hierarchical mode)
@@ -113,8 +115,8 @@ experiment:
   lora_tuning: false  # if true uses LoRA tuning for the model, if false uses standard fine-tuning
   use_opt_groups: true
   lr_decay: 1.0  # (also used for lora_lr_decay) -> decay factor for the learning rate of the backbone layers, if use_opt_groups is true
-  lr_backbone: 5.0e-5
-  lr_classifier_head: 5.0e-4
+  lr_backbone: 1.0e-4
+  lr_classifier_head: 1.0e-3
   eta_min_cosine: 1.0e-6  # the timm-style convention (base/100)
   lr_scheduling: two_stage  # cosine, two_stage, step, null
   stage1_fraction: 0.2  # 0.2
@@ -131,7 +133,7 @@ experiment:
   warmup_fraction: 0.05  # ~5% of total steps as warmup
   layers_to_unfreeze: [last_stage]  # last_stage (also unfreeze the classifier), all, classifier
   seed: 42
-  accumulate_grad_batches: 4  # effective batch = batch_size * accumulate_grad_batches, or null
+  accumulate_grad_batches: 2  # effective batch = batch_size * accumulate_grad_batches, or null
   precision: bf16-mixed  # 16-mixed, bf16-mixed, null; AMP: autocast + GradScaler handled for you
                          # bf16 needs Ampere or newer (A100, H100, RTX 30xx/40xx)
   gradient_clip_val: 1.0  # 1.0, null

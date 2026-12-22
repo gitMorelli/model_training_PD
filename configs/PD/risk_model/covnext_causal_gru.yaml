@@ -7,6 +7,8 @@ experiment:
   debugging_callbacks: true
   fast_dev_run: false  # can be false, null or true; false and null have the same behavior
   pass_example_input_array: false
+  prior_monitor: true
+  save_sequence_patterns: true #true by default
 
   #logging
   log_every_n_steps: 10
@@ -28,7 +30,7 @@ experiment:
 
   # loss options
   label_smoothing: 0.0  # 0.0 = no smoothing // 0.1, 0.2, 0.3, 0.4, 0.5; if set to x != 0 -> num_classes=2 and crossentropy is used
-  use_balanced_weights: true
+  use_balanced_weights: false
   loss_name: standard  # standard or silent
   loss_kwargs:
     pi: 0.03  # the share of positives among normal-looking cases (P(y=1 | no visible signs)); 1-recall = P(no visible signs | y=1)
@@ -64,8 +66,8 @@ experiment:
                                              # the risk model needs convert or remove
   # interval edges in years before diagnosis; the head gets len(cuts)+1 outputs:
   # [2, 5, 10, 20] -> [0,2), [2,5), [5,10), [10,20), [20,inf)   PLACEHOLDER: set from the time distribution
-  risk_interval_cuts: [1, 2, 3, 5, 7, 10, 15, 20] #
-  risk_horizon: 5  # years (must be a cut): val/ metrics, val_subject/ metrics and predictions use the risk of diagnosis within it
+  risk_interval_cuts: [2, 5, 10, 20] #
+  risk_horizon: 10  # years (must be a cut): val/ metrics, val_subject/ metrics and predictions use the risk of diagnosis within it
   risk_eval_horizons: [5, 10]  # each must be a cut: logs val_h5/roc_auc, val_h5/pr_auc, val_h10/... with time-aware labels
                                # (stopping_metric can be e.g. val_h10/roc_auc)
 

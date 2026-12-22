@@ -33,8 +33,8 @@ def main(args=None, source_path=None):
         args = get_args()
         worker = args.num_workers
         model_name = 'convnext_tiny'
-        parallel_run=2
-        version='7'
+        parallel_run=4
+        version='3'
         experiment = "PD" #"pre_trained_models/E3N" # "PD"
         source_path = f"/home/a_morelli/models/model_training_logs/{experiment}"
     else:
@@ -120,7 +120,7 @@ def main(args=None, source_path=None):
         if RUN_ON == 'val':
             exclusion_set, val_exclusion_set, counts = prepare_exclusion_sets_PD(exp_params,verbose=VERBOSE,class_col=CLASS_COL)
         elif RUN_ON == 'test':
-            val_exclusion_set, _, _ = prepare_exclusion_sets_PD(exp_params,verbose=VERBOSE,class_col=CLASS_COL, test=True)
+            val_exclusion_set, _, _ = prepare_exclusion_sets_PD(exp_params,verbose=VERBOSE,class_col=CLASS_COL, test_set=True)
             exclusion_set = set()
 
         train_df, exclusion_set, val_exclusion_set = load_and_modify_train_df(exp_params, exclusion_set, val_exclusion_set)

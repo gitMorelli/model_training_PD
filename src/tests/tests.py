@@ -961,7 +961,7 @@ def inspect_statistics_PD():
 
 def open_exp_parameters():
     #path = "/home/a_morelli/models/model_training_logs/pre_trained_models/E3N/convnext_tiny_model_results/checkpoints/v_2/exp_params.pkl"
-    path = "/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints_3/v_1/exp_params.pkl"
+    path = "/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints_3/v_6/exp_params.pkl"
     #path = "/home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26/identity_model_results/checkpoints/v_40/exp_params.pkl"
     #path = "/home/a_morelli/models/model_training_logs/PD/representation_extraction/convnext_tiny/10112026_183319/metadata_PD.json"
     #load the exp_params.pkl file and print the keys and values
@@ -1262,6 +1262,21 @@ def inspect_unmatched_data():
     #unique values of the lateralite column
     print(f"Unique values of the 'lateralite' column: {df['lateralite'].unique()}")
     
+def inspect_risk_dt_df():
+    from src.utils.data_loading.absolute_path_helpers import return_risk_dt_path
+    load_PD_data_path = "/home/a_morelli/datasets/id_lists/PD_training_set_20_07_26.parquet"
+    path_dt = return_risk_dt_path(load_PD_data_path)
+    df = pd.read_parquet(path_dt)
+    _show_columns(df)
+
+    group_id = df["group"].dropna().sample(1).iloc[0]  # random existing group
+    #1079
+
+    risk_cols = [f"risk_dt_dateq{i}" for i in range(1, 14)]
+    risk_cols = [c for c in risk_cols if c in df.columns]  # keep only the ones that exist
+
+    subset = df.loc[df["group"].astype(str) == str(group_id), ["group","case_control"] + risk_cols]
+    print(subset.to_string(index=False))
 
 # MARK: per_stepanalysis
 def _prepare_dt_df(force=True,preds_path="/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_21/per_step_predictions.csv"):
@@ -2022,6 +2037,7 @@ def predict_from_pattern():
 
     train_and_evaluate(pre_df_train, pre_df_val, model="rf")
 
+
 def predict_from_pattern_w_modalities(filter=None,how='rep',w_counts=False, check=False):
     '''
     with how==rep i set the missings from the representation file
@@ -2263,7 +2279,99 @@ def predict_from_pattern_w_modalities(filter=None,how='rep',w_counts=False, chec
         return clf, train_wide, val_wide, val_out
 
     train_and_evaluate(pre_df_train, pre_df_val, availability_dict, model="rf")
-    
+
+def predict_from_sequence_patterns_train_epoch0(n_splits=5, random_state=42):
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.inspection import permutation_importance
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import (accuracy_score, balanced_accuracy_score, classification_report,
+                                 confusion_matrix, roc_auc_score)
+    from sklearn.model_selection import StratifiedGroupKFold
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    # Load data
+    parallel = 3
+    version = "3"
+    parallel_str = "" if parallel == 1 else f"_{parallel}"
+    load_path = os.path.join(
+        f"/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints{parallel_str}",
+        f"v_{version}", "sequence_patterns_train_epoch0.csv")
+    df = pd.read_csv(load_path)
+
+    # Features, label, groups
+    feature_cols = [f"q{q}" for q in range(1, 14)]  # q can be 1..13
+    df["group"] = df["unique_id"].str.split("_").str[1]
+    if df["group"].isna().any():
+        raise ValueError(f"{df['group'].isna().sum()} rows have a unique_id with no group")
+    X, y, groups = df[feature_cols], df["label"], df["group"]
+    print(f"Rows: {len(df)} | Groups: {groups.nunique()} | "
+          f"Max labels per group: {df.groupby('group')['label'].nunique().max()}")
+
+    models = {
+        "rf": RandomForestClassifier(n_estimators=500, min_samples_leaf=2, class_weight="balanced",
+                                     random_state=random_state, n_jobs=-1),
+        "logreg": make_pipeline(StandardScaler(),
+                                LogisticRegression(max_iter=1000, class_weight="balanced")),
+    }
+    cv = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+
+    results = {}
+    for name, clf in models.items():
+        print(f"\n{'=' * 20} {name} {'=' * 20}")
+        fold_rows, fold_importances = [], []
+        oof = df[["unique_id", "group", "label"]].assign(fold=-1, pred=-1, proba=np.nan)
+
+        for fold, (train_idx, val_idx) in enumerate(cv.split(X, y, groups), start=1):
+            X_train, y_train = X.iloc[train_idx], y.iloc[train_idx]
+            X_val, y_val = X.iloc[val_idx], y.iloc[val_idx]
+
+            clf.fit(X_train, y_train)  # fit() retrains from scratch in each fold
+            y_pred = clf.predict(X_val)
+            proba = clf.predict_proba(X_val)[:, 1]
+
+            fold_rows.append({
+                "fold": fold,
+                "n_train": len(train_idx),
+                "n_val": len(val_idx),
+                "roc_auc": roc_auc_score(y_val, proba),
+                "balanced_acc": balanced_accuracy_score(y_val, y_pred),
+                "accuracy": accuracy_score(y_val, y_pred),
+                "majority_acc": (y_val == y_train.mode()[0]).mean(),  # always predict majority
+            })
+
+            # Drop in validation AUC when each feature is shuffled
+            perm = permutation_importance(clf, X_val, y_val, scoring="roc_auc",
+                                          n_repeats=5, random_state=random_state)
+            fold_importances.append(perm.importances_mean)
+
+            oof.loc[val_idx, "fold"] = fold
+            oof.loc[val_idx, "pred"] = y_pred
+            oof.loc[val_idx, "proba"] = proba
+
+        # Summary
+        fold_metrics = pd.DataFrame(fold_rows).set_index("fold")
+        print("\nPer-fold metrics:")
+        print(fold_metrics.round(3).to_string())
+        print("\nMean ± std across folds:")
+        for m in ["roc_auc", "balanced_acc", "accuracy", "majority_acc"]:
+            print(f"  {m:<13} {fold_metrics[m].mean():.3f} ± {fold_metrics[m].std():.3f}")
+
+        print("\nOut-of-fold classification report:")
+        print(classification_report(y, oof["pred"], zero_division=0))
+        print("Confusion matrix (rows = true, cols = predicted):")
+        print(pd.DataFrame(confusion_matrix(y, oof["pred"], labels=[0, 1]), index=[0, 1], columns=[0, 1]))
+
+        imp = pd.DataFrame(fold_importances, columns=feature_cols)
+        importances = pd.DataFrame({"mean_auc_drop": imp.mean(), "std": imp.std()})
+        importances = importances.sort_values("mean_auc_drop", ascending=False)
+        print("\nPermutation importance (drop in validation AUC, ~0 = not useful):")
+        print(importances.round(4).to_string())
+
+        results[name] = {"fold_metrics": fold_metrics, "oof": oof, "importances": importances}
+
+    return results
+
 def compare_predictions_diff_sampling():
     source_path = "/home/a_morelli//models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_30/evaluation_on_val/X_window+digit_window+text_window"
     legacy_path = os.path.join(source_path, "per_step_predictions_legacy.csv")
@@ -2929,4 +3037,6 @@ def check_label_match(df1,df2):
     print(pd.crosstab(both['diag'], both['label']))   # shows how values map onto each other
 
 if __name__ == "__main__":
-    prepare_risk_dt_values()
+    #predict_from_sequence_patterns_train_epoch0()
+    #inspect_risk_dt_df()
+    open_exp_parameters()
