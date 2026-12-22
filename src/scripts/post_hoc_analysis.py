@@ -63,7 +63,7 @@ def main(source_path=None, cfg=None):
         params = {
             #input info
             "input_folder":get_input_folder_path("deep"), 
-            "per_modality": ['X_window+digit_window+text_window'],#['X_window+digit_window+text_window'], #if "all_combinations" all subfolders are processed
+            "per_modality": ['X_window+digit_window+text_window'],#['X_window+digit_window+text_window'], #["all_combinations"]
             #,'X_window','digit_window','text_window'
             "per_censoring" : [-5,-3,-1,0,5,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
             #recall to use (before diagnosis) negative values for case_dt and  positive values for censoring_dt 
@@ -77,13 +77,13 @@ def main(source_path=None, cfg=None):
             #calibrated probabilities, or train_prior (0.5) when calibration is off; a number is used as it is
             "share_threshold": "prevalence",
             #cases only: change vs their own level before baseline_dt (reference: change expected from time alone), and sensitivity at a fixed specificity. None to skip
-            "case_evolution": {"baseline_dt": -10, "bin_years": 2, "specificity": 0.9},
+            "case_evolution": {"baseline_dt": -15, "bin_years": 5, "specificity": 0.9},
             #risk models only: null keeps probability_1 = risk within the training horizon; a cut (e.g. 20) or 'inf'
             #recomputes it from the hazard_k columns and writes the results to posthoc_analysis_risk<H>/
             "risk_score_horizon": None,
             #None: use the scores as they are. Otherwise Platt calibration, fit on val per modality and reused on test;
             #results go to posthoc_analysis_calibrated/. reference_dt: rows with case_dt before it are used for the fit
-            "calibration": {"reference_dt": -1, "train_prior": 0.5},
+            "calibration": {"reference_dt": 0, "train_prior": 0.5},
             #this is used if the file path is a directory -> i have per modality results
             "split_to_examine":'val',
             "threshold_to_load_in_test": 'youden',
