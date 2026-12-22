@@ -63,6 +63,7 @@ experiment:
   step_label_pos_weight: null #overrides pos_weight, which otherwise still comes from the subject counts
   risk_model: false  # if true the model is trained to predict the risk of developing
   risk_columns: [risk_dt_dateq*]  #also needed for causal models with step_label_window
+  val_at_horizons: [1, 3, 5]  #logs val_at{X}/pr_auc|roc_auc (last questionnaire > X years before diagnosis, subject labels) and val_at/pr_auc_mean|roc_auc_mean
 
   # model definition
   model: convnext_tiny  # convnext_tiny, resnet18, clip-vit-large-patch14, clip-vit-large-patch14-inter
@@ -130,7 +131,7 @@ experiment:
   num_epochs: 100
   max_steps: -1  # N or -1
   patience: 20  # always in epochs (even with fractional validation steps -> real patience will be 1/val_check_interval * patience)
-  stopping_metric: val_step/roc_auc_smooth #val/pr_auc  # val_h10/pr_auc, val_subject/pr_auc
+  stopping_metric: val_step/roc_auc_smooth #val/pr_auc  # val_h10/pr_auc, val_subject/pr_auc, val_at/pr_auc_mean_smooth, val_at3/pr_auc_smooth
   smoothing_window: 3  # validation checks averaged by a *_smooth stopping_metric (~1 epoch with val_check_interval 0.3)
   save_top_k: 3  # best checkpoints kept (by stopping_metric); exp_params['best_checkpoint'] records the best one
   weight_decay: 0.01  # 1e-5 - 1e-8 (swin fine-tuning), 1e-2 (resnet fine-tuning), 0.05 (resnet from scratch)

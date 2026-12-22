@@ -171,6 +171,11 @@ class EvalConfig:
     prior_monitor: bool = False
     prior_prefix_batches: int = 10                   # val batches that also get forward_prefixes
     prior_len_edges: Sequence[int] = (1, 3, 6, 9)    # buckets 1-2, 3-5, 6-8, 9+
+    # val_at{X}/pr_auc, val_at{X}/roc_auc and their means (metrics/at_horizon.py): the prediction
+    # at each subject's last questionnaire more than X years before the index date. The raw
+    # case_dt rides as the last column of risk_properties, after `at_n_risk_columns` risk columns.
+    at_horizons: Sequence[float] = ()
+    at_n_risk_columns: int = 0
 
     @property
     def aligned(self) -> bool:

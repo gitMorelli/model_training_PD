@@ -363,6 +363,15 @@ def resolve_stopping_mode(metric, lit_model=None):
     # risk model: val_h{H}/roc_auc and val_h{H}/pr_auc, one pair per eval horizon
     if re.fullmatch(r"val_h\d+(\.\d+)?/(roc_auc|pr_auc)", metric):
         return "max"
+    # val_at{X}/pr_auc|roc_auc and val_at/pr_auc_mean|roc_auc_mean (val_at_horizons)
+    m = re.fullmatch(r"val_at(\d+(?:\.\d+)?)?/(roc_auc|pr_auc)(_mean)?", metric)
+    if m and bool(m.group(1)) != bool(m.group(3)):
+        horizons = tuple(getattr(lit_model, "at_horizons", ()) or ())
+        if not horizons:
+            raise ValueError(f"'{metric}' is only logged with val_at_horizons (e.g. [1, 3, 5])")
+        if m.group(1) and float(m.group(1)) not in horizons:
+            raise ValueError(f"'{metric}': {m.group(1)} is not in val_at_horizons {list(horizons)}")
+        return "max"
     if metric in _STEP_WINDOW_METRICS:
         if getattr(lit_model, "step_label_window", None) is None:
             raise ValueError(f"'{metric}' is only logged with step_label_window (per-step window labels)")
@@ -378,7 +387,8 @@ def resolve_stopping_mode(metric, lit_model=None):
     raise ValueError(
         f"Unknown stopping_metric '{metric}'. Valid: "
         f"{sorted(_MAX_METRICS | _MIN_METRICS)}; for the risk model, "
-        f"val_h{{H}}/roc_auc or val_h{{H}}/pr_auc for an eval horizon H; with step_label_window, "
+        f"val_h{{H}}/roc_auc or val_h{{H}}/pr_auc for an eval horizon H; with val_at_horizons, "
+        f"val_at{{X}}/pr_auc, val_at{{X}}/roc_auc, val_at/pr_auc_mean, val_at/roc_auc_mean; with step_label_window, "
         f"{sorted(_STEP_WINDOW_METRICS)}. Any of them can take the _smooth suffix.")
 
 
@@ -575,7 +585,9 @@ def litmodel_initialization(model, counts,write_log, define_optimization_groups,
                               subject_agg=exp_params.get('subject_agg', 'mean_logit'),
                               prior_monitor=exp_params.get('prior_monitor', False),
                               prior_prefix_batches=exp_params.get('prior_prefix_batches', 10),
-                              prior_len_edges=tuple(exp_params.get('prior_len_edges', (1, 3, 6, 9))))
+                              prior_len_edges=tuple(exp_params.get('prior_len_edges', (1, 3, 6, 9))),
+                              at_horizons=tuple(float(x) for x in (exp_params.get('val_at_horizons') or ())),
+                              at_n_risk_columns=len(exp_params.get('risk_columns') or []))
         sched = SchedulerConfig(kind=exp_params['lr_scheduling'], warmup_fraction=exp_params['warmup_fraction'], 
                                 eta_min=exp_params['eta_min_cosine'], stage1_fraction=exp_params['stage1_fraction'], stage1_lr_names=exp_params['stage1_lr_names'])
         step_label_kwargs = {k: exp_params[k] for k in ('step_label_window', 'step_label_ignore_band',

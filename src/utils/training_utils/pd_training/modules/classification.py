@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from typing import Optional, Sequence
 
-import torch.nn as nn
 import torch
+import torch.nn as nn
 from torchmetrics import MetricCollection
 from torchmetrics.classification import BinaryAUROC, BinaryAveragePrecision
 from torchmetrics.functional.classification import binary_average_precision
@@ -16,6 +16,7 @@ from ..losses import (ClassificationLoss,SilentPositiveLoss, binary_pos_weight, 
 from ..metrics import (SubjectAggregator, build_score_metrics, class_stats_payload, logits_to_preds,
                        probs_and_preds, scores_for_metrics)
 from ..metrics.prior import PriorMonitor, binary_logit, last_slots, prefix_lengths
+from ..metrics.at_horizon import AtHorizonScore, horizon_tag, last_step_before
 from .base import PDModuleBase
 
 
@@ -114,6 +115,23 @@ class PDClassificationModule(PDModuleBase):
             if k != 2:
                 raise ValueError("subject_level_metrics supports binary problems only")
             self.subject_agg = SubjectAggregator(eval_cfg.subject_agg)
+
+        # val_at{X} metrics: prediction at the last questionnaire more than X years before diagnosis
+        self.at_horizons = tuple(float(x) for x in (eval_cfg.at_horizons or ()))
+        self.at_n_risk_columns = int(eval_cfg.at_n_risk_columns or 0)
+        self._at_warned = False
+        if self.at_horizons:
+            if k != 2:
+                raise ValueError("val_at_horizons supports binary problems only")
+            n = len(self.at_horizons)
+            at = {}
+            for i, x in enumerate(self.at_horizons):
+                tag = horizon_tag(x).replace(".", "p")
+                at[f"pr_{tag}"] = AtHorizonScore(n, "pr", which=i)
+                at[f"roc_{tag}"] = AtHorizonScore(n, "roc", which=i)
+            at["pr_mean"] = AtHorizonScore(n, "pr")
+            at["roc_mean"] = AtHorizonScore(n, "roc")
+            self.at_metrics = nn.ModuleDict(at)
 
         # prior diagnostics written to TensorBoard at every validation run (binary only)
         self.prior_monitor = None
@@ -271,6 +289,8 @@ class PDClassificationModule(PDModuleBase):
                 self.log_dict(self.val_step_metrics, on_step=False, on_epoch=True, batch_size=bsz)
         if self.prior_monitor is not None:
             self._update_prior_monitor(b, score_logits, labels, stage)
+        if stage == "val" and self.at_horizons:
+            self._update_at_metrics(b, logits, bsz)
 
         if stage == "train":
             self.train_samples_seen += bsz
@@ -280,6 +300,103 @@ class PDClassificationModule(PDModuleBase):
                  on_epoch=True, batch_size=bsz)
         return None
     
+    # ---- val_at{X} metrics ---------------------------------------------------------------
+    def _at_times(self, b: PDBatch):
+        """Raw case_dt per step (last column of risk_properties), or None with a one-time warning."""
+        rp = b.risk_properties
+        expected = self.at_n_risk_columns + 1
+        if rp is None or rp.ndim != 2 or rp.shape[0] != b.seq_ids.numel() or rp.shape[1] != expected:
+            if not self._at_warned:
+                self._at_warned = True
+                shape = None if rp is None else tuple(rp.shape)
+                print(f"[WARNING] val_at metrics: the batch has no case_dt column (risk_properties {shape}, "
+                      f"expected {expected} columns); set val_at_horizons in exp_params so the loader adds it",
+                      flush=True)
+            return None
+        return rp[:, -1].float()
+
+    def _image_features(self, b: PDBatch):
+        """(features (N, k, d), view mask) from ModularModel's backbone, so that each val_at horizon
+        reruns only the sequence head; None for other models (whole forward per horizon)."""
+        net = self.model
+        if not (hasattr(net, "_features") and hasattr(getattr(net, "classifier", None), "build_view_mask")):
+            return None
+        N, k = b.frames.shape[:2]
+        mask = net.classifier.build_view_mask(b.view_mask, net.classifier.modalities, N, k, b.frames.device)
+        return net._features(b.frames, mask).view(N, k, -1), mask
+
+    @torch.no_grad()
+    def _prefix_subject_logits(self, b: PDBatch, keep: torch.Tensor, feats=None):
+        """Subject logits of the batch truncated to the kept steps (one row per subject with a kept
+        step, in subject order) -> (logits, subject indices). For models that read whole sequences."""
+        subj = torch.unique(b.seq_ids[keep])
+        remap = torch.full((b.size,), -1, dtype=torch.long, device=b.seq_ids.device)
+        remap[subj] = torch.arange(subj.numel(), device=b.seq_ids.device)
+        seq = remap[b.seq_ids[keep]]
+        lengths = torch.bincount(seq, minlength=subj.numel())
+        cov = {}
+        for name, val in b.covariates().items():
+            if val is None:
+                cov[name] = None
+            elif name == "global_properties":
+                cov[name] = val[subj]
+            else:                                   # per-step: local_properties, view_mask
+                cov[name] = val[keep]
+        if feats is not None:                       # backbone already run on the whole batch
+            f, mask = feats
+            f = f[keep]
+            cov["view_mask"] = None if mask is None else mask[keep]
+            out = self.model.classifier(f.flatten(0, 1), f.shape[0], f.shape[1], seq, b.slot_ids[keep],
+                                        lengths, **cov)
+        else:
+            out = self(b.frames[keep], seq, b.slot_ids[keep], lengths, **cov)
+        if isinstance(out, tuple):                  # per-step models: (token logits, subject logits)
+            out = out[1]
+        return out, subj
+
+    def _update_at_metrics(self, b: PDBatch, logits, bsz):
+        times = self._at_times(b)
+        if times is None:
+            return
+        labels = b.labels.long().view(-1)
+        rows_s, rows_y, rows_h = [], [], []
+        feats = None
+        for i, x in enumerate(self.at_horizons):
+            idx = last_step_before(times, b.seq_ids, b.size, -x)
+            has = idx >= 0
+            if not bool(has.any()):
+                continue
+            if self.per_step:
+                z = binary_logit(self._score_logits(logits[idx[has]]))      # causal: the step's own output
+                subj = torch.nonzero(has, as_tuple=True)[0]
+            else:
+                # prefix ending at that step = the subject's steps up to its slot (same history the
+                # causal model and forward_prefixes see, including steps with a missing date)
+                cut_slot = torch.full((b.size,), -1, dtype=b.slot_ids.dtype, device=b.slot_ids.device)
+                cut_slot[has] = b.slot_ids[idx[has]]
+                keep = has[b.seq_ids] & (b.slot_ids <= cut_slot[b.seq_ids])
+                if feats is None:
+                    feats = self._image_features(b) or False
+                sub_logits, subj = self._prefix_subject_logits(b, keep, feats or None)
+                z = binary_logit(self._score_logits(sub_logits))
+            if z is None:
+                return
+            rows_s.append(torch.sigmoid(z.float()))
+            rows_y.append(labels[subj])
+            rows_h.append(torch.full_like(rows_y[-1], i))
+        if not rows_s:
+            return
+        s, y, h = torch.cat(rows_s), torch.cat(rows_y), torch.cat(rows_h)
+        for key, metric in self.at_metrics.items():
+            metric.update(s, y, h)
+        for i, x in enumerate(self.at_horizons):
+            tag = horizon_tag(x)
+            key = tag.replace(".", "p")
+            self.log(f"val_at{tag}/pr_auc", self.at_metrics[f"pr_{key}"], on_step=False, on_epoch=True, batch_size=bsz)
+            self.log(f"val_at{tag}/roc_auc", self.at_metrics[f"roc_{key}"], on_step=False, on_epoch=True, batch_size=bsz)
+        self.log("val_at/pr_auc_mean", self.at_metrics["pr_mean"], on_step=False, on_epoch=True, batch_size=bsz)
+        self.log("val_at/roc_auc_mean", self.at_metrics["roc_mean"], on_step=False, on_epoch=True, batch_size=bsz)
+
     # ---- prior monitor ------------------------------------------------------------------
     def _update_prior_monitor(self, b: PDBatch, score_logits, labels, stage):
         z = binary_logit(score_logits)
