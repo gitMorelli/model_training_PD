@@ -587,15 +587,24 @@ def litmodel_initialization(model, counts,write_log, define_optimization_groups,
                               prior_prefix_batches=exp_params.get('prior_prefix_batches', 10),
                               prior_len_edges=tuple(exp_params.get('prior_len_edges', (1, 3, 6, 9))),
                               at_horizons=tuple(float(x) for x in (exp_params.get('val_at_horizons') or ())),
-                              at_n_risk_columns=len(exp_params.get('risk_columns') or []))
+                              # columns before the val_at case_dt: the risk columns, then the age (step weights)
+                              at_n_risk_columns=len(exp_params.get('risk_columns') or [])
+                              + int(bool(exp_params.get('step_time_weighting'))))
         sched = SchedulerConfig(kind=exp_params['lr_scheduling'], warmup_fraction=exp_params['warmup_fraction'], 
                                 eta_min=exp_params['eta_min_cosine'], stage1_fraction=exp_params['stage1_fraction'], stage1_lr_names=exp_params['stage1_lr_names'])
         step_label_kwargs = {k: exp_params[k] for k in ('step_label_window', 'step_label_ignore_band',
                                                          'step_label_pos_weight') if exp_params.get(k) is not None}
         if 'step_label_window' in step_label_kwargs and not exp_params.get('risk_columns'):
             raise ValueError("step_label_window needs risk_columns: ['risk_dt_dateq*'] (each step's time to diagnosis)")
+        # per-step loss weights by age gap (causal models); the age rides right after the risk columns
+        step_weight_kwargs = {k: exp_params[k] for k in ('step_time_weighting', 'step_weight_max_years',
+                                                          'step_weight_last_gap') if k in exp_params}
+        if exp_params.get('step_time_weighting'):
+            step_weight_kwargs['step_weight_age_column'] = len(exp_params.get('risk_columns') or [])
+        else:
+            step_weight_kwargs.pop('step_time_weighting', None)
         loss_cfg = LossConfig(use_balanced_weights=exp_params['use_balanced_weights'], balanced_data=exp_params['balanced_data'], loss_name=exp_params['loss_name'],
-                              **step_label_kwargs, **exp_params['loss_kwargs'])
+                              **step_label_kwargs, **step_weight_kwargs, **exp_params['loss_kwargs'])
         
         optim_cfg = OptimConfig(lr_backbone=exp_params['lr_backbone'], lr_head=exp_params['lr_classifier_head'],
                                 lora_lr_decay=exp_params['lr_decay'], weight_decay=exp_params['weight_decay'],lora_tuning=exp_params['lora_tuning'])

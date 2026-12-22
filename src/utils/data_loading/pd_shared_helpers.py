@@ -286,15 +286,18 @@ def get_properties(sid,train_df,params, q_to_keep):
 def get_risk_properties(sid,train_df,params, q_to_keep):
     """same pattern as get_properties but only takes the columns needed for the risk loss
 
-    Per-step targets, never model inputs: the risk_columns first, then, when
-    params['val_at_horizons'] is set, one LAST column with the raw case_dt of each
-    questionnaire (case_dt_dateq{q}, years from the index date, negative before it) for the
-    val_at{X} metrics. Column 0 stays the risk time.
+    Per-step targets, never model inputs, in this order:
+      - the risk_columns (column 0 stays the risk time);
+      - when params['step_time_weighting'] is set, the raw age at each questionnaire (age_q{q},
+        years) for the per-step loss weights;
+      - when params['val_at_horizons'] is set, LAST, the raw case_dt of each questionnaire
+        (case_dt_dateq{q}, years from the index date, negative before it) for the val_at{X} metrics.
     """
     selected_properties={}
     properties = params.get('risk_columns', None) or []
+    with_age = bool(params.get('step_time_weighting'))
     with_at_time = bool(params.get('val_at_horizons'))
-    if not properties and not with_at_time:   # nothing per step to carry
+    if not properties and not with_at_time and not with_age:   # nothing per step to carry
         return None
     
     local_properties = []
@@ -309,6 +312,9 @@ def get_risk_properties(sid,train_df,params, q_to_keep):
             result = [s for s in all_cols if s.startswith(prefix)]
             for r in result:
                 step_properties.append(row[r])
+        if with_age:
+            col = f'age_q{q}'
+            step_properties.append(float(row[col]) if col in row.index and row[col] == row[col] else float('nan'))
         if with_at_time:
             col = f'case_dt_dateq{q}'
             step_properties.append(float(row[col]) if col in row.index and row[col] == row[col] else float('nan'))

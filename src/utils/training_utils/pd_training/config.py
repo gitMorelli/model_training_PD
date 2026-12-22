@@ -140,6 +140,16 @@ class LossConfig:
     # share of positive steps); None keeps the pos_weight from the class counts
     step_label_pos_weight: Optional[float] = None
 
+    # Per-step (causal) models only: weight each step's loss by how long its prediction stays the
+    # current one (losses/step_weights.py): 'interval' -> the age gap to the next questionnaire,
+    # within the last `step_weight_max_years` of the sequence, the last step counting
+    # `step_weight_last_gap` years; normalised within each subject. None -> equal weights.
+    # The age per step is column `step_weight_age_column` of risk_properties (set by train_PD_model).
+    step_time_weighting: Optional[str] = None
+    step_weight_max_years: Optional[float] = 10.0
+    step_weight_last_gap: float = 2.0
+    step_weight_age_column: int = 0
+
 
 @dataclass(frozen=True)
 class EvalConfig:

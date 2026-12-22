@@ -104,7 +104,7 @@ class PDRiskModule(PDClassificationModule):
     def _loss(self, criterion, logits, targets, b: PDBatch):
         event, time = targets
         if self.per_step:
-            return criterion(logits, event, time, b.seq_ids, b.size)
+            return criterion(logits, event, time, b.seq_ids, b.size, weights=self._step_weights(b))
         return criterion(logits, event, time)
 
     # ---- scores ----------------------------------------------------------------------------
