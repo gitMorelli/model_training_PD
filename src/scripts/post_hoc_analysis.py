@@ -29,7 +29,7 @@ from src.utils.evaluation.share_above_threshold import (share_above_threshold, p
 from src.utils.file_utils import tee_stdout
 from src.utils.evaluation.analysis import get_threshold_from_results_df
 from src.utils.others import set_randomicity
-from src.tests.tests import inspect_eval_results
+from src.tests.tests import inspect_eval_results, predict_from_sequence_patterns_train_epoch0
 
 
 map_axis_to_threshold_time = {
@@ -54,8 +54,8 @@ def main(source_path=None, cfg=None):
             if name=="FE":
                 input_file = os.path.join(HOME_PATH, "feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_16")
             elif name=="deep":
-                parallel_run=2
-                version=7
+                parallel_run=4
+                version=1
                 parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
                 input_file = os.path.join(HOME_PATH, f"convnext_tiny_model_results/checkpoints{parallel_run_ext}/v_{version}")
                 #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_26")
@@ -88,6 +88,7 @@ def main(source_path=None, cfg=None):
             "split_to_examine":'val',
             "threshold_to_load_in_test": 'youden',
             "seed": 42,
+            "inspect_pattern": True, #if true run a shortcut analysis on the pattern file
             
         }
 
@@ -138,7 +139,7 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
     df = df.drop(columns=['case_dt'], errors='ignore')
 
     #risk models: optionally score every step at another horizon (from its hazards) instead of the training one
-    risk_score_horizon = params.get('risk_score_horizon', None)
+    risk_score_horizon = params.get('risk_score_horizon', None) if exp_params.get('risk_model', False) else None
     if risk_score_horizon is not None:
         df = rescore_risk_horizon(df, risk_score_horizon, cuts=load_cuts(path))
         print(f"[INFO] probability_1 recomputed as the risk of diagnosis within {horizon_tag(risk_score_horizon)} years "
