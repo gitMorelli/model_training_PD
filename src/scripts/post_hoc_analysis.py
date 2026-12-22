@@ -54,7 +54,7 @@ def main(source_path=None, cfg=None):
             if name=="FE":
                 input_file = os.path.join(HOME_PATH, "feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_16")
             elif name=="deep":
-                parallel_run=4
+                parallel_run=2
                 version=1
                 parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
                 input_file = os.path.join(HOME_PATH, f"convnext_tiny_model_results/checkpoints{parallel_run_ext}/v_{version}")
@@ -83,9 +83,9 @@ def main(source_path=None, cfg=None):
             "risk_score_horizon": None,
             #None: use the scores as they are. Otherwise Platt calibration, fit on val per modality and reused on test;
             #results go to posthoc_analysis_calibrated/. reference_dt: rows with case_dt before it are used for the fit
-            "calibration": {"reference_dt": 0, "train_prior": 0.5},
+            "calibration": {"reference_dt": 0, "train_prior": 0.5}, #or None for unclaibrated results
             #this is used if the file path is a directory -> i have per modality results
-            "split_to_examine":'val',
+            "split_to_examine":'test',
             "threshold_to_load_in_test": 'youden',
             "seed": 42,
             "inspect_pattern": True, #if true run a shortcut analysis on the pattern file
