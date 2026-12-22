@@ -18,9 +18,9 @@ experiment:
   pre_training: false  # if true the model is pre-trained on a large dataset of images and the classification head is trained on the PD dataset, if false the model is trained from scratch on the PD dataset
   bce_aux_weight: 0.3  # weight for the BCE loss on the auxiliary output (the one that predicts the case-control group)
   synthetic: null  # ALL_SYNTHETIC_TRANSFORMS or null
-  selected_properties: [] #[etudegp, profq2, lateralite, relative_age, age_q*] #; null or [] means no conditioning on covariates
+  selected_properties: [etudegp, profq2, lateralite, relative_age, age_q*] #[etudegp, profq2, lateralite, relative_age, age_q*] #; null or [] means no conditioning on covariates
   #others: case_dt_dateq*
-  global_fusion: late  # early, late
+  global_fusion: both  # early, late
 
   # experiment parameters
   merge_shards: false  # automatically set to true if you use handedness as label
@@ -47,7 +47,7 @@ experiment:
   #pattern matching
   filter_missing: all  # all, last_q; if all remove only ids with grid_pattern=0000..00 13 times,
                        # if last_q with the first last_q equal to 0
-  censor_time: +5y  # all_matched, pre_diagnosis, 5y, 10y ..
+  censor_time: pre_diagnosis
   filter_modality: digit
   time_axis: case #null, case 
   case_pattern_matching: random_controls
@@ -116,9 +116,9 @@ experiment:
   lora_tuning: false  # if true uses LoRA tuning for the model, if false uses standard fine-tuning
   use_opt_groups: true
   lr_decay: 1.0  # (also used for lora_lr_decay) -> decay factor for the learning rate of the backbone layers, if use_opt_groups is true
-  lr_backbone: 1.0e-5
-  lr_classifier_head: 1.0e-4
-  eta_min_cosine: 1.0e-7  # the timm-style convention (base/100)
+  lr_backbone: 5.0e-5
+  lr_classifier_head: 5.0e-4
+  eta_min_cosine: 1.0e-6  # the timm-style convention (base/100)
   lr_scheduling: two_stage  # cosine, two_stage, step, null
   stage1_fraction: 0.2  # 0.2
   stage1_lr_names: [lr_head]

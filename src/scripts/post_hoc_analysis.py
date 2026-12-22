@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from typing import Optional, Sequence
 import contextlib
 import io
+import faulthandler
+faulthandler.dump_traceback_later(60, repeat=True)
 
 from matplotlib.backends.backend_pdf import PdfPages
 from scipy.stats import norm
