@@ -1,4 +1,8 @@
-"""Share of subjects whose predicted probability is at or above a fixed cut (0.5 by default).
+"""Share of subjects whose predicted probability is at or above a cut.
+
+Use the prevalence as the cut for calibrated probabilities, 0.5 for the raw scores of a model
+trained at 1:1: both ask whether a subject is scored above the average risk. The rest of this
+note is about raw scores.
 
 A model trained on balanced data is calibrated to a prior of about 0.5, not to the
 prevalence it is evaluated at. With a prevalence of 0.11, a useful model should
@@ -115,7 +119,7 @@ def plot_share_above_threshold(df: pd.DataFrame, time_axis: str = "case_dt", tit
     ax.set_xlim(-0.4, len(df) - 0.4)
     ax.set_ylim(0, 1)
     ax.set_xlabel(f"horizon (rows with {time_axis} before it; last row per subject)")
-    ax.set_ylabel(f"share of subjects with p ≥ {threshold:g}")
+    ax.set_ylabel(f"share of subjects with p ≥ {threshold:.3g}")
     ax.grid(alpha=0.25, lw=0.5)
     ax.spines[["top", "right"]].set_visible(False)
     ax.legend(frameon=False, fontsize=8, loc="upper left", bbox_to_anchor=(1.01, 1.0))

@@ -22,6 +22,7 @@ from src.utils.longitudinal_analysis import run_discrimination
 from src.utils.longitudinal_analysis import run_analysis, compare_models, compare_range
 from src.utils.evaluation.binned_metrics import binned_metrics, plot_binned_metrics
 from src.utils.evaluation.calibration import calibrate_test, calibrate_val, calibration_report, shift_prior
+from src.utils.evaluation.case_evolution import case_evolution, plot_case_evolution
 from src.utils.evaluation.risk_rescoring import horizon_tag, load_cuts, rescore_risk_horizon
 from src.utils.evaluation.share_above_threshold import (share_above_threshold, positive_probability, share_table,
                                                         plot_share_above_threshold)
@@ -72,7 +73,11 @@ def main(source_path=None, cfg=None):
                 'target_sensitivity':0.9,
                 'fixed': 0.5
             },
-            "share_threshold": 0.5, #cut for the share of subjects scored above it (share_above_<cut>.png/.csv)
+            #cut for the share of subjects scored above it (share_above_<cut>.png/.csv). "prevalence": the prevalence of the
+            #calibrated probabilities, or train_prior (0.5) when calibration is off; a number is used as it is
+            "share_threshold": "prevalence",
+            #cases only: change vs their own level before baseline_dt (reference: change expected from time alone), and sensitivity at a fixed specificity. None to skip
+            "case_evolution": {"baseline_dt": -10, "bin_years": 2, "specificity": 0.9},
             #risk models only: null keeps probability_1 = risk within the training horizon; a cut (e.g. 20) or 'inf'
             #recomputes it from the hazard_k columns and writes the results to posthoc_analysis_risk<H>/
             "risk_score_horizon": None,
@@ -213,6 +218,9 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
 
     share_rows = [] #share of subjects scored above params['share_threshold'], one row per horizon
     share_cut = params.get('share_threshold', 0.5)
+    share_name = f"share_above_{share_cut}" if share_cut == 'prevalence' else f"share_above_{share_cut:g}"
+    if share_cut == 'prevalence':
+        share_cut = calibrator['prevalence'] if calibration else 0.5 #uncalibrated scores: the prior of the balanced training
     for cens in params['per_censoring']:
         summary[cens] = {}
 
@@ -283,7 +291,6 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
     #share of subjects scored above share_cut, per horizon (all, positives, negatives)
     if share_rows:
         share_df = share_table(share_rows)
-        share_name = f"share_above_{share_cut:g}"
         share_df.to_csv(os.path.join(local_save_path, f"{share_name}.csv"), index=False)
         fig = plot_share_above_threshold(share_df, time_axis=params['time_axis'],
                                          title=f"{params['split_to_examine']} · {os.path.basename(os.path.normpath(path))}")
@@ -292,6 +299,15 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
         print(f"[INFO] Share of subjects with probability_1 >= {share_cut:g}:")
         print(share_df[["horizon", "n", "prevalence", "share_all", "share_pos", "share_neg"]].round(3).to_string(index=False))
     
+    #evolution of the cases vs time from diagnosis
+    if params.get('case_evolution') and params['time_axis'] == 'case_dt':
+        evolution = case_evolution(df, seed=params['seed'], **params['case_evolution'])
+        evolution.to_csv(os.path.join(local_save_path, "case_evolution.csv"), index=False)
+        fig = plot_case_evolution(evolution, title=f"{params['split_to_examine']} · {os.path.basename(os.path.normpath(path))}")
+        fig.savefig(os.path.join(local_save_path, "case_evolution.png"), dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        print(f"[INFO] Case evolution, onset in years from diagnosis: {evolution.attrs['onset']}")
+
     #save the threshold_dict to a pickle file
     if params['split_to_examine'] == 'val':
         threshold_dict_path = os.path.join(local_save_path, "threshold_dict.pkl")
