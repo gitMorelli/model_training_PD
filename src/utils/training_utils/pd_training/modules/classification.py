@@ -15,6 +15,7 @@ from ..losses import (ClassificationLoss,SilentPositiveLoss, binary_pos_weight, 
                       n_stat_classes, validate_class_counts)
 from ..metrics import (SubjectAggregator, build_score_metrics, class_stats_payload, logits_to_preds,
                        probs_and_preds, scores_for_metrics)
+from ..losses.step_weights import STEP_WEIGHT_MODES, interval_step_weights
 from ..metrics.prior import PriorMonitor, binary_logit, last_slots, prefix_lengths
 from ..metrics.at_horizon import AtHorizonScore, horizon_tag, last_step_before
 from .base import PDModuleBase
@@ -104,6 +105,19 @@ class PDClassificationModule(PDModuleBase):
                 {"roc_auc": BinaryAUROC(), "pr_auc": BinaryAveragePrecision()}, prefix="val_step/")
         elif loss_cfg.step_label_pos_weight is not None:
             raise ValueError("step_label_pos_weight is only used with step_label_window")
+
+        # per-step loss weights by the age gap to the next questionnaire (losses/step_weights.py)
+        self.step_time_weighting = loss_cfg.step_time_weighting
+        if self.step_time_weighting is not None:
+            if self.step_time_weighting not in STEP_WEIGHT_MODES:
+                raise ValueError(f"step_time_weighting must be one of {STEP_WEIGHT_MODES} or null, "
+                                 f"got {self.step_time_weighting!r}")
+            if not self.per_step:
+                raise ValueError("step_time_weighting needs a per-step (causal) model, e.g. causal_gru")
+            if float(loss_cfg.step_weight_last_gap) < 0:
+                raise ValueError("step_weight_last_gap must be >= 0")
+            if loss_cfg.step_weight_max_years is not None and float(loss_cfg.step_weight_max_years) <= 0:
+                raise ValueError("step_weight_max_years must be > 0 (or null for no window)")
 
         k = n_stat_classes(num_classes)
         self.train_metrics = build_score_metrics(k, "train/", include_pr_auc=not eval_cfg.drop_train_pr_auc)
@@ -202,14 +216,22 @@ class PDClassificationModule(PDModuleBase):
         return self._window_metric_step_labels(b)[last]
 
     def _track_step_pos_share(self, b: PDBatch, targets, stage):
-        """Subject-weighted share of positive steps among the kept ones (what the loss balances)."""
+        """Subject-weighted share of positive steps among the kept ones (what the loss balances;
+        with step_time_weighting each step counts its loss weight)."""
         labels, keep = targets
         lab = labels.view(-1)[keep]
         sid = b.seq_ids[keep]
         if lab.numel() == 0:
             return
-        n_tok = torch.bincount(sid, minlength=b.size).float()
-        n_pos = torch.zeros(b.size, device=lab.device).scatter_add_(0, sid, lab.float())
+        w = self._step_weights(b)
+        if w is None:
+            w = torch.ones_like(lab.float())
+        else:
+            w = w[keep].float()
+            w_sum = torch.zeros(b.size, device=w.device).scatter_add_(0, sid, w)
+            w = torch.where(w_sum[sid] > 0, w, torch.ones_like(w))   # all-zero subject: equal weights
+        n_tok = torch.zeros(b.size, device=lab.device).scatter_add_(0, sid, w)
+        n_pos = torch.zeros(b.size, device=lab.device).scatter_add_(0, sid, w * lab.float())
         has = n_tok > 0
         share = (n_pos[has] / n_tok[has])
         if stage == "train":
@@ -238,14 +260,30 @@ class PDClassificationModule(PDModuleBase):
     def _update_extra_metrics(self, b: PDBatch, logits, subject_logits, stage):
         """Hook for subclasses that log additional metrics; called every train/val step."""
 
+    def _step_weights(self, b: PDBatch) -> Optional[torch.Tensor]:
+        """(N,) per-step loss weights with step_time_weighting, else None."""
+        if self.step_time_weighting is None:
+            return None
+        rp = b.risk_properties
+        col = int(self.loss_cfg.step_weight_age_column)
+        if rp is None or rp.ndim != 2 or rp.shape[0] != b.seq_ids.numel() or rp.shape[1] <= col:
+            raise ValueError("step_time_weighting needs each step's age in the batch (column "
+                             f"{col} of risk_properties, got {None if rp is None else tuple(rp.shape)}): "
+                             "set exp_params['step_time_weighting'] so the loader adds age_q*")
+        return interval_step_weights(rp[:, col], b.seq_ids, b.slot_ids, b.size,
+                                     max_years=self.loss_cfg.step_weight_max_years,
+                                     last_gap=float(self.loss_cfg.step_weight_last_gap))
+
     def _loss(self, criterion, logits, targets, b: PDBatch):
+        w = self._step_weights(b) if self.per_step else None
         if self.per_step and self.step_label_window is not None:
             labels, keep = targets
             if not bool(keep.any()):
                 return logits.sum() * 0.0               # keeps the graph; nothing to learn from this batch
-            return criterion(logits[keep], labels[keep], b.seq_ids[keep], b.size)
+            return criterion(logits[keep], labels[keep], b.seq_ids[keep], b.size,
+                             weights=None if w is None else w[keep])
         if self.per_step:
-            return criterion(logits, targets, b.seq_ids, b.size)
+            return criterion(logits, targets, b.seq_ids, b.size, weights=w)
         return criterion(logits, targets)
 
     # ---- steps --------------------------------------------------------------------------
@@ -560,4 +598,7 @@ class PDClassificationModule(PDModuleBase):
                 f"Balanced data: {self.loss_cfg.balanced_data}, "
                 f"use balanced weights: {self.loss_cfg.use_balanced_weights}",
                 f"Loss weights ({'pos_weight' if c.binary else 'class weights'}): "
-                f"{None if weights is None else weights.tolist()}"]
+                f"{None if weights is None else weights.tolist()}"] + (
+               [f"Step time weighting: {self.step_time_weighting} (age gap to the next questionnaire, "
+                f"last {self.loss_cfg.step_weight_max_years} years, last step "
+                f"{self.loss_cfg.step_weight_last_gap} years)"] if self.step_time_weighting else [])

@@ -9,15 +9,27 @@ import torch.nn.functional as F
 import math
 
 
-def subject_mean(per_token: torch.Tensor, seq_ids: torch.Tensor, num_subjects: int) -> torch.Tensor:
+def subject_mean(per_token: torch.Tensor, seq_ids: torch.Tensor, num_subjects: int,
+                 weights: Optional[torch.Tensor] = None) -> torch.Tensor:
     """Mean over subjects of the mean token loss within each subject, so
-    subjects with many tokens don't dominate."""
+    subjects with many tokens don't dominate.
+
+    With `weights` (N,) >= 0 the mean within each subject is weighted (sum w*l / sum w); every
+    subject still counts once. A subject whose weights are all 0 gets the plain mean."""
     per_token = per_token.float().view(-1)
     counts = torch.bincount(seq_ids, minlength=num_subjects)
     per_subj = torch.zeros(num_subjects, dtype=per_token.dtype, device=per_token.device)
     per_subj.scatter_add_(0, seq_ids, per_token)
     nz = counts > 0
-    return (per_subj[nz] / counts[nz]).mean()
+    mean = per_subj[nz] / counts[nz]
+    if weights is None:
+        return mean.mean()
+    w = weights.to(per_token.dtype).view(-1)
+    w_sum = torch.zeros_like(per_subj).scatter_add_(0, seq_ids, w)
+    wl_sum = torch.zeros_like(per_subj).scatter_add_(0, seq_ids, w * per_token)
+    has_w = w_sum[nz] > 0
+    weighted = torch.where(has_w, wl_sum[nz] / w_sum[nz].clamp(min=1e-12), mean)
+    return weighted.mean()
 
 def silent_prior(prevalence: float, silent_fraction: float) -> float:
     """pi = P(y=1 | no visible signs): the share of positives among normal-looking cases.
@@ -58,10 +70,10 @@ class ClassificationLoss(nn.Module):
                 logits, targets, pos_weight=self.pos_weight, reduction=reduction)
         return F.cross_entropy(logits, targets, weight=self.weight, reduction=reduction)
 
-    def forward(self, logits, targets, seq_ids=None, num_subjects=None):
+    def forward(self, logits, targets, seq_ids=None, num_subjects=None, weights=None):
         if seq_ids is None:
             return self._elementwise(logits, targets, "mean")
-        return subject_mean(self._elementwise(logits, targets, "none"), seq_ids, num_subjects)
+        return subject_mean(self._elementwise(logits, targets, "none"), seq_ids, num_subjects, weights)
 
 class SilentPositiveLoss(nn.Module):
     """BCE for a single-logit head when some positives are invisible in the input.
@@ -136,11 +148,11 @@ class SilentPositiveLoss(nn.Module):
             pos_term = pos_term * self.pos_weight
         return -(pos_term + (1.0 - targets) * log_p0)
  
-    def forward(self, logits, targets, seq_ids=None, num_subjects=None, pi=None):
+    def forward(self, logits, targets, seq_ids=None, num_subjects=None, pi=None, weights=None):
         loss = self._elementwise(logits, targets, pi)
         if seq_ids is None:
             return loss.mean()
-        return subject_mean(loss, seq_ids, num_subjects)
+        return subject_mean(loss, seq_ids, num_subjects, weights)
  
     def visible_prob(self, logits: torch.Tensor) -> torch.Tensor:
         """s(x): probability that the condition is visibly present."""

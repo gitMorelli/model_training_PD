@@ -140,10 +140,11 @@ class DiscreteHazardLoss(nn.Module):
                                       torch.ones((), dtype=loss.dtype, device=loss.device))
         return loss, valid
 
-    def forward(self, logits, event, time, seq_ids=None, num_subjects=None):
+    def forward(self, logits, event, time, seq_ids=None, num_subjects=None, weights=None):
         loss, valid = self.elementwise(logits, event, time)
         if not bool(valid.any()):
             return logits.sum() * 0.0        # keeps the graph; nothing to learn from this batch
         if seq_ids is None:
             return loss[valid].mean()
-        return subject_mean(loss[valid], seq_ids[valid], num_subjects)
+        return subject_mean(loss[valid], seq_ids[valid], num_subjects,
+                            None if weights is None else weights.view(-1)[valid])

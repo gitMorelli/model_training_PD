@@ -237,7 +237,8 @@ class RepSequenceDataset(Dataset):
         # rows of this split's subjects are kept, so the per-item lookup stays cheap.
         self.exp_params = exp_params or {}
         self._use_props = bool(self.exp_params.get('selected_properties'))
-        self._use_risk = bool(self.exp_params.get('risk_columns') or self.exp_params.get('val_at_horizons'))
+        self._use_risk = bool(self.exp_params.get('risk_columns') or self.exp_params.get('val_at_horizons')
+                              or self.exp_params.get('step_time_weighting'))
         self.prop_rows = {}
         if (self._use_props or self._use_risk):
             if train_df is None:
