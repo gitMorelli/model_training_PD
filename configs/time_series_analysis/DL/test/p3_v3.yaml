@@ -1,0 +1,19 @@
+type_of_input_file: DL 
+parallel_run: 3
+version: 3
+model_name: convnext_tiny
+modality: X_window+digit_window+text_window
+split_to_examine: test
+
+experiment: statistical_analysis #"time_resolved_discrimination","statistical_analysis" #"time_series_comparison" #"plot_property" , #binned_metrics, 
+seed: 42
+time_axis: censoring_dt #case_dt #censoring_dt
+min_time: null  # minimum time to include in the analysis
+max_time: 1     # maximum time to include in the analysis
+
+# statistical analysis parameters
+type_of_analysis: single_model  # compare_steps, single_model, compare_models
+time_model: spline              # spline or quadratic
+dof_spline: 4                   # degrees of freedom for the spline model
+use_split: true                 # if true it will use the split column (q) in the statistical analysis, if false it will not use it
+adjust: slot_add                # auto (= slot if use_split else null), null, slot_add, ...

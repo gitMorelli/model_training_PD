@@ -1,6 +1,6 @@
 type_of_input_file: DL 
-parallel_run: 4
-version: 1
+parallel_run: 3
+version: 3
 model_name: convnext_tiny
 modality: X_window+digit_window+text_window
 split_to_examine: val

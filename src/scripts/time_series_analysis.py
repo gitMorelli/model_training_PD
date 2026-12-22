@@ -47,7 +47,7 @@ def main(path=None):
 
     set_randomicity(params['seed'])
 
-    local_save_path = os.path.join(os.path.dirname(params['input_file']),"time_series_analysis", params['time_axis'],params['split'], EXPERIMENT)
+    local_save_path = os.path.join(os.path.dirname(params['input_file']),"time_series_analysis", params['time_axis'],params['split_to_examine'], EXPERIMENT)
     os.makedirs(local_save_path, exist_ok=True)
 
     df = load_file(params) 
@@ -133,7 +133,7 @@ def get_input_file_path(params):
 
     version=params.get('version', 1)
     model_name=params.get('model_name', 'convnext_tiny')
-    split = params.get('split', 'val')
+    split = params.get('split_to_examine', 'val')
     modality = params.get('modality', 'all')
     feature_file = params.get('feature_file', None)
 

@@ -56,8 +56,8 @@ def main(source_path=None, cfg=None):
             if name=="FE":
                 input_file = os.path.join(HOME_PATH, "feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_16")
             elif name=="deep":
-                parallel_run=2
-                version=1
+                parallel_run=3
+                version=3
                 parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
                 input_file = os.path.join(HOME_PATH, f"convnext_tiny_model_results/checkpoints{parallel_run_ext}/v_{version}")
                 #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_26")
@@ -68,8 +68,7 @@ def main(source_path=None, cfg=None):
             "per_modality": ['X_window+digit_window+text_window'],#['X_window+digit_window+text_window'], #["all_combinations"]
             #,'X_window','digit_window','text_window'
             "per_censoring" : [-5,-3,-1,0,5,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
-            #recall to use (before diagnosis) negative values for case_dt and  positive values for censoring_dt 
-            "time_axis": "case_dt", # "case_dt", "censoring_dt", "age"
+            "time_axis": "censoring_dt",#"case_dt", # "case_dt", "censoring_dt", "age"
             "thresholds" : {
                 'youden': None,
                 'target_sensitivity':0.9,
@@ -458,6 +457,7 @@ def load_external_data(df_source, exp_params, params):
         return df, csv_data_long
 
     df, _ = merge_quarter_data(df, csv_data)
+    df['censoring_dt'] *= -1  # invert sign for censoring_dt to match the convention used in the analysis
     print(f"[INFO] Merged external data, resulting df shape: {df.shape}, columns: {df.columns}", flush=True)
     return df
 
@@ -494,21 +494,16 @@ def select_data_n_years_before_diagnosis(result_df_source, dt_years=0, time_colu
     result_df = result_df_source.copy()
     #eliminate rows that have nan time_column
     result_df = result_df[~result_df[time_column].isna()]
-    if time_column == 'case_dt':
+    if time_column in ['case_dt','censoring_dt']:
         #select only rows with time_column < n_years (n_years expected negative, eg diagnosis on data older than 5 years before diagnosis -> dt_years=-5)
         result_df = result_df[result_df[time_column] < dt_years]
-    elif time_column == 'censoring_dt':
-        #select only rows with time_column < n_years (n_years expected positive, eg diagnosis on data older than 5 years before censoring -> dt_years=5)
-        result_df = result_df[result_df[time_column] > dt_years]
     elif time_column == 'age':
         #select only rows with time_column < n_years (n_years expected positive, it is the age)
         result_df = result_df[result_df[time_column] < dt_years]
     return result_df
 def last_row_per_subject(result_df_source, time_column='case_dt'):
     #filter the result_df to only include one row for each unique_id, the row with the highest case_dt (closest to diagnosis)
-    if time_column in ['case_dt','age']:
-        return result_df_source.loc[result_df_source.groupby('unique_id')[time_column].idxmax()]
-    return result_df_source.loc[result_df_source.groupby('unique_id')[time_column].idxmin()]
+    return result_df_source.loc[result_df_source.groupby('unique_id')[time_column].idxmax()]
 def extract_probs_labels_from_results_df(result_df_source, time_column='case_dt'):
     result_df = last_row_per_subject(result_df_source, time_column=time_column)
     #get the all_probs, all_preds, all_labels from the columns of result_df

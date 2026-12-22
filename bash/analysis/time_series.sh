@@ -33,4 +33,5 @@ HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 
 cd $HOME_DIR
 # --- Execution ---
-$ENV_PYTHON -u -m src.scripts.time_series_analysis
+$ENV_PYTHON -u -m src.scripts.time_series_analysis \
+    --config_path $HOME_DIR/configs/time_series_analysis/DL/val/p3_v3.yaml \
