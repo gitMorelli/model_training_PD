@@ -6,7 +6,7 @@
 #SBATCH --ntasks=1                     # Run a single task
 #SBATCH --cpus-per-task=4              # Number of CPU cores per task
 #SBATCH --mem=8G                      # Job memory request
-#SBATCH --time=00:10:00                # Time limit hrs:min:sec
+#SBATCH --time=01:00:00                # Time limit hrs:min:sec
 #SBATCH --partition=shortq
 
 # --- Environment Setup ---
@@ -40,6 +40,6 @@ $ENV_PYTHON -u -m src.scripts.compare_models_results \
     --effect_window early -10 -5 \
     --effect_window intermediate -5 -3 \
     --effect_window late -3 0 \
-    --score_window -15 -3 \
+    --score_window -5 0 \
     --out_dir /home/a_morelli/vscode_projects/model_training/results/comparisons/17_12_26 \
     --relative

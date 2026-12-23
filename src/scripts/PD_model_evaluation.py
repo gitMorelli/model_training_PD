@@ -33,8 +33,8 @@ def main(args=None, source_path=None):
         args = get_args()
         worker = args.num_workers
         model_name = 'convnext_tiny'
-        parallel_run=3
-        version='3'
+        parallel_run=1
+        version='51'
         experiment = "PD" #"pre_trained_models/E3N" # "PD"
         source_path = f"/home/a_morelli/models/model_training_logs/{experiment}"
     else:
@@ -48,7 +48,7 @@ def main(args=None, source_path=None):
     prefetch_factor = 2 if worker > 0 else None
     parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
     CHECKPOINT_PATH = os.path.join(source_path, f"{model_name}_model_results/checkpoints{parallel_run_ext}/")
-    RUN_ON = 'test' # 'test'
+    RUN_ON = 'val' # 'test'
     
     old_run=False
     params_path = os.path.join(CHECKPOINT_PATH,f"v_{version}", "exp_params.pkl")

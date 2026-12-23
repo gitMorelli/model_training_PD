@@ -1,17 +1,120 @@
+Experiment Parameters:
+problem: PD
+debug: False
+from_representation_file: None
+debugging_callbacks: True
+fast_dev_run: False
+pass_example_input_array: False
+prior_monitor: True
+save_sequence_patterns: True
+log_every_n_steps: 10
+grouped: False
+pre_training: False
+bce_aux_weight: 0.3
+synthetic: None
+selected_properties: []
+global_fusion: late
+merge_shards: False
+data_modality_name: window_3x_2d_1t
+num_tiles: 6
+use_grid: True
+label_smoothing: 0.0
+use_balanced_weights: True
+loss_name: standard
+loss_kwargs: {'pi': 0.03, 'learnable_pi': False}
+balancing_factor: 10
+balanced_data: False
+balance_validation: False
+majority_class_id: 0
+threshold_num: 1
+num_classes: 1
+filter_missing: all
+censor_time: all_matched
+filter_modality: digit
+time_axis: case
+case_pattern_matching: random_controls
+match_modality_pattern: True
+match_num_chunks: True
+cross_sectional_train: False
+cross_sectional_steps_per_subject: None
+model: convnext_tiny
+custom_pre_trained_weights_name: None
+load_full_model: False
+pretrained: True
+model_structure: ModularModel
+val_check_interval: None
+align_train_metrics_to_val: False
+min_window_steps: 50
+model_parameters: {'use_view_groups': True, 'modalities': None, 'view_agg': 'hierarchical', 'view_kwargs': {'intra': 'attention', 'inter': 'attention', 'modality_dropout': 0.1, 'view_dropout': 0.1, 'dropout_level': 'subject', 'view_pos': True, 'modality_emb': True, 'modality_norm': True}, 'seq_model': 'gru', 'ff_mult': 2, 'dropout': 0.4, 'd_model': 128, 'n_heads': 4, 'n_layers': 1, 'count_norm': 2, 'use_spread': False, 'use_count_feature': False, 'use_attention_pool': False, 'bidirectional': True, 'n_blocks': 3, 'kernel': 5}
+custom_transform: None
+input_size: 32
+norm_mu: [0.459]
+norm_std: [0.226]
+apply_augmentation: None
+invert_color: True
+to_grayscale: True
+image_pixel_space_augmentations: None
+random_drop: None
+lora_tuning: False
+use_opt_groups: True
+lr_decay: 1.0
+lr_backbone: 5e-05
+lr_classifier_head: 0.0005
+eta_min_cosine: 1e-06
+lr_scheduling: two_stage
+stage1_fraction: 0.2
+stage1_lr_names: ['lr_head']
+batch_size: 16
+scale_lr_with_batch_size: False
+num_epochs: 100
+max_steps: -1
+patience: 20
+stopping_metric: val/pr_auc_smooth
+smoothing_window: 3
+save_top_k: 3
+weight_decay: 0.01
+warmup_fraction: 0.05
+layers_to_unfreeze: ['vision_model.features.6', 'vision_model.features.7', 'vision_model.final_norm', 'classifier']
+seed: 42
+accumulate_grad_batches: 4
+precision: bf16-mixed
+gradient_clip_val: 1.0
+prefetch_factor: 4
+data_modality: ['X_window', 'X_window', 'X_window', 'digit_window', 'digit_window', 'text_window']
+custom_pre_trained_weights: None
+synthetic_proportions: [0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333, 0.08333333333333333]
+list_of_ids_paths: /home/a_morelli/datasets/id_lists/PD_training_set_20_07_26.parquet
+data_folder: /mnt/beegfs02/scratch/a_morelli/model_training/shards/PD/final_png_whitebg_21_07_26
+grid_dict_path: /home/a_morelli/datasets/id_lists/h5/PD_data_h5
+class_col: diag_park_final1_quest
+num_channels: 1
+huggingface_transform: False
+CHECKPOINT_PATH: /home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints
+OUTPUT_PATH: /home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results
+SOURCE_PATH: /home/a_morelli/models/model_training_logs/PD/
+debug_imgs: True
+timestamp: 2026-12-21 18:00:24
+best_epoch: 55
+best_val_loss: 1.0662519931793213
+best_val_acc: 0.8226743936538696
+best_train_acc: 0.8287671208381653
+current_version: 48
+best_checkpoint: best-55-008176-0.4557.ckpt
+optimization_groups: [{'names': ['vision_model.features.0'], 'lr': 5e-05, 'lr_name': 'lr_stem'}, {'names': ['vision_model.features.1'], 'lr': 5e-05, 'lr_name': 'lr_1'}, {'names': ['vision_model.features.2', 'vision_model.features.3'], 'lr': 5e-05, 'lr_name': 'lr_2'}, {'names': ['vision_model.features.4', 'vision_model.features.5'], 'lr': 5e-05, 'lr_name': 'lr_3'}, {'names': ['vision_model.features.6', 'vision_model.features.7', 'vision_model.final_norm'], 'lr': 5e-05, 'lr_name': 'lr_4'}, {'names': ['classifier'], 'lr': 0.0005, 'lr_name': 'lr_head'}]
 
 ----------------------------------------------
 |                SLURM EPILOG                |
 ----------------------------------------------
-Job ID: 6597297
+Job ID: 6608019
 Cluster: flamingo
 User/Group: a_morelli/gs_hpc_u1018
-Nodelist: n15
+Nodelist: n24
 Nodes: 1
 Cores per node: 2
-Job started at: 2026-12-22 15:17:25
-Job ended at:   2026-12-22 15:17:44
-Job Wall-clock time: 00:00:19
-CPU Utilized: 00:00:10
-CPU Efficiency: 26.32% of 00:00:38 core-walltime
-Memory Utilized: 546.26 MB
-Memory Efficiency: 2.22% of 24.00 GB
+Job started at: 2026-12-23 12:31:53
+Job ended at:   2026-12-23 12:32:04
+Job Wall-clock time: 00:00:11
+CPU Utilized: 00:00:06
+CPU Efficiency: 27.27% of 00:00:22 core-walltime
+Memory Utilized: 454.97 MB
+Memory Efficiency: 1.85% of 24.00 GB

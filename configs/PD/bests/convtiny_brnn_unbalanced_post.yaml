@@ -18,7 +18,7 @@ experiment:
   pre_training: false  # if true the model is pre-trained on a large dataset of images and the classification head is trained on the PD dataset, if false the model is trained from scratch on the PD dataset
   bce_aux_weight: 0.3  # weight for the BCE loss on the auxiliary output (the one that predicts the case-control group)
   synthetic: null  # ALL_SYNTHETIC_TRANSFORMS or null
-  selected_properties: [etudegp, profq2, lateralite, relative_age, age_q*] #[etudegp, profq2, lateralite, relative_age, age_q*] #; null or [] means no conditioning on covariates
+  selected_properties: [] #[etudegp, profq2, lateralite, relative_age, age_q*] #; null or [] means no conditioning on covariates
   #others: case_dt_dateq*
   global_fusion: both  # early, late
 
@@ -47,7 +47,7 @@ experiment:
   #pattern matching
   filter_missing: all  # all, last_q; if all remove only ids with grid_pattern=0000..00 13 times,
                        # if last_q with the first last_q equal to 0
-  censor_time: +15y
+  censor_time: all_matched
   filter_modality: digit
   min_available_steps: null  # e.g. 3: remove (train and val) the subjects with fewer steps than this after the censor_time and filter_modality filters; a removed case takes its controls with it
   time_axis: case #null, case 
@@ -78,8 +78,8 @@ experiment:
     view_kwargs:
       intra: attention
       inter: attention
-      modality_dropout: 0
-      view_dropout: 0
+      modality_dropout: 0.1
+      view_dropout: 0.1
       dropout_level: subject
       view_pos: true  # if true uses a positional embedding (modality + order in modality)
       modality_emb: true  # if true uses a learned embedding per modality (added to views in flat mode, to the modality tokens in hierarchical mode)
@@ -127,9 +127,9 @@ experiment:
   scale_lr_with_batch_size: false  # if true scales the learning rate with the batch size, if false uses lr_backbone and lr_classifier_head as given
   num_epochs: 100
   max_steps: -1  # N or -1
-  patience: 100  # always in epochs (even with fractional validation steps -> real patience will be 1/val_check_interval * patience)
+  patience: 20  # always in epochs (even with fractional validation steps -> real patience will be 1/val_check_interval * patience)
   val_at_horizons: [1, 3, 5] #null for not logging these
-  stopping_metric: val_at/pr_auc_mean_smooth  #val/pr_auc_smooth  
+  stopping_metric: val/pr_auc_smooth  # val_at/pr_auc_mean_smooth  #val/pr_auc_smooth 
   smoothing_window: 3  # validation checks averaged by a *_smooth stopping_metric (~1 epoch with val_check_interval 0.3)
   save_top_k: 3  # best checkpoints kept (by stopping_metric); exp_params['best_checkpoint'] records the best one
   weight_decay: 0.01  # 1e-5 - 1e-8 (swin fine-tuning), 1e-2 (resnet fine-tuning), 0.05 (resnet from scratch)

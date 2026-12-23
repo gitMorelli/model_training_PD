@@ -167,7 +167,8 @@ def main(cfg = None, source_path=None):
         debug(train_loader,val_loader,exp_params, parallel_run_ext=parallel_run_ext)
     
     with training_log(write_log):
-        lit_model, shape, eval_cfg = litmodel_initialization(model,counts,write_log,define_optimization_groups,exp_params, exclusion_set, VERBOSE)
+        lit_model, shape, eval_cfg = litmodel_initialization(model,counts,write_log,define_optimization_groups,exp_params, 
+                                                             exclusion_set, VERBOSE)
 
         trainer, metrics_tracker = trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg,
                                                       pattern_sampler=pattern_sampler, parallel_run_ext=parallel_run_ext)
