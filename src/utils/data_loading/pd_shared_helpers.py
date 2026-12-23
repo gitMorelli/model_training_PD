@@ -339,6 +339,13 @@ def _sample_cross_sectional_steps_per_subject(questionnaires, cross_sectional_st
     
 
 # MARK: Modality matching helpers
+def own_num_chunks(unique_id, chunk_lookup, mod, q, num):
+    """num (from the grid file), or 0 where the pattern table marks the subject's own sample as not usable."""
+    if chunk_lookup is None:
+        return num
+    return num if chunk_lookup.get((unique_id, q, mod), (0, 0))[0] > 0 else 0
+
+
 def update_num_chunks(lookup_id, chunk_lookup, mod, q, num, exp_params):
     '''for the ocntrol the lookup id is the unique_id of the control, 
     for the case it is the id of the control i have randomly sampled for the case'''
@@ -460,7 +467,9 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
         for current_mode in modalities_to_process:
             num, grid = grid_lookup(grid_dict, original_id, 'q' + str(X), current_mode)
             #the matching of the modalities is for training only: in validation every subject keeps its own chunks
-            if not (is_val and (exp_params or {}).get('val_own_chunks', True)):
+            if is_val and (exp_params or {}).get('val_own_chunks', True):
+                num = own_num_chunks(lookup_id, chunk_lookup, current_mode, X, num)
+            else:
                 num = update_num_chunks(lookup_id, chunk_lookup, current_mode, X, num, exp_params)
 
             # indexes of modality_string_list matching the current mode

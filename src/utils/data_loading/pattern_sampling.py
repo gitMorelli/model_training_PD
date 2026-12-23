@@ -66,6 +66,13 @@ def build_pattern_sampler(params, legacy=None):
     pattern_df = pd.read_csv(pattern_df_path)
     print(pattern_df.head())
 
+    #num_to_use = num_chunks only where the sample is available and filled, else 0 (src/one_off/build_pattern_df.py):
+    #from here on num_chunks means num_to_use
+    if "num_to_use" not in pattern_df.columns:
+        raise ValueError(f"{pattern_df_path} has no num_to_use column: rebuild it with src/one_off/build_pattern_df.py")
+    pattern_df["num_chunks"] = pattern_df["num_to_use"]
+    pattern_df = pattern_df.drop(columns="num_to_use")
+
     pattern_df['group'] = pattern_df['unique_id'].str.split('_').str[1]
 
     #force the time_axis
