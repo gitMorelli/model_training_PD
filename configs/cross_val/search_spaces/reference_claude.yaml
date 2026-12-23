@@ -1,0 +1,44 @@
+# Search space of t_on_representations_cv.py: all the settings, with their default values.
+#
+# Every setting takes a list of values and all the combinations are tried; more values = more fits. The values below are
+# the defaults of the code, used when a setting is left out: with them there is one combination per model_params.
+# They are not the recommended ones: xgb_concat.yaml, for example, uses train_on: [copies] and row_weighting: [subject, none].
+# A section can also be a list of blocks, to combine settings only inside each block:
+#   preprocessing:
+#     - {impute: [median, null], use_pca: [false]}
+#     - {impute: [median], use_pca: [true], n_components: [0.95]}
+# Combinations where a setting has no effect are run once; impossible ones (PCA without imputation) are skipped.
+# Use it with search_space_config: reference_claude in the run file, or --search_space reference_claude.
+
+# grid of the model: configs/cross_val/model_params/<name>.yaml, which must be for the selected_model of the run.
+# options: xgb | logreg | rf | dt | your own file | the grid written here, e.g. {max_depth: [3, 5]}
+# Left out: one fit with the parameters of get_sklearn_model (src/utils/models/model_loading.py)
+model_params: xgb
+
+data:                          # what a row of the training table is
+  row_level: [subject]         # options: subject (one row per woman) | questionnaire (one per woman and questionnaire) | modality (one per woman, questionnaire and modality)
+  # combine: how the vectors of a row are put together. Not used for modality
+  #   subject:       concat (one block of columns per questionnaire and modality) | mod (mean over the questionnaires,
+  #                  one block per modality) | mean (mean of everything)
+  #   questionnaire: concat (one block per modality) | mean
+  combine: [concat]
+  add_context: [false]         # true: add columns that say which questionnaire (and modality) the row is. Not used for subject
+
+preprocessing:                 # fitted on the training folds only
+  max_nan_frac: [null]         # e.g. 0.95: drop the columns with a larger share of missing values. null = keep all
+  impute: [null]               # missing values. options: null (left missing: xgb and lgbm accept them) | mean | median | most_frequent | zero | constant | knn. For logreg null becomes median
+  fill_value: [null]           # value for impute constant, null = -999
+  knn_neighbors: [5]           # neighbours for impute knn
+  add_indicator: [false]       # true: add a 0/1 "was missing" column per feature with missing values. Needs impute
+  scale: [true]                # standardize the columns (mean 0, variance 1). Always on for logreg, no effect on trees
+  use_pca: [false]             # true: replace the features with principal components. Needs impute
+  n_components: [50]           # with use_pca: number of components, or the share of variance to keep (e.g. 0.95)
+  fit_preprocessing_on: [all]  # rows used to fit these steps. options: all (the same as the model) | original (without the copies). Only for subject
+
+training:
+  train_on: [all]              # options: all (original rows and copies) | copies (only the copies; the original where there are none). Only for subject, and only if there are copies
+  row_weighting: [none]        # options: none (every row weighs 1: who has more rows or copies counts more) | subject (every woman weighs 1). For subject it matters only with copies
+
+aggregation:                   # from the rows to one score per woman. Not used for subject
+  method: [mean]               # options: mean | median | max | logit_mean (mean of the logits) | majority (share of rows above threshold)
+  threshold: [0.5]             # used by majority

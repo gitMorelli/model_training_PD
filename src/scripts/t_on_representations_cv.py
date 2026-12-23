@@ -6,17 +6,18 @@ mode = "cv"       k-fold search on the train split (folds grouped on the person
                   PR-AUC is refitted on all of train and tested once on val.
 mode = "holdout"  fit `holdout_config` on train, test on val (no search).
 
-The search space and the model-parameter grid are YAML files:
-configs/cross_val/search_spaces/<search_space_config>.yaml, which names its grid in
-configs/cross_val/model_params/ (see configs/cross_val/README.md). Feature selection
-is not searched: params["feature_selection"] sets it for every fold.
+The settings are YAML files (see configs/cross_val/README.md):
+configs/cross_val/runs/<--config>.yaml is the run (`params` below; reference_claude.yaml
+explains every setting). Its search_space_config names a file of
+configs/cross_val/search_spaces/, which names its grid in configs/cross_val/model_params/.
+Feature selection is not searched: feature_selection sets it for every fold.
 
 Training uses censor_time. Held-out folds and final validation use questionnaires
 through diagnosis (inclusive). Per-step predictions use all available time points
 with the final model. Predictions are saved like PD_model_evaluation.py does:
 <run>/evaluation_on_<split>/all/per_step_predictions.csv (and predictions.csv).
 
-    python -u -m src.scripts.t_on_representations_cv
+    python -u -m src.scripts.t_on_representations_cv --config reference_claude
 """
 import argparse
 import copy
@@ -35,7 +36,7 @@ from src.utils.file_utils import tee_stdout
 from src.utils.rep_training import (RowLayout, copy_summary, cross_validate_search, describe,
                                     fit_and_evaluate, subject_permutation_importance,
                                     subsample_persons)
-from src.utils.rep_training.configs import load_search_space, save_used_configs
+from src.utils.rep_training.configs import load_run_config, load_search_space, save_run_config, save_used_configs
 from src.utils.rep_training.data import (load_long_df, next_version_dir, prepare_window_df, save_pickle,
                                          write_sampler_log)
 from src.utils.rep_training.explore import (explore_feature_selection, load_selection_options,
@@ -44,146 +45,14 @@ from src.utils.rep_training.predictions import (per_step_predictions, predict_sp
                                                 save_evaluation, save_exp_params)
 from src.utils.training_utils import apply_model_requirements, get_holdout_config
 
-RESUME_DIR = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_19"
-
-params = {
-    # ---- resume an interrupted run --------------------------------------------
-    # Run folder (…/trained_models/cv_<model>/v_N) of an interrupted "cv" run, or None.
-    # Every cv run saves a checkpoint there; with resume_dir (or --resume) the finished
-    # configurations are not run again. Settings, data and folds must be unchanged.
-    "resume_dir": RESUME_DIR, #RESUME_DIR, #RESUME_DIR or none 
-
-    "mode": "cv",                         # "cv" | "holdout"
-    "type_of_repr": "feature",            # representation, feature
-    "problem": "PD",
-    "model": "shards", #or shards, dataloader (for features)
-    #clip-vit-large-patch14-inter
-    "seed": 42,
-
-    "class_col": "diag_park_final1_quest",
-    "grouped": False,                     # kept for prepare_exclusion_sets_PD
-    "filter_missing": "last_q",
-
-    "balanced_data": False,
-    "balance_validation": False,
-    "balancing_factor": 3,
-    "mask_features": True, 
-    "copy_col": "copy",
-    # dtype of the feature vectors and of every training matrix built from them.
-    # float32 halves the memory (XGBoost works in float32 anyway); "float64" = old behaviour
-    "rep_dtype": "float32",
-    "selected_modalities": ["X","number","hand","hand_sentences_full"],#hand_sentences_full, hand, X, number, number_random
-    #automatically set to [X_original, number_original, hand_original] if pattern_sampler==none, otherwise to these
-    "drop_cols": [],#['median'], #[list of aggregate columns to drop], ['median']
-
-    "censor_time": "+5y",                 # training only; upper bound included
-    "validation_censor_time": "pre_diagnosis",
-    "per_step_censor_time": "all_matched",
-    "filter_modality": "digit_ordered", #is automatically matched to the available modality names (eg if i use old format i.e. pattern_sampler==none -> digit becomes digit_original)
-    "time_axis": "case", # "case", (set to none to use the questinonaire_to_keep approach [non-balanced selection])
-    "case_pattern_matching": "random_controls",
-    "match_modality_pattern": False, #training only. True: a modality is hidden where the control whose pattern is used does not share it
-    #with its case (as for the DL models), so that missing modalities do not tell the classes apart
-    "match_num_chunks": True, #not used
-    "min_available_steps": None, #e.g. 3: remove (all splits) the subjects with fewer steps than this in the training window (censor_time);
-    #a removed case takes its controls with it
-
-    # ---- search -----------------------------------------------------------
-    "selected_model": "xgb",              # fixed for the whole search; logreg, rf, xgb, lgbm, catboost, mlp
-    "n_splits": 5,
-    "n_repeats": 1,                       # >1 = repeated grouped k-fold, steadier ranking
-    "select_by": "mean_pr_auc",           # "mean_pr_auc" | "pooled_pr_auc"
-    "n_jobs": 4,                          # CV: parallel (config, fold) fits, 1 thread each;
-                                          # final / holdout fit and importance: n_jobs threads
-                                          # / workers. Match --cpus-per-task
-    "person_sep": "_",                    # XXX_YY -> XXX (split on the last separator)
-    # Augmented copies: column in the long df, 0 = original missing pattern, 1..k = copies
-    # with the same subject_id. Used for training at the subject level only; every score
-    # (held-out folds, val) is on the originals. Absent column = no copies.
-    "copy_col": "copy",
-    "copies_per_person": 3,   # number of copies per person (0 = no copies, use own), None = all availabel copies
-
-    # configs/cross_val/search_spaces/<name>.yaml (also --search_space <name>); it names
-    # its model-parameter grid in configs/cross_val/model_params/
-    "search_space_config": "xgb_concat",
-
-    # ---- feature selection: fixed settings, not searched ----------------------
-    "feature_selection": {
-        # by name, from the handwriting_features registry; applied once when loading
-        # (no labels involved). include (feature names) overrides groups / families.
-        # None or [] = No filter on this
-        "by_name": {
-            "groups": None,         # e.g. ["pd"]  (generic | pd) , None
-            "families": None,       # e.g. ["contour", "region"] (layout, slant, contour,
-                                    # texture, gradient, region, topology, allograph)
-            "include": None,        # e.g. ["pd_pdad", "zones"]
-            "exclude": None,        # e.g. ["trends"]
-            "keep_unmatched": False,  # keep columns no registered feature produces (hf_status, ...)
-            "per_modality": None,   # e.g. {"number": {"groups": ["pd"]}}: extra rules for one
-                                    # modality (excluded properties are blanked there only)
-        },
-        # data-driven, fitted on the training rows of every CV fold and of the final fit
-        # (held-out rows never choose features); whole properties are kept or dropped
-        "data_driven": {
-            "drop_constant": True,  # properties without variation
-            "max_corr": 0.95,       # e.g. 0.95: of two properties more correlated, keep one
-            "top_k": 400,          # e.g. 100 or 0.2: properties that best separate the classes
-            "unit": "modality_property",     # "property" or "modality_property": select (modality, property)
-                                    # pairs, so a property can stay for X and go for number
-                                    # (needs columns per modality: subject concat / mod,
-                                    # questionnaire concat; else falls back to property)
-        },
-    },
-
-    # used when mode == "holdout" (missing keys take the package defaults)
-    "holdout_config": {
-        "data": {"row_level": "subject", "combine": "concat"},
-        "preprocessing": {"max_nan_frac": 0.95},
-        "training": {"train_on": "copies", "row_weighting": "subject"}, 
-        # train_on: the pattern copies only (copy 0 is for scoring) 
-        # rwo_weighting: subject = weigh every subject once, so cases with ~10 copies are not over-weighted on top of ; "none" = same weight to every row
-        # scale_pos_weight (no effect without copies)
-        "model_params": {},
-    },
-
-    # ---- predictions of the final model (PD_model_evaluation layout) -----------
-    # <run>/evaluation_on_<split>/all/{predictions.csv, per_step_predictions.csv}
-    "eval_splits": ["val"],          # e.g. ["val", "test"]
-    "per_step_mode": "cumulative",   # cumulative: slot q uses questionnaires <= q; step: only q
-
-    # ---- importance on val, measured on subject-level PR-AUC ----------------
-    "importance": False,
-    "importance_group_by": "prop",        # prop | key | column
-    "importance_repeats": 10,
-
-    # ---- count what feature-selection options keep (no training) ---------------
-    # With enabled (or --explore_selection [folder]) the script only prepares the data
-    # with the parameters above and applies every option of config_dir (one YAML file
-    # each, see configs/feature_selection/README.md) to the training split. Results:
-    # <features folder>/feature_selection/v_N/summary.txt (+ summary.csv, details/).
-    "explore_selection": {
-        "enabled": False,
-        "config_dir": "configs/feature_selection",
-        "row_level": "modality",    # default matrix for the data-driven steps
-    },
-
-    # ---- quick test on the real data, without the full search ---------------
-    # Runs the whole script (loading, masking, copies, CV, final fit, analysis) on a
-    # fraction of the persons, with few folds and few configs. Also: --debug.
-    "debug": {
-        "enabled": False,
-        "frac_persons": 0.2,    # fraction of persons kept in each split (cases kept apart)
-        "n_splits": 2,
-        "max_configs": 6,       # one per data setting (row level / combine) first, then random
-        "importance": False,    # permutation importance is slow; off in debug runs
-    },
-}
+params = {}      # filled by main() from configs/cross_val/runs/<--config>.yaml
 
 VERBOSE = True
 
 
 def main():
     args = load_args()
+    params.update(load_run_config(args.config))
     params["n_jobs"] = args.num_workers if args.num_workers is not None else params["n_jobs"]
     if args.debug:
         params["debug"]["enabled"] = True
@@ -254,6 +123,7 @@ def main():
         if resume_dir:
             print(f"\n===== RESUMED {time.strftime('%Y-%m-%d %H:%M:%S')} =====")
         print(f"saving to {save_dir}")
+        save_run_config(params, save_dir)
         save_used_configs(config_paths, save_dir)
         if params["copy_col"] in df.columns:
             copy_summary(df, params["class_col"], params["copy_col"])
@@ -371,6 +241,8 @@ def run_selection_exploration(dbg=None):
 
 def load_args() -> dict:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--config", type=str, default="reference_claude",
+                        help="settings of the run: name of configs/cross_val/runs/<name>.yaml (or a path)")
     parser.add_argument("--num_workers", type=int, default=None,
                         help="set params['n_jobs'] to this value (overrides config)")
     parser.add_argument("--resume", type=str, default=None,
