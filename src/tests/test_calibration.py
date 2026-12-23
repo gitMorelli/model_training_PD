@@ -94,3 +94,18 @@ def test_val_to_test_and_report(tmp_path):
     assert t.loc[("full", "platt"), "log_loss"] < t.loc[("full", "prior_shift"), "log_loss"] < t.loc[("full", "raw"), "log_loss"]
     assert t.loc[("matched", "platt"), "log_loss"] < t.loc[("matched", "raw"), "log_loss"]
     assert t.loc[("matched", "platt"), "mean_p"] == pytest.approx(0.5, abs=0.04)
+
+
+def test_time_column(tmp_path):
+    """The fit rows follow time_column, whatever is in case_dt."""
+    df = make_steps(n_sets=60)
+    renamed = df.rename(columns={"case_dt": "censoring_dt"}).assign(case_dt=np.nan)
+    a = calibrate_val(df, tmp_path / "a", reference_dt=-5)[1]
+    b = calibrate_val(renamed, tmp_path / "b", reference_dt=-5, time_column="censoring_dt")[1]
+    assert b.pop("time_column") == "censoring_dt" and a.pop("time_column") == "case_dt"
+    assert a == b
+
+
+def test_test_split_without_val_calibrator(tmp_path):
+    with pytest.raises(FileNotFoundError, match="run the val split first"):
+        calibrate_test(make_steps(n_sets=5), tmp_path)

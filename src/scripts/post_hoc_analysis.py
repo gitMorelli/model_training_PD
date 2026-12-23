@@ -36,9 +36,11 @@ from src.tests.tests import inspect_eval_results, predict_from_sequence_patterns
 
 map_axis_to_threshold_time = {
         "case_dt": -1,
-        "censoring_dt": 1,
+        "censoring_dt": -1, #same sign convention as case_dt (see load_external_data)
         "age": None, #average age at diagnosis
     }
+
+YEARS_FROM_DIAGNOSIS = ("case_dt", "censoring_dt") #time axes in years from diagnosis, negative before it
 
 VERBOSE = True 
   
@@ -83,7 +85,8 @@ def main(source_path=None, cfg=None):
             #recomputes it from the hazard_k columns and writes the results to posthoc_analysis_risk<H>/
             "risk_score_horizon": None,
             #None: use the scores as they are. Otherwise Platt calibration, fit on val per modality and reused on test;
-            #results go to posthoc_analysis_calibrated/. reference_dt: rows with case_dt before it are used for the fit
+            #results go to posthoc_analysis_calibrated/. reference_dt: rows before it on the time axis
+            #are used for the fit (on case_dt when the axis is age)
             "calibration": {"reference_dt": 0, "train_prior": 0.5}, #or None for unclaibrated results
             #this is used if the file path is a directory -> i have per modality results
             "split_to_examine":'test',
@@ -172,9 +175,11 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
         if any(col.startswith('hazard_') for col in df.columns):
             raise ValueError("calibration is for the binary classifiers: a risk within a horizon is not P(true_label=1)")
         val_path = os.sep.join('evaluation_on_val' if part == 'evaluation_on_test' else part for part in path.split(os.sep))
-        calibration_path = os.path.join(val_path, "calibration")
+        calibration_axis = params['time_axis'] if params['time_axis'] in YEARS_FROM_DIAGNOSIS else 'case_dt'
+        calibration_path = os.path.join(val_path, "calibration", f"axis_{calibration_axis}")
         if params['split_to_examine'] == 'val':
-            df, calibrator = calibrate_val(df, calibration_path, reference_dt=calibration.get('reference_dt', -1), seed=params['seed'])
+            df, calibrator = calibrate_val(df, calibration_path, reference_dt=calibration.get('reference_dt', -1), seed=params['seed'],
+                                           time_column=calibration_axis)
         else:
             df, calibrator = calibrate_test(df, calibration_path)
 
@@ -302,8 +307,8 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
         print(share_df[["horizon", "n", "prevalence", "share_all", "share_pos", "share_neg"]].round(3).to_string(index=False))
     
     #evolution of the cases vs time from diagnosis
-    if params.get('case_evolution') and params['time_axis'] == 'case_dt':
-        evolution = case_evolution(df, seed=params['seed'], **params['case_evolution'])
+    if params.get('case_evolution') and params['time_axis'] in YEARS_FROM_DIAGNOSIS:
+        evolution = case_evolution(df, seed=params['seed'], time_column=params['time_axis'], **params['case_evolution'])
         evolution.to_csv(os.path.join(local_save_path, "case_evolution.csv"), index=False)
         fig = plot_case_evolution(evolution, title=f"{params['split_to_examine']} · {os.path.basename(os.path.normpath(path))}")
         fig.savefig(os.path.join(local_save_path, "case_evolution.png"), dpi=150, bbox_inches="tight")
