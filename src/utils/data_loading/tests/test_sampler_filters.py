@@ -84,8 +84,12 @@ def test_only_available_and_filled_samples_count(build):
         return df
     s = build(edit=not_usable)
     assert val_steps(s, "k1_1") == [1, 3, 5]
-    s = build(edit=not_usable, min_available_steps=4)
-    assert "k1_1" not in s                                 # 3 usable steps, 4 with chunks
+    def two_left(df):
+        df = not_usable(df)
+        df.loc[(df["unique_id"] == "k1_1") & (df["q"] == 3), "num_to_use"] = 0
+        return df
+    s = build(edit=two_left, min_available_steps=3)
+    assert "c_1" in s and "k1_1" not in s                  # k1: 4 steps with chunks, 2 usable
     with pytest.raises(ValueError, match="num_to_use"):
         build(edit=lambda df: df.drop(columns="num_to_use"))
 
