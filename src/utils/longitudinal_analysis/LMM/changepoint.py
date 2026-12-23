@@ -1,5 +1,8 @@
+import os
+
 import numpy as np
 import pandas as pd
+from joblib import Parallel, delayed
 from scipy import stats
 from .fit import fit_mixed
 from .helpers import adjustment_spec
@@ -8,33 +11,48 @@ BASELINES = {"linear": "time", "quadratic": "time + I(time**2)"}
 # ----------------------------------------------------------------------------
 # 4. Change-point model: profile likelihood for the onset tau
 # ----------------------------------------------------------------------------
-def changepoint_profile(df, time_term,tau_grid=None, level=0.95, return_model=False):
+def _fit_hinge(formula, df, hinge):
+    return fit_mixed(f"{formula} + hinge", df.assign(hinge=hinge))
+
+
+def _hinge_llf(formula, df, hinge):
+    """Only numbers go back to the main process: the models themselves cannot be pickled."""
+    r = _fit_hinge(formula, df, hinge)
+    return r.llf, r.fe_params["hinge"]
+
+
+def _profile(formula, df, hinges, n_jobs):
+    """(llf, delta) of one model per hinge. The fits are independent, so n_jobs changes the
+    running time and not the results (-1 = all the CPUs of the job)."""
+    if n_jobs == -1:      # the CPUs requested in the job, also where SLURM does not restrict the process to them
+        n_jobs = int(os.environ.get("SLURM_CPUS_PER_TASK", -1))
+    return np.array(Parallel(n_jobs=n_jobs)(delayed(_hinge_llf)(formula, df, h) for h in hinges))
+
+
+def changepoint_profile(df, time_term,tau_grid=None, level=0.95, return_model=False, n_jobs=1):
     """y = f(t) + delta * 1[class 2] * (t - tau)_+ + random effects.
 
     Assumes the classes are IDENTICAL before tau and diverge linearly after.
     The likelihood-based CI is approximate (change-point models are non-regular);
     for a more trustworthy interval, use cluster_bootstrap_tau below.
-    return_model=True also returns the model fitted at tau_hat.
+    return_model=True also returns the model at tau_hat (fitted once more).
     """
     groups = sorted(df["group"].unique())
     is_g2 = (df["group"] == groups[1]).astype(float).values
     if tau_grid is None:
         tau_grid = np.linspace(*np.quantile(df["time"], [0.05, 0.9]), 40)
 
-    llf, best = [], None
-    for tau in tau_grid:
-        d = df.assign(hinge=is_g2 * np.maximum(df["time"].values - tau, 0))
-        r = fit_mixed(f"y ~ {time_term} + hinge", d)
-        llf.append(r.llf)
-        if best is None or r.llf > best.llf:
-            best = r
-    llf = np.array(llf)
+    formula = f"y ~ {time_term}"
+    hinges = [is_g2 * np.maximum(df["time"].values - tau, 0) for tau in tau_grid]
+    llf = _profile(formula, df, hinges, n_jobs)[:, 0]
 
     tau_hat = tau_grid[np.argmax(llf)]
     inside = 2 * (llf.max() - llf) <= stats.chi2.ppf(level, 1)
     ci = (tau_grid[inside].min(), tau_grid[inside].max())
     profile = pd.DataFrame({"tau": tau_grid, "llf": llf})
-    return (tau_hat, ci, profile, best) if return_model else (tau_hat, ci, profile)
+    if return_model:
+        return tau_hat, ci, profile, _fit_hinge(formula, df, hinges[np.argmax(llf)])
+    return tau_hat, ci, profile
 
 def cluster_bootstrap_tau(df, time_term,n_boot=200, tau_grid=None, seed=0):
     """Resample whole SUBJECTS with replacement, re-estimate tau each time."""
@@ -58,7 +76,7 @@ def class_adjustment(adjust, n_form="log"):
  
  
 def changepoint_profile_class(df, cls, baseline="linear", hinge_power=1, adj="", tau_grid=None,
-                              level=0.95, min_side_obs=10):
+                              level=0.95, min_side_obs=10, return_model=False, n_jobs=1):
     """y = baseline(t) + delta * (t - tau)_+^p [+ adj] + subject random intercept and slope,
     fitted on the subjects of ONE class.
  
@@ -77,7 +95,8 @@ def changepoint_profile_class(df, cls, baseline="linear", hinge_power=1, adj="",
  
     Returns dict: tau, ci (approximate profile-likelihood interval), delta (bend at tau_hat),
     d_ll (best hinge fit minus no-bend fit: descriptive, NOT chi2-distributed because tau is
-    searched over), n_subjects, profile DataFrame (tau, llf, delta), model (the fit at tau_hat).
+    searched over), n_subjects, profile DataFrame (tau, llf, delta),
+    and model (the fit at tau_hat) with return_model=True.
     """
     d = df[df["group"] == cls]
     base = BASELINES.get(baseline, baseline)
@@ -87,23 +106,21 @@ def changepoint_profile_class(df, cls, baseline="linear", hinge_power=1, adj="",
     null = fit_mixed(f"y ~ {base}{adj}", d)
     llf = np.full(len(tau_grid), np.nan)
     delta = np.full(len(tau_grid), np.nan)
-    best = None
-    for i, tau in enumerate(tau_grid):
-        after = t > tau
-        if after.sum() < min_side_obs or (~after).sum() < min_side_obs:
-            continue
-        h = np.maximum(t - tau, 0) ** hinge_power
-        r = fit_mixed(f"y ~ {base}{adj} + hinge", d.assign(hinge=h))
-        llf[i], delta[i] = r.llf, r.fe_params["hinge"]
-        if best is None or r.llf > best.llf:
-            best = r
-    if not np.isfinite(llf).any():
+    n_after = np.array([(t > tau).sum() for tau in tau_grid])
+    use = np.flatnonzero((n_after >= min_side_obs) & (len(t) - n_after >= min_side_obs))
+    if len(use) == 0:
         raise ValueError(f"class {cls}: no tau in the grid has enough observations on both sides")
+    formula = f"y ~ {base}{adj}"
+    hinges = {i: np.maximum(t - tau_grid[i], 0) ** hinge_power for i in use}
+    llf[use], delta[use] = _profile(formula, d, hinges.values(), n_jobs).T
     j = int(np.nanargmax(llf))
     inside = 2 * (np.nanmax(llf) - llf) <= stats.chi2.ppf(level, 1)   # NaN -> False
-    return dict(cls=cls, tau=tau_grid[j], ci=(tau_grid[inside].min(), tau_grid[inside].max()),
-                delta=delta[j], d_ll=np.nanmax(llf) - null.llf, n_subjects=d["subject"].nunique(), model=best,
-                profile=pd.DataFrame({"tau": tau_grid, "llf": llf, "delta": delta}))
+    out = dict(cls=cls, tau=tau_grid[j], ci=(tau_grid[inside].min(), tau_grid[inside].max()),
+               delta=delta[j], d_ll=np.nanmax(llf) - null.llf, n_subjects=d["subject"].nunique(),
+               profile=pd.DataFrame({"tau": tau_grid, "llf": llf, "delta": delta}))
+    if return_model:
+        out["model"] = _fit_hinge(formula, d, hinges[j])
+    return out
  
  
 def changepoint_by_class(df, tau_grid=None, **kw):

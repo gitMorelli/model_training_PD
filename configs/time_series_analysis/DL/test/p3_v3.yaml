@@ -17,3 +17,5 @@ time_model: spline              # spline or quadratic
 dof_spline: 4                   # degrees of freedom for the spline model
 use_split: true                 # if true it will use the split column (q) in the statistical analysis, if false it will not use it
 adjust: slot_add                # auto (= slot if use_split else null), null, slot_add, ...
+run_changepoint: true           # single_model only: false skips the change-point search (~95% of the running time)
+n_jobs: -1                      # processes for the change-point search, -1 = all the CPUs of the job

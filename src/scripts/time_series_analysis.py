@@ -113,7 +113,8 @@ def main(path=None):
                                 logit=True, eps=1e-4, path=plot_save_path, spline_df=dof_spline, 
                                 time_model=params['time_model'], run_permutation_test=False, n_perm=5, run_bootstrap=False, n_boot=200,
                                 model_split=params['use_split'], use_baseline=True,
-                                adjust=params['adjust'], n_form=params.get('n_form', 'linear'))
+                                adjust=params['adjust'], n_form=params.get('n_form', 'linear'),
+                                run_changepoint=params.get('run_changepoint', True), n_jobs=params.get('n_jobs', -1))
             elif params['type_of_analysis'] == 'compare_models':
                 compare_models(df, columns=columns,
                                     logit=True, eps=1e-4, path=plot_save_path, baseline_quantile=0.1, nested_comparison=True,

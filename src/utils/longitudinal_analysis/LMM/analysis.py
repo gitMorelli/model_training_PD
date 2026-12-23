@@ -1,4 +1,5 @@
 
+import os
 import warnings
 
 import numpy as np
@@ -11,7 +12,7 @@ from .fit import fit_mixed, fit_full_and_null, _fit
 from .changepoint import changepoint_profile, cluster_bootstrap_tau, changepoint_by_class, class_adjustment
 from .tests import lrt, lrt_re, permutation_lrt
 from .plot import collect_plot_data, _plot_comparison, _plot_range
-from .saving import draw_all, save_model, save_plot_data
+from .saving import CHANGEPOINT, STATISTICAL, draw_folder, save_model, save_plot_data
 from .difference import difference_curve, curves_by_value
 
 warnings.filterwarnings("ignore")  # MixedLM is chatty about convergence/boundary warnings
@@ -66,7 +67,7 @@ def _report_curve(curve, crit, label):
 
 def run_analysis(raw, columns=preset_columns, logit=True, eps=1e-4, path=None, spline_df=4,
                  run_permutation_test=False, n_perm=200, run_bootstrap=False, n_boot=200, time_model="spline", model_split=True,
-                 use_baseline=True, adjust="auto", n_form="log", n_values=None):
+                 use_baseline=True, adjust="auto", n_form="log", n_values=None, run_changepoint=True, n_jobs=-1):
     '''logit = True            # model logit(probability_1) instead of the raw probability
     eps = 1e-4                # clip probabilities away from 0/1 before the logit
     use_baseline              True: also report/plot the growth of the gap since the baseline
@@ -76,14 +77,21 @@ def run_analysis(raw, columns=preset_columns, logit=True, eps=1e-4, path=None, s
     n_form                    form of the n_quest term: "log", "linear" or "cat"
     n_values                  n_quest values for the gap-at-fixed-n curves (n_quest_int only);
                               default: 10th/35th/65th/90th percentiles
-    path                      ".../<name>.png": the combined figures go next to it, and the folder .../<name>/
-                              gets the fitted models, the plotted points and one image per panel (see saving.py)
+    run_changepoint           False skips the change-point search, which is ~95% of the running time
+    n_jobs                    processes for the change-point search (-1 = all the CPUs of the job); the
+                              results do not depend on it
+    path                      ".../<name>.png" -> folder .../<name>/ with the subfolders statistical_analysis and
+                              changepoint: fitted models, plotted points and figures (see saving.py)
     '''
  
     folder = path.rsplit(".", 1)[0] if path else None
-    def keep(result, name):          # saved as soon as it is fitted: a later crash does not lose it
+    def keep(result, name, part=STATISTICAL):    # saved as soon as it is fitted: a later crash does not lose it
         if folder:
-            save_model(result, folder, name)
+            save_model(result, os.path.join(folder, part), name)
+    def keep_figures(data, part):
+        if folder:
+            save_plot_data(data, os.path.join(folder, part))
+            print("\nSaved plots:", *draw_folder(os.path.join(folder, part)), sep="\n  ")
 
     if time_model == "spline":
         TIME_TERM = f"cr(time, df={spline_df}, constraints='center')"
@@ -136,21 +144,7 @@ def run_analysis(raw, columns=preset_columns, logit=True, eps=1e-4, path=None, s
         _report_curve(growth, crit_growth,
                       f"Growth of the gap since baseline t = {baseline_time:.2f}: Δ(t) − Δ(t0)")
  
-    # Step 4: change-point estimate of the onset
-    tau_hat, tau_ci, profile, cp_model = changepoint_profile(df, time_term=TIME_TERM+ADJ, return_model=True)
-    keep(cp_model, "changepoint_both")
-    print(f"\nChange-point onset: tau = {tau_hat:.2f}, "
-          f"approx. 95% CI [{tau_ci[0]:.2f}, {tau_ci[1]:.2f}]")
-    if adjust:
-        print(f"  (conditional on {ADJ_LABEL[adjust]}: the hinge is fitted on top of the adjustment terms)")
- 
-    by_class = changepoint_by_class(df, adj=class_adjustment("slot_add"))   # add adj=class_adjustment(adjust, n_form) to adjust
-    for g, r in by_class.items():
-        keep(r.pop("model"), f"changepoint_class_{g}")
-        print(f"class {g}: tau = {r['tau']:.2f} [{r['ci'][0]:.2f}, {r['ci'][1]:.2f}], "
-            f"delta = {r['delta']:.3f}, loglik gain = {r['d_ll']:.1f}")
- 
-    #step 5: does the class gap depend on the adjustment variable?
+    # Step 4: does the class gap depend on the adjustment variable?
     by_value = None
     if adjust == "slot":
         '''# fit the additive model
@@ -193,15 +187,28 @@ def run_analysis(raw, columns=preset_columns, logit=True, eps=1e-4, path=None, s
                 print(f"  n_quest = {v}: t in [{cv['time'].min():.2f}, {cv['time'].max():.2f}], "
                       f"significant from t ≈ {_first_onset(cv):.2f}")
  
-    if path:
-        data = collect_plot_data(df, full_reml, gap, groups, model_split=adjust, by_value=by_value,
-                                 growth=growth, baseline_time=baseline_time,
-                                 changepoint=dict(tau=tau_hat, ci=tau_ci, profile=profile, by_class=by_class))
-        save_plot_data(data, folder)
-        print("\nSaved plots:", *draw_all(data, folder), sep="\n  ")
-        print(f"Saved models and plotted points in {folder}")
+    keep_figures(collect_plot_data(df, full_reml, gap, groups, model_split=adjust, by_value=by_value,
+                                   growth=growth, baseline_time=baseline_time), STATISTICAL)
  
-    # Step 5 (slow; uncomment for robustness checks)
+    # Step 5 (slow): change-point estimate of the onset
+    if run_changepoint:
+        tau_hat, tau_ci, profile, model = changepoint_profile(df, time_term=TIME_TERM+ADJ, return_model=True,
+                                                              n_jobs=n_jobs)
+        keep(model, "both_classes", CHANGEPOINT)
+        print(f"\nChange-point onset: tau = {tau_hat:.2f}, "
+              f"approx. 95% CI [{tau_ci[0]:.2f}, {tau_ci[1]:.2f}]")
+        if adjust:
+            print(f"  (conditional on {ADJ_LABEL[adjust]}: the hinge is fitted on top of the adjustment terms)")
+ 
+        by_class = changepoint_by_class(df, adj=class_adjustment("slot_add"),   # add adj=class_adjustment(adjust, n_form) to adjust
+                                        return_model=True, n_jobs=n_jobs)
+        for g, r in by_class.items():
+            keep(r.pop("model"), f"class_{g}", CHANGEPOINT)
+            print(f"class {g}: tau = {r['tau']:.2f} [{r['ci'][0]:.2f}, {r['ci'][1]:.2f}], "
+                f"delta = {r['delta']:.3f}, loglik gain = {r['d_ll']:.1f}")
+        keep_figures(dict(tau=tau_hat, ci=tau_ci, profile=profile, by_class=by_class), CHANGEPOINT)
+ 
+    # Step 6 (slow; uncomment for robustness checks)
     if run_permutation_test:
         obs, p_perm = permutation_lrt(df, TIME_TERM,n_perm=n_perm, adj=ADJ); print(f"Permutation p = {p_perm:.3g}")
     if run_bootstrap:

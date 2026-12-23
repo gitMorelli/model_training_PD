@@ -26,13 +26,12 @@ def _draw_difference(ax, cv, title, baseline_time=None):
     ax.legend(loc="upper left")
 
 def collect_plot_data(df, full, curve, groups, model_split=False, by_value=None, growth=None,
-                      baseline_time=None, changepoint=None, n_bins=15):
-    """Everything the figures of run_analysis show, as plain tables: no model is needed to draw them.
+                      baseline_time=None, n_bins=15):
+    """Everything plot_results shows, as plain tables: no model is needed to draw it.
 
     curve:       the gap itself (no baseline); sets the time grid
     growth:      optional Δ(t) − Δ(baseline_time)
-    by_value:    optional {value: curve} from curves_by_value (gap at fixed n_quest)
-    changepoint: dict(tau, ci, profile, by_class)"""
+    by_value:    optional {value: curve} from curves_by_value (gap at fixed n_quest)"""
     col = _adj_col(model_split)
     tgrid = curve["time"].values
     bins = np.quantile(df["time"], np.linspace(0, 1, n_bins + 1))
@@ -49,8 +48,7 @@ def collect_plot_data(df, full, curve, groups, model_split=False, by_value=None,
             "trajectories": pd.concat(trajectories, ignore_index=True),
             "binned_means": pd.concat(binned, ignore_index=True),
             "gap": curve, "growth": growth, "by_value": by_value,
-            "adjustment_mix": _mix_data(df, tgrid, col) if col else None,
-            "changepoint": changepoint}
+            "adjustment_mix": _mix_data(df, tgrid, col) if col else None}
 
 
 def _draw_trajectories(ax, data):
@@ -67,8 +65,9 @@ def _draw_trajectories(ax, data):
     ax.legend(title="class")
 
 
-def _panels(data):
-    """{name: function that draws the panel on an axis}, in the order of the combined figure."""
+def result_panels(data):
+    """{name: function that draws the panel on an axis}, in the order of the combined figure.
+    data: see collect_plot_data."""
     groups, col, t0 = data["groups"], data["adjustment_column"], data["baseline_time"]
     panels = {"trajectories": lambda ax: _draw_trajectories(ax, data),
               "gap": lambda ax: _draw_difference(ax, data["gap"], f"Gap {groups[1]} − {groups[0]}")}
@@ -86,7 +85,7 @@ def _panels(data):
 def plot_results(data, path="results.png"):
     """Trajectories, gap and adjustment panels side by side. data: see collect_plot_data."""
     import matplotlib.pyplot as plt
-    panels = _panels(data)
+    panels = result_panels(data)
     fig, axes = plt.subplots(1, len(panels), figsize=(5.5 * len(panels), 4.5))
     for ax, draw in zip(axes, panels.values()):
         draw(ax)
@@ -96,16 +95,11 @@ def plot_results(data, path="results.png"):
     return path
 
 
-def plot_panels(data, folder):
-    """One image per panel of plot_results and plot_changepoints."""
+def plot_panels(panels, folder):
+    """One image per panel: result_panels(data) or changepoint_panels(cp)."""
     import os
     import matplotlib.pyplot as plt
     os.makedirs(folder, exist_ok=True)
-    panels = _panels(data)
-    if data["changepoint"]:
-        panels["changepoint_profile"] = lambda ax: _draw_tau_profile(ax, data["changepoint"])
-        if data["changepoint"]["by_class"]:
-            panels["changepoint_bend"] = lambda ax: _draw_bend(ax, data["changepoint"])
     paths = []
     for name, draw in panels.items():
         fig, ax = plt.subplots(figsize=(6.5, 4.8))
@@ -211,6 +205,13 @@ def _draw_bend(ax, cp):
     _style(ax)
 
 
+def changepoint_panels(cp):
+    panels = {"profile_likelihood": lambda ax: _draw_tau_profile(ax, cp)}
+    if cp["by_class"]:
+        panels["bend"] = lambda ax: _draw_bend(ax, cp)
+    return panels
+
+
 def plot_changepoints(cp, path="changepoints.png"):
     """Change-point results in one figure, separate from the trajectory/difference plots.
     cp: dict(tau, ci, profile, by_class). Left: _draw_tau_profile; right: _draw_bend.
@@ -219,11 +220,10 @@ def plot_changepoints(cp, path="changepoints.png"):
     near the cases' tau = a time effect shared by everyone, not a disease effect.
     """
     import matplotlib.pyplot as plt
-    ncols = 2 if cp["by_class"] else 1
-    fig, axes = plt.subplots(1, ncols, figsize=(6.5 * ncols, 4.6), squeeze=False)
-    _draw_tau_profile(axes[0, 0], cp)
-    if cp["by_class"]:
-        _draw_bend(axes[0, 1], cp)
+    panels = changepoint_panels(cp)
+    fig, axes = plt.subplots(1, len(panels), figsize=(6.5 * len(panels), 4.6), squeeze=False)
+    for ax, draw in zip(axes[0], panels.values()):
+        draw(ax)
     fig.tight_layout()
     fig.savefig(path, dpi=130)
     plt.close(fig)
