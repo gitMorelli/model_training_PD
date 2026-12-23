@@ -61,6 +61,10 @@ def test_used_modalities():
     assert ps.used_modalities(["X_window", "_X_window", "digit_patch", "text"]) == {"X", "number_random", "hand"}
     assert ps.used_modalities(["digitOrdered_window", "digit_ordered_window", "sent_window"]) == {"number", "hand_sentences_full"}
     assert ps.used_modalities(None) is None and ps.used_modalities("all") is None
+    # 'mod' values, as in the feature files, with or without a suffix
+    mods = {"X", "number", "number_random", "hand", "hand_sentences_full"}
+    assert ps.used_modalities(sorted(mods)) == mods
+    assert ps.used_modalities([f"{m}_original" for m in mods]) == mods
     with pytest.raises(ValueError, match="pizza"):
         ps.used_modalities(["X_window", "pizza_window"])
 

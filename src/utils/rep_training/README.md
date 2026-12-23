@@ -58,6 +58,13 @@ would be read as a different person).
   (`all_patterns(uid, "val")`, masks only) and train subjects get one copy per pattern of
   `all_patterns(uid, "train")`: a case gets the patterns of its group's controls, a
   control its own pattern again. Subjects the sampler does not know are dropped.
+* The sampler only considers the modalities that are in the data.
+* `match_modality_pattern: True` matches the modalities too, in the training rows only: a block is
+  hidden where the subject whose pattern is used does not share that modality with its case.
+  Held-out folds, val and per-step predictions always use the subject's own modalities.
+* `min_available_steps: N` removes, once for all the windows, the subjects with fewer than N steps in
+  the training window, and the controls of a removed case.
+* `pattern_sampler_log.txt` in the run folder lists what every filter removes.
 * `preprocessing.fit_preprocessing_on="original"` fits the NaN-column filter, imputer,
   scaler and PCA on the originals, so the copies' extra NaNs don't drop columns.
 * Questionnaire / modality level: only the originals are used; copy options collapse.

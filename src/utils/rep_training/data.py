@@ -244,7 +244,8 @@ def mask_features(df_source, params, *, inference=False, enforce_window=False):
     copy_col = params.get("copy_col", "copy")
     
     use_patterns = params.get("mask_features", True)
-    pattern_sampler = build_pattern_sampler(params) if use_patterns else None
+    pattern_sampler = build_pattern_sampler(_sampler_params(params, df_source)) if use_patterns else None
+    match_modalities = bool(params.get("match_modality_pattern", False)) and pattern_sampler is not None
     original_data = pd.read_parquet(params["list_of_ids_paths"])
     ref = original_data.drop_duplicates("unique_id").set_index("unique_id")
 
@@ -300,6 +301,7 @@ def mask_features(df_source, params, *, inference=False, enforce_window=False):
         split_of = ref["split"]
 
     keep_dict = {}
+    source_of = {}                 # training rows: (subject, copy) -> subject whose pattern it has
     n_empty = 0
     if pattern_sampler is None:
         if enforce_window:
@@ -332,10 +334,12 @@ def mask_features(df_source, params, *, inference=False, enforce_window=False):
             n_empty += 1
             continue                                          # nothing left for this subject
         keep_dict[(sid, 0)] = [q for q in range(1, 14) if own[0, q - 1]]
+        if is_train:
+            source_of[(sid, 0)] = sid
 
         if not is_train:
             continue
-        masks = sampler.all_patterns(sid, split="train")  # (P, 13), P = pool size
+        masks, sources = sampler.all_patterns(sid, split="train", return_source=True)  # (P, 13), P = pool size
         c = 0
         copies = params.get("copies_per_person", None)
         if copies is None:
@@ -344,12 +348,13 @@ def mask_features(df_source, params, *, inference=False, enforce_window=False):
         if enforce_window:
             # A matched control's pattern must respect this subject's own time window.
             masks = masks & sampler.val_bank[sampler.row[sid]]
-        for m in masks:
+        for m, source in zip(masks, sources):
             keep = [q for q in range(1, 14) if m[q - 1]]
             if not keep:
                 n_empty += 1
                 continue
             c += 1
+            source_of[(sid, c)] = source
             keep_dict[(sid, c)] = keep   # duplicates kept: same weights as sampling the pool
 
     # One copy of every row per (subject, copy) entry.
@@ -367,6 +372,20 @@ def mask_features(df_source, params, *, inference=False, enforce_window=False):
                         for s, c, q in zip(df["subject_id"], df[copy_col], df["q"])),
                        dtype=bool, count=len(df))
     final_mask = gate_mask | ~kept
+
+    if match_modalities and source_of:
+        # training only: a modality is kept if the subject whose pattern is used shares it with the case at that
+        # questionnaire (num_intersection > 0, as update_num_chunks does for the images)
+        from src.utils.data_loading.pattern_sampling import table_modality
+        mod_of = {m: table_modality(m) for m in df["modality"].astype(str).unique()}
+        shared = {key for key, (_, n) in chunk_lookup.items() if n > 0}
+        unmatched = np.fromiter(
+            ((s, c) in source_of and (source_of[(s, c)], q, mod_of[str(m)]) not in shared
+             for s, c, q, m in zip(df["subject_id"], df[copy_col], df["q"], df["modality"])),
+            dtype=bool, count=len(df))
+        print(f"[mask] modality matching: {(unmatched & ~final_mask & ~row_missing[rows]).sum()} blocks of the "
+              f"training rows hidden")
+        final_mask |= unmatched
 
     n_copies = sum(1 for (_, c) in keep_dict if c > 0)
     gate_txt = (f"gate modality {req_mod!r}" if req_mod else
@@ -391,6 +410,20 @@ def add_info_to_df(df, params, additional_cols=()):
                     left_on="subject_id", right_on="unique_id", how="left")
 
 
+def blank_imputed_views(df):
+    """Representations: a view imputed with a blank page has a vector like any other, and present = False.
+    Its vector becomes NaN, i.e. missing, as in the DL loader."""
+    if "rep" not in df.columns or "present" not in df.columns:
+        return df
+    imputed = ~df["present"].fillna(True).astype(bool).to_numpy()
+    if not imputed.any():
+        return df
+    df = df.copy()
+    df["rep"] = [np.full(len(r), np.nan, dtype=np.float32) if gone else r for r, gone in zip(df["rep"], imputed)]
+    print(f"[data] {imputed.sum()} imputed views (present = False) set to missing")
+    return df
+
+
 def _load_long_features(params, verbose):
     """Load, balance and reshape features once, before applying time windows."""
     reference_df = pd.read_parquet(params["list_of_ids_paths"])
@@ -398,6 +431,7 @@ def _load_long_features(params, verbose):
     check_available_subjects(reference_df, params["class_col"], column="unique_id")
 
     df = load_file(params)
+    df = blank_imputed_views(df)
     df = _drop_aggregate_cols(df, params) #drop aggregate columns with the names specified in params["drop_cols"]
     df = _add_split_col_and_rename_id_col(reference_df, df) #add split and rename the id col of the input file to subject_id
     df = balance_data(df, params, verbose)
@@ -420,16 +454,67 @@ def _load_long_features(params, verbose):
     return df, prop_names
 
 
+def _sampler_params(params, df, **changes):
+    """params for build_pattern_sampler: it only considers the modalities that are in the data."""
+    return {**params, "data_modality": sorted(df["modality"].astype(str).unique()), **changes}
+
+
+def drop_short_subjects(df, params):
+    """Remove the subjects with fewer than params["min_available_steps"] steps, and the controls of a removed case.
+
+    The steps are counted once, in the training window (params["censor_time"]) and for every split, so a
+    subject is either in all the windows (training, validation, per step) or in none."""
+    if not params.get("min_available_steps") or not params.get("mask_features", True):
+        return df
+    built = build_pattern_sampler(_sampler_params(params, df))
+    if built is None:
+        raise ValueError("min_available_steps needs the pattern sampler: set time_axis, case_pattern_matching "
+                         "and filter_modality")
+    known = df["subject_id"].map({u: u in built[0] for u in df["subject_id"].unique()}).to_numpy(dtype=bool)
+    print(f"[min_available_steps={params['min_available_steps']}] {df.loc[~known, 'subject_id'].nunique()} of "
+          f"{df['subject_id'].nunique()} subjects removed")
+    return df[known].reset_index(drop=True)
+
+
 def load_long_df(params, verbose=True):
     df, prop_names = _load_long_features(params, verbose)
+    df = drop_short_subjects(df, params)
     df = add_info_to_df(df, params)
     return to_rep_dtype(df, _rep_dtype(params), verbose=verbose), prop_names
 
 
 def prepare_window_df(df, params, censor_time, *, inference=False):
-    """Apply a time window to loaded features, with training copies only for fitting."""
-    window_params = {**params, "censor_time": censor_time}
+    """Apply a time window to loaded features, with training copies only for fitting.
+    min_available_steps is not applied here: load_long_df did it, once for all the windows."""
+    window_params = {**params, "censor_time": censor_time, "min_available_steps": None}
     return mask_features(df, window_params, inference=inference, enforce_window=True)[0]
+
+
+def write_sampler_log(path, params, train_df, validation_df):
+    """What every filter of the pattern sampler removes and the class counts before and after, as in the
+    training of the DL models: train in the training window, val in the validation window."""
+    if not params.get("mask_features", True):
+        return
+    from src.utils.data_loading.sampler_report import sampler_report
+    reference = pd.read_parquet(params["list_of_ids_paths"])
+    label = "not in the data (class balancing, min_available_steps, no features)"
+    text = []
+    for split, df, window in (("train", train_df, params["censor_time"]),
+                              ("val", validation_df, params["validation_censor_time"])):
+        # the minimum number of steps is counted in the training window only (see drop_short_subjects)
+        minimum = params.get("min_available_steps") if split == "train" else None
+        built = build_pattern_sampler(_sampler_params(params, df, censor_time=window, min_available_steps=minimum))
+        if built is None:
+            return
+        df = df[df["split"] == split]
+        used = {u for u, r in zip(df["subject_id"], df["rep"]) if not np.isnan(r).all()}
+        missing = set(reference.loc[reference["split"] == split, "unique_id"]) - used
+        report = sampler_report(built[0], reference, missing, missing, params["class_col"], splits=(split,),
+                                excluded_label=label)
+        text.append(report if not text else report[report.index("==="):])      # the header only once
+    with open(path, "w") as f:
+        f.write("\n".join(text))
+    print(f"[data] pattern sampler log saved to {path}")
 
 
 def prepare_long_df(params, verbose=True):

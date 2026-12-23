@@ -36,7 +36,8 @@ from src.utils.rep_training import (RowLayout, copy_summary, cross_validate_sear
                                     fit_and_evaluate, subject_permutation_importance,
                                     subsample_persons)
 from src.utils.rep_training.configs import load_search_space, save_used_configs
-from src.utils.rep_training.data import load_long_df, next_version_dir, prepare_window_df, save_pickle
+from src.utils.rep_training.data import (load_long_df, next_version_dir, prepare_window_df, save_pickle,
+                                         write_sampler_log)
 from src.utils.rep_training.explore import (explore_feature_selection, load_selection_options,
                                             save_exploration)
 from src.utils.rep_training.predictions import (per_step_predictions, predict_split,
@@ -81,8 +82,11 @@ params = {
     "filter_modality": "digit_ordered", #is automatically matched to the available modality names (eg if i use old format i.e. pattern_sampler==none -> digit becomes digit_original)
     "time_axis": "case", # "case", (set to none to use the questinonaire_to_keep approach [non-balanced selection])
     "case_pattern_matching": "random_controls",
-    "match_modality_pattern": True, #not used
+    "match_modality_pattern": False, #training only. True: a modality is hidden where the control whose pattern is used does not share it
+    #with its case (as for the DL models), so that missing modalities do not tell the classes apart
     "match_num_chunks": True, #not used
+    "min_available_steps": None, #e.g. 3: remove (all splits) the subjects with fewer steps than this in the training window (censor_time);
+    #a removed case takes its controls with it
 
     # ---- search -----------------------------------------------------------
     "selected_model": "xgb",              # fixed for the whole search; logreg, rf, xgb, lgbm, catboost, mlp
@@ -245,6 +249,7 @@ def main():
     common = dict(model=params["selected_model"], class_col=params["class_col"],
                   seed=params["seed"])
 
+    write_sampler_log(os.path.join(save_dir, "pattern_sampler_log.txt"), params, train_df, validation_df)
     with tee_stdout(os.path.join(save_dir, "stats.txt"), mode="a" if resume_dir else "w"):
         if resume_dir:
             print(f"\n===== RESUMED {time.strftime('%Y-%m-%d %H:%M:%S')} =====")

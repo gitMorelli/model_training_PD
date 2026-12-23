@@ -23,20 +23,24 @@ MODALITY_MAP = {
 }
 
 
+def table_modality(name):
+    """'mod' value of the pattern table for the name of a view ('digit_window', 'digit_original' -> 'number_random')
+    or for a 'mod' value itself ('number', 'number_original' -> 'number')."""
+    clean = name.lstrip('_')                           # '_X_window': an X view with other augmentations
+    known = {**{mod: mod for mod in MODALITY_MAP.values()}, **MODALITY_MAP}
+    keys = [k for k in known if clean == k or clean.startswith(k + '_')]
+    if not keys:
+        raise ValueError(f"data_modality {name!r}: no modality of the pattern table for it "
+                         f"(known names: {sorted(known)})")
+    return known[max(keys, key=len)]                   # 'digit_ordered_window' is digit_ordered, not digit
+
+
 def used_modalities(data_modality):
     """'mod' values of the modalities the model reads: ['X_window', 'digit_window'] -> {'X', 'number_random'}.
-    None (= all of them) when data_modality is not a list of view names."""
+    None (= all of them) when data_modality is not a list of names."""
     if not data_modality or isinstance(data_modality, str):
         return None
-    mods = set()
-    for name in set(data_modality):
-        clean = name.lstrip('_')                       # '_X_window': an X view with other augmentations
-        keys = [k for k in MODALITY_MAP if clean == k or clean.startswith(k + '_')]
-        if not keys:
-            raise ValueError(f"data_modality {name!r}: no modality of the pattern table for it "
-                             f"(known names: {sorted(MODALITY_MAP)})")
-        mods.add(MODALITY_MAP[max(keys, key=len)])     # 'digit_ordered_window' is digit_ordered, not digit
-    return mods
+    return {table_modality(name) for name in set(data_modality)}
 
 
 def build_pattern_sampler(params, legacy=None):
