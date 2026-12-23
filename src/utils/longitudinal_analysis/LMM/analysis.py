@@ -88,7 +88,7 @@ def run_analysis(raw, columns=preset_columns, logit=True, eps=1e-4, path=None, s
  
     def prepare(raw):
         COLUMNS = {v: k for k, v in columns.items()}
-        df = raw.rename(columns=COLUMNS)[list(COLUMNS.values())].dropna()
+        df = raw[list(COLUMNS)].rename(columns=COLUMNS).dropna()   # select first: raw may already have e.g. a "split" column
         df["time"] = df["time"].astype(float)
         if logit:
             p = df["y"].clip(eps, 1 - eps)
@@ -267,7 +267,7 @@ def compare_models(raw, columns=preset_columns, logit=True, eps=1e-4, path="mode
 
     # --- data -----------------------------------------------------------------
     COLUMNS = {v: k for k, v in columns.items()}
-    df = raw.rename(columns=COLUMNS)[list(COLUMNS.values())].dropna()
+    df = raw[list(COLUMNS)].rename(columns=COLUMNS).dropna()   # select first: raw may already have e.g. a "split" column
     df["time"] = df["time"].astype(float)
     if max_time is not None:
         df = df[df["time"] < max_time].copy()
@@ -411,7 +411,7 @@ def compare_range(raw, train_intervals, eval_interval, columns=preset_columns, t
 
     # --- data -----------------------------------------------------------------
     COLUMNS = {v: k for k, v in columns.items()}
-    df = raw.rename(columns=COLUMNS)[list(COLUMNS.values())].dropna()
+    df = raw[list(COLUMNS)].rename(columns=COLUMNS).dropna()   # select first: raw may already have e.g. a "split" column
     df["time"] = df["time"].astype(float)
     if logit:
         p = df["y"].clip(eps, 1 - eps)
