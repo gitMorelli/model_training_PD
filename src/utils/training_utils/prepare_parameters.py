@@ -331,6 +331,7 @@ def get_input_modality(name):
         return ['X_window','_X_window']+ ['digit_window' , '_digit_window']+ ['text_window', '_text_window']
     elif name=='window_3x_2d_1t':
         return ['X_window' for _ in range(3)]+['digit_window' for _ in range(2)]+ ['text_window']
+    
     elif name=='all_windows':
         n_x = 12
         n_d = 10
