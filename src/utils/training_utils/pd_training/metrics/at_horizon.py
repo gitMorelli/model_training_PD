@@ -51,13 +51,14 @@ def last_step_before(times: torch.Tensor, seq_ids: torch.Tensor, n_subjects: int
     if not bool(ok.any()):
         return idx
     tok = torch.nonzero(ok, as_tuple=True)[0]
-    # sort selected steps by (subject, time); the last one of each subject wins
-    t = times[tok]
-    order = torch.argsort(t, stable=True)
-    tok = tok[order]
-    order = torch.argsort(seq_ids[tok], stable=True)
-    tok = tok[order]
-    idx[seq_ids[tok]] = tok                # later writes (larger times) overwrite earlier ones
+    # sort the selected steps by (subject, time) and keep the last one of each subject. Each subject is
+    # written once: with repeated indices, idx[i] = x keeps an arbitrary value on GPU (not the last one)
+    tok = tok[torch.argsort(times[tok], stable=True)]
+    tok = tok[torch.argsort(seq_ids[tok], stable=True)]
+    subj = seq_ids[tok]
+    last = torch.ones_like(subj, dtype=torch.bool)
+    last[:-1] = subj[1:] != subj[:-1]
+    idx[subj[last]] = tok[last]
     return idx
 
 
