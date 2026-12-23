@@ -49,6 +49,7 @@ experiment:
                        # if last_q with the first last_q equal to 0
   censor_time: +15y
   filter_modality: digit
+  min_available_steps: null  # e.g. 3: remove (train and val) the subjects with fewer steps than this after the censor_time and filter_modality filters; a removed case takes its controls with it
   time_axis: case #null, case 
   case_pattern_matching: random_controls
   match_modality_pattern: true

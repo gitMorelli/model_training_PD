@@ -11,6 +11,34 @@ from src.utils.data_loading.absolute_path_helpers import return_pattern_df_path,
 
 RISK_CENSORING = "risk_censoring"
 
+# names used in data_modality / filter_modality -> 'mod' column of the pattern table
+MODALITY_MAP = {
+    'text': 'hand',
+    'X': 'X',
+    'digit': 'number_random',
+    'digit_ordered': 'number',
+    'digitOrdered': 'number',
+    'sent': 'hand_sentences_full',
+    'hand_sentences_full': 'hand_sentences_full',
+}
+
+
+def used_modalities(data_modality):
+    """'mod' values of the modalities the model reads: ['X_window', 'digit_window'] -> {'X', 'number_random'}.
+    None (= all of them) when data_modality is not a list of view names."""
+    if not data_modality or isinstance(data_modality, str):
+        return None
+    mods = set()
+    for name in set(data_modality):
+        clean = name.lstrip('_')                       # '_X_window': an X view with other augmentations
+        keys = [k for k in MODALITY_MAP if clean == k or clean.startswith(k + '_')]
+        if not keys:
+            raise ValueError(f"data_modality {name!r}: no modality of the pattern table for it "
+                             f"(known names: {sorted(MODALITY_MAP)})")
+        mods.add(MODALITY_MAP[max(keys, key=len)])     # 'digit_ordered_window' is digit_ordered, not digit
+    return mods
+
+
 def build_pattern_sampler(params, legacy=None):
     #legacy=True: val patterns use only drop==0 steps, as before the drop column (train is unchanged)
     #if not passed it is read from params['legacy_pattern_sampling'] (default False)
@@ -27,13 +55,8 @@ def build_pattern_sampler(params, legacy=None):
     #paired_control -> selects one control pattern per case per epoch (the control changes every epoch, cycling through the group)
     
     filter_modality = params.get('filter_modality', None) #if not None, it will filter the pattern_df to only keep the specified modality (hand_sentences_full, hand, X, number, number_random)
-    modality_map = {
-        'text': 'hand',
-        'X': 'X',
-        'digit': 'number_random',
-        'digit_ordered': 'number',
-        'hand_sentences_full': 'hand_sentences_full',
-    }
+    min_steps = params.get('min_available_steps', None) #if not None, subjects with fewer steps than this (after the time and
+    #filter modality filters) are removed from train and val; the controls of a removed case are removed with it
     #if any of the above parameters is None the pattern sampler cannot be built, return None
     if any(x is None for x in [time_axis, years_before_diagnosis, case_pattern_matching, filter_modality]):
         print("[DEBUG] Not building pattern sampler, some parameters are None")
@@ -42,6 +65,13 @@ def build_pattern_sampler(params, legacy=None):
     pattern_df_path = return_pattern_df_path(params['list_of_ids_paths'])
     pattern_df = pd.read_csv(pattern_df_path)
     print(pattern_df.head())
+
+    #num_to_use = num_chunks only where the sample is available and filled, else 0 (src/one_off/build_pattern_df.py):
+    #from here on num_chunks means num_to_use
+    if "num_to_use" not in pattern_df.columns:
+        raise ValueError(f"{pattern_df_path} has no num_to_use column: rebuild it with src/one_off/build_pattern_df.py")
+    pattern_df["num_chunks"] = pattern_df["num_to_use"]
+    pattern_df = pattern_df.drop(columns="num_to_use")
 
     pattern_df['group'] = pattern_df['unique_id'].str.split('_').str[1]
 
@@ -52,8 +82,20 @@ def build_pattern_sampler(params, legacy=None):
     }
     pattern_df['time_axis'] = pattern_df[time_column_map.get(time_axis, 'case_dt')]
 
-    #add the drop columns
-    pattern_df['drop'] = 0
+    elimination = EliminationLog(pattern_df)
+
+    #steps with the filter modality, looked up before the unused modalities go: the filter modality may be one of them
+    has_filter = (pattern_df["mod"] == MODALITY_MAP[filter_modality]) & (pattern_df["num_chunks"] > 0)
+    pattern_df["has_filter"] = has_filter.groupby([pattern_df["unique_id"], pattern_df["q"]]).transform("any")
+
+    #keep only the modalities the model uses
+    mods = used_modalities(params.get('data_modality', None))
+    if mods is None:
+        print("[DEBUG] No list of views in data_modality: the pattern sampler considers every modality")
+    else:
+        pattern_df = pattern_df[pattern_df["mod"].isin(mods)].copy()
+        check_nonempty(pattern_df, f"keeping the used modalities {sorted(mods)}")
+    elimination.add("no chunks in the used modalities", pattern_df)
 
     #risk_censoring: the sampler is built as with pre_diagnosis, then each control's own pattern is
     #extended with its steps after the index date (see _risk_extension_rows)
@@ -62,15 +104,24 @@ def build_pattern_sampler(params, legacy=None):
 
     #exclude rows with time_axis outside the defined interval
     pattern_df = filter_by_censor_time(pattern_df, years_before_diagnosis)
+    elimination.add(f"censor_time = {years_before_diagnosis}", pattern_df)
 
-    # Keep only (unique_id, q) pairs in which the filter_modality is present (num_chunks>0)
+    # Keep only (unique_id, q) pairs in which the filter_modality is present (num_chunks>0), in train and val.
     # All modalities' rows for those pairs are kept.
-    if filter_modality is not None:
-        has = (pattern_df["mod"] == modality_map[filter_modality]) & (pattern_df["num_chunks"] > 0)
-        keep = has.groupby([pattern_df["unique_id"], pattern_df["q"]]).transform("any")
-        pattern_df["drop"] = (~keep).astype(int)
-
+    pattern_df = pattern_df[pattern_df["has_filter"]].copy()
+    elimination.add(f"steps without the filter modality ({filter_modality})", pattern_df)
     check_nonempty(pattern_df, "filtering by time_axis and modality")
+
+    if min_steps:
+        pattern_df, too_short_cases = remove_short_cases(pattern_df, elimination.initial_cases, int(min_steps))
+        elimination.add(f"case with fewer than {min_steps} steps, and its controls", pattern_df)
+        pattern_df = remove_short_subjects(pattern_df, int(min_steps))
+        elimination.add(f"control with fewer than {min_steps} steps", pattern_df)
+        print(f"[DEBUG] min_available_steps={min_steps}: {len(too_short_cases)} cases removed with their controls")
+        check_nonempty(pattern_df, f"min_available_steps={min_steps}")
+
+    #from here on nothing is removed: drop=1 marks the steps used in val but not in train
+    pattern_df['drop'] = 0
 
     kept = pattern_df["drop"] == 0
     #get all the values of the case_id column (among rows still kept)
@@ -104,7 +155,7 @@ def build_pattern_sampler(params, legacy=None):
     if risk_censoring:
         pattern_df["ext"] = 0
         risk_dt_long = load_risk_dt_long(params['list_of_ids_paths'])
-        ext_rows = _risk_extension_rows(raw_pattern_df, pattern_df, risk_dt_long, modality_map[filter_modality])
+        ext_rows = _risk_extension_rows(raw_pattern_df, pattern_df, risk_dt_long)
         pattern_df = pd.concat([pattern_df, ext_rows], ignore_index=True)
         n_ext = ext_rows[["unique_id", "q"]].drop_duplicates()
         print(f"[DEBUG] risk_censoring: {len(n_ext)} post-index steps added to the own patterns of "
@@ -114,6 +165,7 @@ def build_pattern_sampler(params, legacy=None):
     sampler = PatternSampler.from_df(pattern_df, case_pattern_matching=case_pattern_matching, n_q=13,
                                      legacy=legacy) #cause the max_q is 12 after filtering with pre_diag and 
     #i want anyway to keep the max_q as 13
+    sampler.elimination = elimination
     if case_pattern_matching == "paired_control":
         sampler.enable_pairing(seed=params.get('seed', 0))
         print(f"[DEBUG] Paired sampling on: {sampler.count_pairs()} cases with at least one control")
@@ -149,14 +201,13 @@ def load_risk_dt_long(list_of_ids_path):
     return long
 
 
-def _risk_extension_rows(raw_df: pd.DataFrame, built_df: pd.DataFrame, risk_dt_long: pd.DataFrame,
-                         filter_mod: str) -> pd.DataFrame:
+def _risk_extension_rows(raw_df: pd.DataFrame, built_df: pd.DataFrame, risk_dt_long: pd.DataFrame) -> pd.DataFrame:
     """Steps after the index date that extend each control's OWN training pattern (risk_censoring).
 
     Kept: rows of controls that still have a pre-index step in the built sampler (so they are in their
     case's pool), with time_axis > 0 (after the case's diagnosis), risk_dt > 0 (before the control's own
     end of follow-up, i.e. before its own diagnosis for a control that later got PD) and the filter
-    modality present at that step (num_chunks > 0). All modalities of a kept step are returned, as for
+    modality present at that step (has_filter). All modalities of a kept step are returned, as for
     the pre-index steps.
 
     These steps are only ever used by the control itself (a case draws the pre-index bank), so
@@ -172,9 +223,7 @@ def _risk_extension_rows(raw_df: pd.DataFrame, built_df: pd.DataFrame, risk_dt_l
     ext = ext.merge(risk_dt_long, on=["unique_id", "q"], how="left")
     ext = ext[ext["risk_dt"] > 0]                              # NaN (no date) is left out too
 
-    has_filter = (ext["mod"] == filter_mod) & (ext["num_chunks"].fillna(0) > 0)
-    step_ok = has_filter.groupby([ext["unique_id"], ext["q"]]).transform("any")
-    ext = ext[step_ok].drop(columns=["risk_dt"]).copy()
+    ext = ext[ext["has_filter"]].drop(columns=["risk_dt"]).copy()
 
     ext["num_chunks"] = ext["num_chunks"].fillna(0)
     ext["num_intersection"] = ext["num_chunks"]              # own chunks, no matching with the case
@@ -221,6 +270,41 @@ def filter_by_censor_time(pattern_df: pd.DataFrame, censor_time: str) -> pd.Data
     cutoff = _parse_val(censor_time, allow_post=False)
     print(f"[DEBUG] Filtering pattern_df to time_axis <= {cutoff}")
     return pattern_df[pattern_df["time_axis"] <= cutoff]
+
+# MARK: minimum number of steps
+def _n_steps(df):
+    """Steps (questionnaires) with at least one chunk in any modality, per subject."""
+    return df[df["num_chunks"] > 0].groupby("unique_id")["q"].nunique()
+
+
+def remove_short_cases(df, case_ids, min_steps):
+    """Remove the whole set (case and controls) of every case with fewer than min_steps steps.
+    case_ids: all the cases before any filter, so that a case with no row left counts as 0 steps."""
+    short = {c for c, n in _n_steps(df).reindex(list(case_ids), fill_value=0).items() if n < min_steps}
+    return df[~df["case_id"].isin(short)].copy(), short
+
+
+def remove_short_subjects(df, min_steps):
+    n = _n_steps(df)
+    return df[df["unique_id"].isin(n.index[n >= min_steps])].copy()
+
+
+class EliminationLog:
+    """Subjects and steps left after each filter of build_pattern_sampler (see sampler_report.py)."""
+    def __init__(self, pattern_df):
+        subjects = pattern_df.drop_duplicates("unique_id").set_index("unique_id")
+        self.is_case = subjects["case_control"].astype(bool)
+        self.initial_cases = list(self.is_case.index[self.is_case])
+        self.stages = [("initial", self._steps(pattern_df).reindex(self.is_case.index, fill_value=0))]
+
+    @staticmethod
+    def _steps(df):
+        return _n_steps(df)
+
+    def add(self, name, df):
+        """name: the filter just applied; a subject is left while it has a step with chunks."""
+        self.stages.append((name, self._steps(df)))
+
 
 def check_nonempty(df, step):
     if df.empty:
@@ -385,6 +469,13 @@ class PatternSampler:
         if state.get("_epoch") is not None and get_spawning_popen() is None:
             state["_epoch"] = _FixedEpoch(state["_epoch"].value)
         return state
+
+    def usable(self, uid, split):
+        """Whether sample(uid, split) can give a pattern with at least one step."""
+        if uid not in self:
+            return False
+        patterns = self.all_patterns(uid, split="val" if split == "val" else "train")
+        return bool(np.asarray(patterns).any())
 
     def __contains__(self, uid):
         return uid in self.row

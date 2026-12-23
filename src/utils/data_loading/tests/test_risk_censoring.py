@@ -49,7 +49,7 @@ def _risk_dt():
 @pytest.fixture
 def build(tmp_path, monkeypatch):
     pattern_path, risk_path = tmp_path / "pattern_df.csv", tmp_path / "risk_dt.parquet"
-    _pattern_df().to_csv(pattern_path, index=False)
+    _pattern_df().assign(num_to_use=lambda d: d["num_chunks"]).to_csv(pattern_path, index=False)
     _risk_dt().to_parquet(risk_path, index=False)
     monkeypatch.setattr(ps, "return_pattern_df_path", lambda _: str(pattern_path))
     monkeypatch.setattr(ps, "return_risk_dt_path", lambda _: str(risk_path))

@@ -52,7 +52,7 @@ def _check_builder(ps, df):
     """build_pattern_sampler picks the mode from params."""
     pat = df[df["drop"] == 0].drop(columns=["drop", "group"]).copy()
     pat["mod"] = "number_random"
-    pat["num_intersection"] = pat["num_chunks"]
+    pat["num_intersection"] = pat["num_to_use"] = pat["num_chunks"]
     pat["case_id"] = pat["unique_id"].str[:3] + "0" + pat["unique_id"].str[4:]
     pat["case_dt"], pat["case_dt_case"] = -1.0, -1.0
     with tempfile.TemporaryDirectory() as tmp:

@@ -35,6 +35,7 @@ from peft import LoraConfig, get_peft_model
 
 from src.utils.training_utils import load_config
 from src.utils.data_loading import prepare_loaders_PD, load_grid_dict, synthetic_data_override, prepare_rep_dataloaders, build_pattern_sampler
+from src.utils.data_loading.sampler_report import adjust_class_counts, sampler_report
 from src.utils.data_loading import prepare_PD_dataset, prepare_exclusion_sets_PD, return_file_paths, get_representation_file_path, pre_trained_weights
 from src.utils.models import SequenceQuestionnaireModel, SetQuestionnaireModel, load_ln_checkpoint, FlexibleSequenceQuestionnaireModel, ModularModel
 from src.utils.models import get_model, test_output, unfreeze_layers
@@ -75,6 +76,7 @@ def main(cfg = None, source_path=None):
     parallel_run = cfg.get("parallel_run", 1)
     parallel_run_ext = f"_{parallel_run}" if parallel_run > 1 else ""
     exp_params["data_modality"] = get_input_modality(exp_params["data_modality_name"])
+    exp_params['view_mask_always'] = True #record for the evaluation: before this key, models without covariates never got the mask
     exp_params['custom_pre_trained_weights'] = pre_trained_weights(exp_params.get('custom_pre_trained_weights_name', None))
     exp_params['synthetic_proportions'] = [1/len(ALL_SYNTHETIC_TRANSFORMS) for _ in range(len(ALL_SYNTHETIC_TRANSFORMS))]
 
@@ -144,6 +146,8 @@ def main(cfg = None, source_path=None):
 
     val_exclusion_set = override_val_exclusion(train_df, val_exclusion_set, exp_params)
 
+    counts = log_sampler_eliminations(pattern_sampler, train_df, exclusion_set, val_exclusion_set, counts,
+                                      exp_params['class_col'], os.path.join(CHECKPOINT_PATH, f"v_{current_version}"), write_log)
     counts = setup_paired_sampling(pattern_sampler, train_df, exclusion_set, counts, write_log)
     
     #get_memory_usage(grid_dict, train_df, exclusion_set)
@@ -529,6 +533,20 @@ class SamplerEpoch(Callback):
 
     def on_train_epoch_end(self, trainer, pl_module):
         self.sampler.set_epoch(trainer.current_epoch + 1)
+
+
+def log_sampler_eliminations(pattern_sampler, train_df, exclusion_set, val_exclusion_set, counts, class_col, folder, write_log):
+    """Write pattern_sampler_log.txt and return the class counts without the subjects the sampler never yields."""
+    if pattern_sampler is None or class_col not in train_df.columns:
+        return counts
+    sampler = pattern_sampler[0]
+    with open(os.path.join(folder, "pattern_sampler_log.txt"), "w") as f:
+        f.write(sampler_report(sampler, train_df, exclusion_set, val_exclusion_set, class_col))
+    new_counts = adjust_class_counts(counts, sampler, train_df, exclusion_set, class_col)
+    write_log(f"Pattern sampler: class counts {[int(c) for c in counts]} -> {new_counts} (see pattern_sampler_log.txt)")
+    if min(new_counts) == 0:
+        raise ValueError(f"the pattern sampler leaves a class without training subjects: {new_counts}")
+    return new_counts
 
 
 def setup_paired_sampling(pattern_sampler, train_df, exclusion_set, counts, write_log):

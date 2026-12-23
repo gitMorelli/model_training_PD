@@ -38,7 +38,7 @@ import torch
 from torch.utils.data import Dataset, DataLoader, Sampler
 
 from .pd_dataloaders import collate_variable_sequences_PD, modalities_map
-from .pd_shared_helpers import (questionnaires_to_keep, update_num_chunks, SubjectBatch,
+from .pd_shared_helpers import (questionnaires_to_keep, own_num_chunks, update_num_chunks, SubjectBatch,
                                 get_properties, get_risk_properties)
 
 
@@ -370,13 +370,17 @@ class PatternEpochSampler(Sampler):
         """(q, m) cells whose modality the source subject lacks (update_num_chunks -> 0)."""
         if self.chunk_lookup is None or lookup_id is None:
             return ()
+        # validation: every subject keeps its own usable views
+        own = self.split == 'val' and self.exp_params.get('val_own_chunks', True)
         out = []
         for q in steps:
             for m, mod in enumerate(self._lookup_mods):
                 if mod is None:
                     continue
                 # num=1: the subject has this view (it has a representation for it)
-                if update_num_chunks(lookup_id, self.chunk_lookup, mod, q, 1, self.exp_params) <= 0:
+                n = (own_num_chunks(lookup_id, self.chunk_lookup, mod, q, 1) if own
+                     else update_num_chunks(lookup_id, self.chunk_lookup, mod, q, 1, self.exp_params))
+                if n <= 0:
                     out.append((q, m))
         return frozenset(out)
 
