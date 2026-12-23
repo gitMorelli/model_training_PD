@@ -104,8 +104,6 @@ def main(path=None):
         log_path = os.path.join(plot_save_path, f"{title}.txt") #copy prints also to a log file in the checkpoint folder
         with tee_stdout(log_path):
             plot_save_path = os.path.join(plot_save_path, f"{title}.png")
-            if 'group' in df.columns:
-                df = df.drop(columns=['group']) #is the set column
             columns={"subject": "unique_id", "time": params['time_axis'], "y": params['signal_column'], "group": "true_label",
                      "set": "set", "n_quest": "n_quest"}
             if params['use_split']:

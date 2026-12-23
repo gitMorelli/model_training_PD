@@ -89,7 +89,7 @@ def main(source_path=None, cfg=None):
             #are used for the fit (on case_dt when the axis is age)
             "calibration": {"reference_dt": 0, "train_prior": 0.5}, #or None for unclaibrated results
             #this is used if the file path is a directory -> i have per modality results
-            "split_to_examine":'test',
+            "split_to_examine":'val',
             "threshold_to_load_in_test": 'youden',
             "seed": 42,
             "inspect_pattern": True, #if true run a shortcut analysis on the pattern file
