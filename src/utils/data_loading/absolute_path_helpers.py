@@ -89,25 +89,21 @@ def return_pattern_df_path(input_path):
 def get_representation_file_path(model_name):
     source_path = "/home/a_morelli/models/model_training_logs/PD/representation_extraction"
     map_names = {  
-        #convnext_tiny
+        #convnext_tiny before bug fix 23/12
         'convnext_tiny_all_windows': 'convnext_tiny/16122026_224220', #computed bf16, stored fp32
-        'convnext_tiny_all_patches_third': 'convnext_tiny/11112026_174449', #computed bf16, stored fp16
-        # old
-        'convnext_tiny_window_5': 'convnext_tiny/11112026_174449',
-        'convnext_tiny_window_321': 'convnext_tiny/12112026_174415',
-        'convnext_tiny_window_321_wrong': 'convnext_tiny/10112026_183319',
+        'convnext_tiny_all_patches_third': None, #computed bf16, stored fp16
 
         #clip-vit-large-patch14
-        'clip-vit-large-patch14-inter': 'clip-vit-large-patch14-inter/27082026',
-        'clip-vit-large-patch14-un_window_321': 'clip-vit-large-patch14-un/12112026_191907',
-        'clip_vit_all_windows': 'clip-vit-large-patch14-un/18122026_205216',
+        'clip-vit-large-patch14-inter': None,
+        'clip-vit-large-patch14-un_window_321': None,
+        'clip_vit_all_windows': None,
 
         #convencoder_128
-        'convencoder_128_all_windows': 'ConvEncoder_dae_128/17122026_031649',
-        'convencoder_128_8x8_all_windows': 'ConvEncoder_dae_128_8x8/17122026_152627',
+        'convencoder_128_all_windows': None,
+        'convencoder_128_8x8_all_windows': None,
 
         #convencoder_32
-        'convencoder_32_all_patches': 'ConvEncoder_dae_32/17122026_032521',
+        'convencoder_32_all_patches': None,
     }
     representation_file_path = map_names.get(model_name, None)
     if representation_file_path is None:

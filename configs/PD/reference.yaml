@@ -17,6 +17,7 @@ experiment:
   pass_example_input_array: false # (default: False) / if true the example_input_array is passed to the model for building the graph
   prior_monitor: true # (default: false) / if true the prior monitor is used to monitor the prior distribution of the model
   save_sequence_patterns: true #(default: true) / if true the sequence patterns used during training are saved for inspection of shortcut learning
+  force_deterministic_sampling: false # (default: false) / if true the sampling of the data is deterministic, if false it is random
 
   # Logging
   val_check_interval: null  # (default: null) / null or float between 0 and 1; if null validation is done at the end of each epoch, if float every val_check_interval fraction of an epoch
@@ -102,7 +103,7 @@ experiment:
   step_label_window: 10 #if observations is more than step_label_window distance from diagnosis -> put to 0
   step_label_ignore_band: 0 #default 0; leaves out of the loss the case steps just beyond step_label_window
   step_label_pos_weight: null #overrides pos_weight, which otherwise still comes from the subject counts
-  # Note: these are only used with models that give per_step predictions
+  # Note: these are only used with models that give per_step predictions. Set all to null if not using these 
 
   # Vision encoder
   model: convnext_tiny  # (default: ?) / Often used: convnext_tiny, resnet18, clip-vit-large-patch14-un

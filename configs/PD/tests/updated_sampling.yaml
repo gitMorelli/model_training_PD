@@ -92,17 +92,6 @@ experiment:
   risk_horizon: 5  # years (must be a cut): val/ metrics, val_subject/ metrics and predictions use the risk of diagnosis within it
   risk_eval_horizons: [5, 10]  # each must be a cut: logs val_h5/roc_auc, val_h5/pr_auc, val_h10/... with time-aware labels
                                # (stopping_metric can be e.g. val_h10/roc_auc)
-  
-  # Causal model specific parameters
-  ## averaging approach
-  step_time_weighting: null  # null = off (the default); interval: averages by dt between questionnaires
-  step_weight_max_years: 15       # null = use the whole sequence
-  step_weight_last_gap: 2         # years the last questionnaire stays the current one
-  ## window approach
-  step_label_window: 10 #if observations is more than step_label_window distance from diagnosis -> put to 0
-  step_label_ignore_band: 0 #default 0; leaves out of the loss the case steps just beyond step_label_window
-  step_label_pos_weight: null #overrides pos_weight, which otherwise still comes from the subject counts
-  # Note: these are only used with models that give per_step predictions
 
   # Vision encoder
   model: convnext_tiny  # (default: ?) / Often used: convnext_tiny, resnet18, clip-vit-large-patch14-un
@@ -124,9 +113,9 @@ experiment:
                             # mean, max, lse, attention, pma, transformer, concat -> pools across all views with a single attention layer; mean = simple mean; max = simple max
     view_kwargs: # Only used if view_agg is hierarchical
       intra: attention # (default: ?) / pooling method for intra-modality aggregation; mean, max, lse, attention, pma, transformer, concat
-      intra_kwargs: {dropout: 0.2}
+      #intra_kwargs: {dropout: 0.2}
       inter: attention # (default: ?) / pooling method for inter-modality aggregation; mean, max, lse, attention, pma, transformer, concat
-      inter_kwargs: {dropout: 0.2}
+      #inter_kwargs: {dropout: 0.2}
       modality_dropout: 0.0 # (default: ?) / dropout applied to the modality tokens before the inter-modality attention layer, 0.0 for no dropout
       view_dropout: 0.0 # (default: ?) / dropout applied to the view tokens before the intra-modality attention layer, 0.0 for no dropout
       dropout_level: subject # (default: ?) / ?
