@@ -283,6 +283,22 @@ def get_properties(sid,train_df,params, q_to_keep):
     local_properties = torch.stack(local_properties) if local_properties else torch.tensor([], dtype=torch.float32)
     return global_properties, local_properties
 
+def property_names(params, columns):
+    """Names of the columns of global_properties, local_properties and risk_properties, in the order of
+    get_properties and get_risk_properties: {"global": [...], "local": [...], "risk": [...]}."""
+    def expand(prop):
+        #q2 stands for every questionnaire: '_age_q2_0' -> 'age_q*_0'
+        prefix = '_' + (prop.replace('*', '2') + '_' if '*' in prop else prop)
+        return [prop + c[len(prefix.rstrip('_')) if '*' in prop else len(prefix):] for c in columns if c.startswith(prefix)]
+    selected = params.get('selected_properties') or []
+    risk = [n for p in params.get('risk_columns') or [] for n in expand(p)]
+    if params.get('step_time_weighting'):
+        risk.append('age_q*')
+    if params.get('val_at_horizons'):
+        risk.append('case_dt_dateq*')
+    return {"global": [n for p in selected if '*' not in p for n in expand(p)],
+            "local": [n for p in selected if '*' in p for n in expand(p)], "risk": risk}
+
 def get_risk_properties(sid,train_df,params, q_to_keep):
     """same pattern as get_properties but only takes the columns needed for the risk loss
 

@@ -7,6 +7,8 @@ experiment:
   debugging_callbacks: true
   fast_dev_run: false  # can be false, null or true; false and null have the same behavior
   pass_example_input_array: false
+  tensorboard_example_batches: 2  # batches shown in tensorboard (images and variables) for train and val; 0 for none. 2 by default
+  tensorboard_example_subjects: 4  # subjects shown per batch, cases first up to half of them. 4 by default
 
   # training modality
   grouped: false  # if true I have all elements from the same case-control group in the batch and train to distinguish the case from the controls
