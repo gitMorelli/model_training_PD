@@ -13,12 +13,13 @@ rep_training/
   splits.py       StratifiedGroupKFold on training subjects, grouped by person
   checkpoint.py   saves finished configurations so an interrupted search can resume
   selection.py    feature selection: by name (handwriting_features registry), data driven
-  configs.py      search spaces / model grids from configs/cross_val/*.yaml
+  configs.py      runs, search spaces / model grids from configs/cross_val/*.yaml
   predictions.py  final-model predictions saved like PD_model_evaluation (per_step_predictions.csv)
   explore.py      counts what each feature-selection option keeps (--explore_selection)
   search.py       expand_search_space, cross_validate_search, fit_and_evaluate
   importance.py   permutation importance on subject-level PR-AUC
   data.py         load / balance / reshape / mask / label (from archive/t_on_representations.py)
+  tests/run_config_test.py       run files: defaults, checks, reference files
   tests/smoke_test.py            synthetic end-to-end check: python -m src.utils.rep_training.tests.smoke_test
   tests/pattern_copies_test.py   pattern-sampler copies + train_on="copies"
   tests/resume_test.py           interrupt a checkpointed search and resume it
@@ -58,6 +59,13 @@ would be read as a different person).
   (`all_patterns(uid, "val")`, masks only) and train subjects get one copy per pattern of
   `all_patterns(uid, "train")`: a case gets the patterns of its group's controls, a
   control its own pattern again. Subjects the sampler does not know are dropped.
+* The sampler only considers the modalities that are in the data.
+* `match_modality_pattern: True` matches the modalities too, in the training rows only: a block is
+  hidden where the subject whose pattern is used does not share that modality with its case.
+  Held-out folds, val and per-step predictions always use the subject's own modalities.
+* `min_available_steps: N` removes, once for all the windows, the subjects with fewer than N steps in
+  the training window, and the controls of a removed case.
+* `pattern_sampler_log.txt` in the run folder lists what every filter removes.
 * `preprocessing.fit_preprocessing_on="original"` fits the NaN-column filter, imputer,
   scaler and PCA on the originals, so the copies' extra NaNs don't drop columns.
 * Questionnaire / modality level: only the originals are used; copy options collapse.
@@ -107,8 +115,9 @@ out-of-fold predictions in `cv_oof_partial.csv`, plus `cv_folds.csv` and
 `cv_checkpoint_meta.json`. Fits run in batches of `fits_per_batch` (default 4 x workers),
 so an interruption loses at most one batch.
 
-To continue: `python -u -m src.scripts.t_on_representations_cv --resume <run folder>`
-(or `params["resume_dir"]`). Finished configurations are skipped; the rest run, then the
+To continue: `python -u -m src.scripts.t_on_representations_cv --config <run folder>/run.yaml
+--resume <run folder>`
+(or `resume_dir` in the run file). Finished configurations are skipped; the rest run, then the
 final fit and analysis. The settings (model, folds, seed, label column, ...), a fingerprint
 of the training data and the folds must match the interrupted run, otherwise the resume
 stops. Code changes (preprocessing, models) cannot be detected: don't change them in
@@ -116,7 +125,7 @@ between. Adding values to the search space is fine: only the new configurations 
 
 ## Feature selection (fixed settings, not searched)
 
-`params["feature_selection"]` in the script:
+`feature_selection` in the run file:
 
 * `by_name`: `groups` (`generic`, `pd`), `families`, `include` / `exclude` (feature
   names) from `src/utils/handwriting_features`. Every column (`hf_cell_<key>_<red>`,
@@ -143,13 +152,15 @@ between. Adding values to the search space is fine: only the new configurations 
 ### Comparing selection options without training
 
 `python -u -m src.scripts.t_on_representations_cv --explore_selection [folder]` (or
-`params["explore_selection"]["enabled"]`) prepares the data with the script's current
-parameters, applies every option of `configs/feature_selection/` (one YAML file each)
+`explore_selection.enabled` in the run file) prepares the data with the settings of the
+run, applies every option of `configs/feature_selection/` (one YAML file each)
 to the training split (copy 0), and writes `summary.txt`, `summary.csv` and
 `details/<option>.csv` to `<features folder>/feature_selection/v_N/`. No training.
 
-## Search-space configs
+## Run and search-space configs
 
+`configs/cross_val/runs/<name>.yaml` has the settings of the script (`--config <name>`);
+`load_run_config(name)` fills the missing ones from `RUN_DEFAULTS` and checks them.
 `configs/cross_val/search_spaces/<name>.yaml` names its grid in
 `configs/cross_val/model_params/<name>.yaml` (see `configs/cross_val/README.md`);
 `load_search_space(name, model)`.

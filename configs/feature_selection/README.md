@@ -4,7 +4,7 @@ Each `.yaml` file is one option. Run
 
     python -u -m src.scripts.t_on_representations_cv --explore_selection [folder]
 
-to prepare the data with the script's current parameters (no training) and count
+to prepare the data with the settings of the run file (`--config`) (no training) and count
 what each option keeps. Results go to `<features folder>/feature_selection/v_N/`
 (`summary.txt`, `summary.csv`, `details/<option>.csv`).
 
@@ -31,5 +31,5 @@ Default matrix: `modality/none` for `unit: property`, `questionnaire/concat` for
 The report counts **units** (properties, or (modality, property) pairs), **properties**
 and **features** (a feature, e.g. `pd_pdad`, has many properties).
 
-The same `by_name` / `data_driven` blocks go into `params["feature_selection"]` of the
-script to train with that option.
+The same `by_name` / `data_driven` blocks go into `feature_selection` of the
+run file (`configs/cross_val/runs/`) to train with that option.

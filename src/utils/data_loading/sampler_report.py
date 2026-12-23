@@ -23,14 +23,15 @@ def adjust_class_counts(counts, sampler, train_df, exclusion_set, class_col):
     return [max(int(n) - int(lost.get(c, 0)), 0) for c, n in enumerate(counts)]
 
 
-def sampler_report(sampler, train_df, exclusion_set, val_exclusion_set, class_col) -> str:
+def sampler_report(sampler, train_df, exclusion_set, val_exclusion_set, class_col, splits=("train", "val"),
+                   excluded_label="excluded by the class balancing") -> str:
     log = sampler.elimination
     split_of = train_df.drop_duplicates("unique_id").set_index("unique_id")["split"]
     excluded = {"train": exclusion_set, "val": val_exclusion_set}
     out = ["Subjects and steps left after each filter of the pattern sampler.",
            "A step is a questionnaire with at least one chunk; a subject is removed when no step is left."]
 
-    for split in ("train", "val"):
+    for split in splits:
         ids = log.is_case.index[log.is_case.index.map(split_of) == split]
         rows, before = [], None
         for name, steps in log.stages:
@@ -42,7 +43,7 @@ def sampler_report(sampler, train_df, exclusion_set, val_exclusion_set, class_co
         final = loaded_subjects(sampler, train_df, split, excluded[split])["unique_id"]
         usable = [u for u in ids if sampler.usable(u, split)]
         for name, left in (("no step shared with the matched case (training only)", usable),
-                           ("excluded by the class balancing", [u for u in usable if u in set(final)])):
+                           (excluded_label, [u for u in usable if u in set(final)])):
             if split == "val" and "training only" in name:
                 continue
             is_case = log.is_case[left]
