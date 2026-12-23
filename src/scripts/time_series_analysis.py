@@ -61,6 +61,7 @@ def main(path=None):
         df,properties = preprocess_ML_on_features_file(df, params)
 
     df = load_external_data(df, params, params) #selects split_to_examine, add all time columns (age, case_dt, censoring_dt)
+    #flips the sign of censoring_dt to be consistent with case_dt (negative = before diagnosis)
     #names of the config should be the same as those used in post_hoc_analysis 
 
     df , min_str, max_str, min_time, max_time = common_preprocessing(df, params)
@@ -112,7 +113,7 @@ def main(path=None):
                                 logit=True, eps=1e-4, path=plot_save_path, spline_df=dof_spline, 
                                 time_model=params['time_model'], run_permutation_test=False, n_perm=5, run_bootstrap=False, n_boot=200,
                                 model_split=params['use_split'], use_baseline=True,
-                                adjust=params['adjust'], n_form=params['n_form'])
+                                adjust=params['adjust'], n_form=params.get('n_form', 'linear'))
             elif params['type_of_analysis'] == 'compare_models':
                 compare_models(df, columns=columns,
                                     logit=True, eps=1e-4, path=plot_save_path, baseline_quantile=0.1, nested_comparison=True,
@@ -210,10 +211,6 @@ def common_preprocessing(df_source, params):
         df["n_quest"] = df.groupby("unique_id").cumcount() + 1   # 1st, 2nd, 3rd... completed questionnaire
     else:
         raise ValueError("Column 'q' not found in the dataframe. Cannot compute 'n_quest'. Probably error in the preprocessing/merging")
-
-    if time_axis=='censoring_dt':
-        df[time_axis] = -df[time_axis] #make censoring_dt negative to be consistent with case_dt (negative = before diagnosis)
-        print("Using censoring_dt as time axis, negated to be consistent with case_dt (negative = before diagnosis)")
 
     min_str='smallest'
     max_str='largest'
