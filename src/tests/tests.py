@@ -2916,6 +2916,18 @@ def check_comparison_status():
         print(df)
 
 
+# MARK: val_at:
+def test_val_at():
+    import torch
+    from src.utils.training_utils.pd_training.metrics.at_horizon import last_step_before
+    d = "cuda" if torch.cuda.is_available() else "cpu"
+    bad = 0
+    for _ in range(200):
+        seq = torch.arange(16).repeat_interleave(8)
+        t = (torch.rand(16, 8) * 25 - 20).sort(1).values.flatten()
+        bad += (last_step_before(t, seq, 16, -1.) != last_step_before(t.to(d), seq.to(d), 16, -1.).cpu()).sum().item()
+    print(d, "wrong steps:", bad, "of", 200 * 16)
+
 # MARK: others
 import torch
 def debug_print_batch_meta_this(batch, subject_ids=None, slot_to_q=None, max_subjects=None):
@@ -3039,4 +3051,5 @@ def check_label_match(df1,df2):
 if __name__ == "__main__":
     #predict_from_sequence_patterns_train_epoch0()
     #inspect_risk_dt_df()
-    open_exp_parameters()
+    test_val_at()
+    #open_exp_parameters()
