@@ -61,13 +61,12 @@ class PDBatch:
         return self.frames, self.seq_ids, self.slot_ids, self.lengths
 
     def covariates(self) -> dict:
-        """Keyword arguments for the model. Empty when there are no covariates,
-        so models whose forward takes no covariate kwargs still work."""
-        if self.global_properties is None and self.local_properties is None:
-            return {}
-        return {"global_properties": self.global_properties,
-                "local_properties": self.local_properties,
-                "view_mask": self.view_mask}
+        """Keyword arguments for the model: the covariates and the mask of the missing views, each one
+        only if the batch has it."""
+        fields = {"global_properties": self.global_properties,
+                  "local_properties": self.local_properties,
+                  "view_mask": self.view_mask}
+        return {name: value for name, value in fields.items() if value is not None}
 
 
 def make_example_input(k, n_slots, n_views_frames=2, C=3, H=224, W=224):

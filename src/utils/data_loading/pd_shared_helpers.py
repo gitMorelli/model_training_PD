@@ -459,7 +459,9 @@ def _make_subject_sequence_builder(transform_func, augmentation_transform_list,
         #original_modality_names has the names defined for the training views
         for current_mode in modalities_to_process:
             num, grid = grid_lookup(grid_dict, original_id, 'q' + str(X), current_mode)
-            num = update_num_chunks(lookup_id, chunk_lookup, current_mode, X, num, exp_params)
+            #the matching of the modalities is for training only: in validation every subject keeps its own chunks
+            if not (is_val and (exp_params or {}).get('val_own_chunks', True)):
+                num = update_num_chunks(lookup_id, chunk_lookup, current_mode, X, num, exp_params)
 
             # indexes of modality_string_list matching the current mode
             mask = [j for j, m in enumerate(modality_string_list) if m == current_mode]

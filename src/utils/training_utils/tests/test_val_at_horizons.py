@@ -224,3 +224,47 @@ def test_risk_model_scores_the_risk_at_its_horizon():
     idx = last_step_before(b.risk_properties[:, -1], b.seq_ids, b.size, -1)
     expected = torch.sigmoid(risk_logit(tok[idx[idx >= 0]], horizon_index(cuts, 5.0))).view(-1)
     np.testing.assert_allclose(s[h == 0].numpy(), expected.numpy(), rtol=1e-5, atol=1e-6)
+
+
+# MARK: mask of the missing views
+def _masked_batch():
+    b = _batch(CASE_DTS, LABELS)
+    b.view_mask = torch.ones(b.seq_ids.numel(), K, dtype=torch.bool)
+    b.view_mask[1, 0] = b.view_mask[5, 1] = False                      # one missing view
+    b.view_mask[9] = False                                             # a step with no view at all
+    return b
+
+
+@pytest.mark.parametrize("seq_model", ["gru", "causal_gru"])
+def test_view_mask_reaches_the_model_without_covariates(seq_model):
+    """Missing views are ignored whatever their pixels are, and a horizon that keeps every step gives
+    exactly the prediction behind val/pr_auc."""
+    torch.manual_seed(0)
+    m = _module(seq_model, horizons=(-100, 1)); m.eval(); m.log = lambda *a, **k: None
+    b = _masked_batch()
+    with torch.no_grad():
+        out = m(*b.model_args(), **m._covariates(b))
+        tok, final = out if isinstance(out, tuple) else (None, out)
+        m._update_at_metrics(b, tok, b.size)
+        b.frames = b.frames.clone()
+        b.frames[~b.view_mask] = 50.0
+        again = m(*b.model_args(), **m._covariates(b))
+        again = again[1] if isinstance(again, tuple) else again
+    torch.testing.assert_close(final, again)
+    s, _, h = _collected(m)
+    np.testing.assert_allclose(s[h == 0].numpy(), torch.sigmoid(final.view(-1)).numpy(), rtol=1e-5, atol=1e-6)
+
+
+def test_model_without_view_mask_argument(capsys):
+    class Plain(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.lin = nn.Linear(1, 1)
+
+        def forward(self, frames, seq_ids, slot_ids, lengths, local_properties=None, global_properties=None):
+            return self.lin(lengths.float().unsqueeze(1))
+    shape = DataShape(total_units=40, batch_size=4, world_size=1, accumulate_grad_batches=1, num_epochs=2)
+    m = PDClassificationModule(Plain(), [20, 20], shape, num_classes=1, loss_cfg=LossConfig(use_balanced_weights=True))
+    assert "no view_mask argument" in capsys.readouterr().out
+    b = _masked_batch()
+    assert m(*b.model_args(), **m._covariates(b)).shape == (4, 1)

@@ -107,8 +107,7 @@ def make_seqxai_adapter(ds: IndexedShardDataset, collate, to_display=None, crop_
         # one subject: seq_ids all 0 and lengths == [T]; seqxai rebuilds both itself
         assert str(b.subject_ids[0]) == seq_id, (b.subject_ids[0], seq_id)
         assert int(torch.as_tensor(b.lengths).reshape(-1)[0]) == T and not torch.as_tensor(b.seq_ids).any()
-        # the same keyword arguments the model gets in training and eval: without covariates
-        # PDBatch.covariates() is empty, i.e. those models never receive the view_mask
+        # the same keyword arguments the model gets in training and eval
         cov = PDBatch.from_collate(b).covariates()
         gp, lp, vm = (cov.get(name) for name in ('global_properties', 'local_properties', 'view_mask'))
         return SequenceSample(

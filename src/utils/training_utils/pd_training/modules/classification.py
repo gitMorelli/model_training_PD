@@ -1,6 +1,7 @@
 """Flat regime: per-subject classification with BCE (1 logit) or CE (>= 2 logits)."""
 from __future__ import annotations
 
+import inspect
 from typing import Optional, Sequence
 
 import torch
@@ -129,6 +130,13 @@ class PDClassificationModule(PDModuleBase):
             if k != 2:
                 raise ValueError("subject_level_metrics supports binary problems only")
             self.subject_agg = SubjectAggregator(eval_cfg.subject_agg)
+
+        # the mask of the missing (imputed) views goes to every model that has an argument for it
+        params = inspect.signature(self.model.forward).parameters
+        self._takes_view_mask = "view_mask" in params or any(p.kind is p.VAR_KEYWORD for p in params.values())
+        if not self._takes_view_mask:
+            print(f"[WARNING] {type(self.model).__name__} has no view_mask argument: missing views are read as "
+                  f"blank images", flush=True)
 
         # val_at{X} metrics: prediction at the last questionnaire more than X years before diagnosis
         self.at_horizons = tuple(float(x) for x in (eval_cfg.at_horizons or ()))
@@ -287,10 +295,17 @@ class PDClassificationModule(PDModuleBase):
         return criterion(logits, targets)
 
     # ---- steps --------------------------------------------------------------------------
+    def _covariates(self, b: PDBatch) -> dict:
+        """b.covariates(), without the view mask for the models that cannot use it."""
+        cov = b.covariates()
+        if "view_mask" in cov and not self._takes_view_mask:
+            del cov["view_mask"]
+        return cov
+
     def compute_loss_and_metrics(self, batch, stage):
         b = PDBatch.from_collate(batch)
         bsz = b.size
-        outputs = self(*b.model_args(), **b.covariates())
+        outputs = self(*b.model_args(), **self._covariates(b))
         logits, targets, subject_logits = self._split_outputs(outputs, b)
 
         if stage == "train" and not self.guard_finite(logits, "outputs"):
@@ -373,7 +388,7 @@ class PDClassificationModule(PDModuleBase):
         seq = remap[b.seq_ids[keep]]
         lengths = torch.bincount(seq, minlength=subj.numel())
         cov = {}
-        for name, val in b.covariates().items():
+        for name, val in self._covariates(b).items():
             if val is None:
                 cov[name] = None
             elif name == "global_properties":
@@ -455,7 +470,7 @@ class PDClassificationModule(PDModuleBase):
         if bool((b.lengths <= 1).all()):
             return                                    # one-step sequences: prefix = the step
         out = self.model.forward_prefixes(*b.model_args(), max_cost=self.causal_max_cost,
-                                          **b.covariates())
+                                          **self._covariates(b))
         z = binary_logit(self._score_logits(out))
         if z is None:
             return
@@ -527,7 +542,7 @@ class PDClassificationModule(PDModuleBase):
         seq_ids, slot_ids, lengths = args[1], args[2], args[3]
         subsets = self.predict_subsets or [None]
         outs, present, prefix_present = self.model.forward_prefixes_subsets(
-            *args, subsets=subsets, max_cost=self.causal_max_cost, **b.covariates())
+            *args, subsets=subsets, max_cost=self.causal_max_cost, **self._covariates(b))
         last = self._last_token(seq_ids, slot_ids, lengths.size(0))
         packed = {name: self._pack((tok, tok[last]), b, present[name],
                                    prefix_present[name], causal=True)
@@ -541,10 +556,10 @@ class PDClassificationModule(PDModuleBase):
         if self.predict_causal:
             return self._predict_causal(b)
         if not self.predict_subsets:
-            return self._pack(self(*b.model_args(), **b.covariates()), b)
+            return self._pack(self(*b.model_args(), **self._covariates(b)), b)
         outs, present, tok_present = self.model.forward_subsets(
             *b.model_args(), subsets=self.predict_subsets,
-            return_token_present=True, **b.covariates())
+            return_token_present=True, **self._covariates(b))
         return {name: self._pack(o, b, present[name], tok_present[name])
                 for name, o in outs.items()}
 

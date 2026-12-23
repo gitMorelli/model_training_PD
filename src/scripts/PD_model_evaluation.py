@@ -56,7 +56,10 @@ def main(args=None, source_path=None):
     checkpoint_to_load = get_last_best_checkpoint(CHECKPOINT_PATH,version)
     #open and save as exp_params dict
     with open(params_path, 'rb') as f:
-        exp_params = pd.read_pickle(f) 
+        exp_params = pd.read_pickle(f)
+    if not exp_params.get('view_mask_always', False) and not exp_params.get('selected_properties'):
+        print("[WARNING] this model was trained without the mask of the missing views, but it is now evaluated with it: "
+              "its predictions differ from those seen during training. Retrain it for a fair evaluation", flush=True) 
 
     #exp_params['filter_missing']='all'
     #exp_params['censor_time']='all'

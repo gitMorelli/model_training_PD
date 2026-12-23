@@ -370,6 +370,8 @@ class PatternEpochSampler(Sampler):
         """(q, m) cells whose modality the source subject lacks (update_num_chunks -> 0)."""
         if self.chunk_lookup is None or lookup_id is None:
             return ()
+        if self.split == 'val' and self.exp_params.get('val_own_chunks', True):
+            return ()                                     # validation: every subject keeps its own views
         out = []
         for q in steps:
             for m, mod in enumerate(self._lookup_mods):
