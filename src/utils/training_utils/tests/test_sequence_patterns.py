@@ -90,3 +90,43 @@ def test_cross_sectional_items_are_merged(tmp_path):
     assert tr.loc["A_1", "n_tokens"] == 3 and tr.loc["A_1", "n_times_seen"] == 3
     assert tr.loc["B_1", ["q3", "q6"]].tolist() == [1, 1]
     assert not (out / "sequence_patterns_train_epoch1.csv").exists()
+
+
+# MARK: modalities
+VIEWS = ["X_window", "_X_window", "digit_window"]
+
+
+def _subject_batch(patterns, labels, ids, mask, views=VIEWS, **fields):
+    """As the loader's collate gives it: view names per step and the (N, k) view mask."""
+    from src.utils.data_loading.pd_shared_helpers import SubjectBatch
+    frames, seq, slots, T, y, resized, ids, _ = _batch(patterns, labels, ids)
+    frames = torch.randn(len(seq), len(views), 1, 24, 24)
+    mask = None if mask is None else torch.tensor(mask, dtype=torch.bool)
+    return SubjectBatch(frames, seq, slots, T, y, [1.0] * len(seq), ids, [list(views)] * len(seq), view_mask=mask, **fields)
+
+
+def test_patterns_per_modality():
+    from src.utils.training_utils.pd_training.batch import PDBatch
+    from src.utils.training_utils.pd_training.callbacks.sequence_patterns import _Patterns, summarize_patterns
+    p = _Patterns(N_SLOTS)
+    p.add(PDBatch.from_collate(_subject_batch(
+        [[0, 4], [2, 7]], [1, 0], ["A_1", "B_1"],
+        [[1, 1, 1], [0, 1, 0],                 # A: q1 all, q5 one of the two X views
+         [0, 0, 1], [0, 0, 0]])))              # B: q3 digit only, q8 nothing
+    p.add(PDBatch.from_collate(_subject_batch([[9]], [1], ["A_1"], [[0, 0, 1]])))    # another item of A
+    df = p.frame().set_index("unique_id")
+    on = lambda uid, m: [q for q in range(1, 14) if df.loc[uid, f"{m}q{q}"] == 1]
+    assert (on("A_1", ""), on("A_1", "X_"), on("A_1", "digit_")) == ([1, 5, 10], [1, 5], [1, 10])
+    assert (on("B_1", ""), on("B_1", "X_"), on("B_1", "digit_")) == ([3, 8], [], [3])
+    assert list(df.columns[:16]) == ["label"] + [f"q{q}" for q in range(1, 14)] + ["n_tokens", "n_times_seen"]
+    text = summarize_patterns(p.frame())
+    assert "steps with X: 66.7%, digit: 66.7% | with no modality: 0.0%" in text      # label 1
+    assert "steps with X: 0.0%, digit: 50.0% | with no modality: 50.0%" in text      # label 0
+
+
+def test_no_modality_columns_without_mask():
+    from src.utils.training_utils.pd_training.batch import PDBatch
+    from src.utils.training_utils.pd_training.callbacks.sequence_patterns import _Patterns
+    p = _Patterns(N_SLOTS)
+    p.add(PDBatch.from_collate(_subject_batch([[0]], [1], ["A_1"], None)))
+    assert p.frame().columns[-1] == "n_times_seen"

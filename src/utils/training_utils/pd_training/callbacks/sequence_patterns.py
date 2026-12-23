@@ -10,7 +10,11 @@ records, from the batches themselves, which questionnaires reached the model:
     <out_dir>/sequence_patterns_val.csv              the first validation run after the sanity check
 (with `suffix`, e.g. '_run2' for a cross-validation fold, before '.csv')
 
-Columns: unique_id, label, q1..q13 (1 = processed, 0 = not), n_tokens, n_times_seen.
+Columns: unique_id, label, q1..q13 (1 = processed, 0 = not), n_tokens, n_times_seen, then for every
+modality (X, digit, text, ...) <modality>_q1..<modality>_q13: 1 = at least one view of that modality was
+present at that questionnaire, 0 = the questionnaire was not processed or the modality was missing
+(blank images, masked). They come from the view mask of the batch and are absent if it has none.
+q5 = 1 with every <modality>_q5 = 0 is a step where the model saw no image.
 In cross-sectional mode a subject arrives as several one-step items: they are
 OR-ed into one row and n_times_seen counts them.
 
@@ -32,24 +36,42 @@ from ..logging_utils import rank_zero_logger
 info, warning = rank_zero_logger(__name__)
 
 
+def modality_views(b: PDBatch) -> Dict[str, list]:
+    """{modality: indices of its views}: ['X_window', 'X_window', 'digit_window'] -> {'X': [0, 1], 'digit': [2]}.
+    Empty when the batch has no view mask or no view names."""
+    names = b.modalities[0] if b.modalities else None
+    if b.view_mask is None or not isinstance(names, (list, tuple)) or len(names) != b.view_mask.shape[1]:
+        return {}
+    out: Dict[str, list] = {}
+    for i, name in enumerate(names):
+        out.setdefault(str(name).lstrip("_").split("_")[0], []).append(i)
+    return out
+
+
 class _Patterns:
     def __init__(self, n_slots: int):
         self.n_slots = n_slots
         self.rows: Dict[str, dict] = {}
+        self.modalities: list = []
 
     def add(self, b: PDBatch):
         seq = b.seq_ids.detach().cpu().numpy()
         slots = b.slot_ids.detach().cpu().numpy()
         labels = b.labels.detach().cpu().view(-1).numpy()
+        views = modality_views(b)
+        self.modalities += [m for m in views if m not in self.modalities]
+        mask = b.view_mask.detach().cpu().numpy().astype(bool) if views else None
         for i, sid in enumerate(b.subject_ids):
             row = self.rows.get(str(sid))
             if row is None:
                 row = {"label": int(labels[i]), "pattern": np.zeros(self.n_slots, dtype=np.int8),
-                       "n_times_seen": 0}
+                       "n_times_seen": 0, "modalities": {}}
                 self.rows[str(sid)] = row
-            s = slots[seq == i]
-            s = s[(s >= 0) & (s < self.n_slots)]
-            row["pattern"][s] = 1
+            steps = np.flatnonzero((seq == i) & (slots >= 0) & (slots < self.n_slots))
+            row["pattern"][slots[steps]] = 1
+            for m, idx in views.items():
+                present = steps[mask[np.ix_(steps, idx)].any(1)]
+                row["modalities"].setdefault(m, np.zeros(self.n_slots, dtype=np.int8))[slots[present]] = 1
             row["n_times_seen"] += 1
 
     def frame(self) -> pd.DataFrame:
@@ -63,11 +85,15 @@ class _Patterns:
         df.insert(0, "unique_id", ids)
         df["n_tokens"] = pat.sum(1)
         df["n_times_seen"] = [self.rows[i]["n_times_seen"] for i in ids]
-        return df
+        empty = np.zeros(self.n_slots, dtype=np.int8)
+        per_modality = [pd.DataFrame(np.stack([self.rows[i]["modalities"].get(m, empty) for i in ids]),
+                                     columns=[f"{m}_{c}" for c in cols]) for m in self.modalities]
+        return pd.concat([df] + per_modality, axis=1)
 
 
 def summarize_patterns(df: pd.DataFrame) -> str:
-    """Per label: subjects, mean tokens, and the share of subjects that have each questionnaire."""
+    """Per label: subjects, mean tokens, the share of subjects that have each questionnaire and, among the
+    processed steps, the share where each modality is present and where none is."""
     if df.empty:
         return "no subjects"
     qcols = [c for c in df.columns if c.startswith("q") and c[1:].isdigit()]
@@ -76,6 +102,13 @@ def summarize_patterns(df: pd.DataFrame) -> str:
         share = " ".join(f"{c}:{g[c].mean():.2f}" for c in qcols)
         lines.append(f"label {label}: {len(g)} subjects, {g['n_tokens'].mean():.2f} tokens "
                      f"(median {g['n_tokens'].median():.0f}) | {share}")
+        mods = [c[:-len("_q1")] for c in df.columns if c.endswith("_q1")]
+        if mods and g["n_tokens"].sum():
+            present = {m: g[[f"{m}_{c}" for c in qcols]].to_numpy() for m in mods}
+            blank = (g[qcols].to_numpy() == 1) & (sum(present.values()) == 0)
+            n = g["n_tokens"].sum()
+            lines.append("    steps with " + ", ".join(f"{m}: {p.sum() / n:.1%}" for m, p in present.items())
+                         + f" | with no modality: {blank.sum() / n:.1%}")
     return "\n".join(lines)
 
 

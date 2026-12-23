@@ -52,6 +52,8 @@ from src.utils.training_utils import (DataShape, EvalConfig, LossConfig, OptimCo
                          set_automatic_hyperparameters, get_optimization_groups)
 from src.utils.training_utils.pd_training.callbacks.smoothing import SmoothedMetric, split_smoothed_metric
 from src.utils.training_utils.pd_training.callbacks.sequence_patterns import SequencePatternLogger
+from src.utils.training_utils.pd_training.callbacks.example_batches import ExampleBatchLogger
+from src.utils.data_loading.pd_shared_helpers import property_names
 from src.utils.training_utils.pd_training.callbacks.diagnostics import (BestMetricTracker, ClearCache, 
                                                                         TimeLoader, MemMonitor, BatchTimer, ThroughputMonitor, WriteProbe,
                                                                         ParameterSummary)
@@ -171,7 +173,8 @@ def main(cfg = None, source_path=None):
                                                              exclusion_set, VERBOSE)
 
         trainer, metrics_tracker = trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg,
-                                                      pattern_sampler=pattern_sampler, parallel_run_ext=parallel_run_ext)
+                                                      pattern_sampler=pattern_sampler, parallel_run_ext=parallel_run_ext,
+                                                      train_columns=train_df.columns)
 
         exp_params['timestamp'] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
         exp_params['best_epoch'] = "N/A (Cancelled)"
@@ -398,7 +401,7 @@ def resolve_stopping_mode(metric, lit_model=None):
 
 
 def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, cv=None, pattern_sampler=None,
-                       parallel_run_ext=""):
+                       parallel_run_ext="", train_columns=()):
     def _resolve_mode(metric):
         return resolve_stopping_mode(metric, lit_model)
 
@@ -502,6 +505,12 @@ def trainer_definition(current_version, exp_params, lit_model, shape,eval_cfg, c
         extra_callbacks.append(SequencePatternLogger(
             ckpt_dir, epochs=exp_params.get('sequence_pattern_epochs', [0]),
             suffix=f"_run{cv}" if cv is not None else ""))
+    n_examples = exp_params.get('tensorboard_example_batches', 2)
+    if n_examples and not exp_params.get('unsupervised_pretrain', False):
+        # images and variables of the first batches -> TensorBoard, sections examples_train and examples_val
+        extra_callbacks.append(ExampleBatchLogger(
+            n_examples, exp_params.get('tensorboard_example_subjects', 4), mean=exp_params.get('norm_mu'),
+            std=exp_params.get('norm_std'), property_names=property_names(exp_params, list(train_columns))))
     trainer = L.Trainer(
         **trainer_kwargs(shape, eval_cfg),
         max_steps=exp_params.get('max_steps', -1),
