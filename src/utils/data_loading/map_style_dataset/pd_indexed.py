@@ -99,6 +99,7 @@ def make_seqxai_adapter(ds: IndexedShardDataset, collate, to_display=None, crop_
     """TorchDatasetAdapter for the interpretability package: each item is collated as a
     batch of one (exactly what the model sees in validation) and unpacked."""
     from src.utils.seqxai.seqxai import SequenceSample, TorchDatasetAdapter
+    from src.utils.training_utils import PDBatch
 
     def to_sample(item, seq_id):
         b = collate([item])                               # SubjectBatch holding one subject
@@ -106,7 +107,10 @@ def make_seqxai_adapter(ds: IndexedShardDataset, collate, to_display=None, crop_
         # one subject: seq_ids all 0 and lengths == [T]; seqxai rebuilds both itself
         assert str(b.subject_ids[0]) == seq_id, (b.subject_ids[0], seq_id)
         assert int(torch.as_tensor(b.lengths).reshape(-1)[0]) == T and not torch.as_tensor(b.seq_ids).any()
-        gp, lp, vm = b.global_properties, b.local_properties, b.view_mask
+        # the same keyword arguments the model gets in training and eval: without covariates
+        # PDBatch.covariates() is empty, i.e. those models never receive the view_mask
+        cov = PDBatch.from_collate(b).covariates()
+        gp, lp, vm = (cov.get(name) for name in ('global_properties', 'local_properties', 'view_mask'))
         return SequenceSample(
             seq_id=seq_id,
             frames=b.frames,                              # (T, k, C, H, W)

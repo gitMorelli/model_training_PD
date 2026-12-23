@@ -101,7 +101,9 @@ class ModelRunner:
         self.device = torch.device(device)
         self.head = model.classifier
         self.max_tokens = max_tokens_per_call
-        self.n_out = int(self.head.head.out_features)
+        # risk models: K interval logits -> one logit, the risk within the horizon (first n intervals)
+        self.risk_intervals = getattr(model, 'risk_score_intervals', None)
+        self.n_out = 1 if self.risk_intervals else int(self.head.head.out_features)
         self.n_classes = 2 if self.n_out == 1 else self.n_out
         self.per_step = bool(getattr(self.head.mixer, 'per_step', False))
         self._crop_names = list(crop_names) if crop_names is not None else None
@@ -252,7 +254,13 @@ class ModelRunner:
 
     # ------------------------------------------------------------------ head calls
     def _final(self, logits):
-        return logits[1] if isinstance(logits, tuple) else logits
+        return self._score_logits(logits[1] if isinstance(logits, tuple) else logits)
+
+    def _score_logits(self, logits):
+        if not self.risk_intervals:
+            return logits
+        from src.utils.training_utils.pd_training.losses import risk_logit
+        return risk_logit(logits, self.risk_intervals)
 
     def head_forward(self, batch: Batch, return_attn: bool = False):
         out = self.head(batch.feats, batch.N, batch.k, batch.seq_ids, batch.slot_ids,
@@ -342,6 +350,7 @@ class ModelRunner:
                                             local_properties=batch.local_properties,
                                             global_properties=batch.global_properties,
                                             view_mask=batch.view_mask)
+            lg = self._score_logits(lg)
             start = 0
             for it in items[a:b]:
                 out.append(lg[start:start + it.T])
