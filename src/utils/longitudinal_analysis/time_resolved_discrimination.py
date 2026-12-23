@@ -50,7 +50,7 @@ preset_columns = {             # internal name -> your column name
 def prepare(raw, columns=preset_columns, time_sign="auto", eps=1e-6):
     """Rename columns and add: case (0/1), p (probability), lp (logit p), tbd (time before dx)."""
     rename = {v: k for k, v in columns.items() if v in raw.columns}
-    df = raw.rename(columns=rename)[list(rename.values())].copy()
+    df = raw[list(rename)].rename(columns=rename)   # select first: raw may already have e.g. a "split" column
     df = df.dropna(subset=["subject", "group", "time", "y"]).reset_index(drop=True)
     groups = sorted(df["group"].unique())
     assert len(groups) == 2, "expected exactly two classes"
