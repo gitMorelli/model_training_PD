@@ -14,6 +14,7 @@ import pytest
 import torch
 import torch.nn as nn
 from sklearn.metrics import average_precision_score, roc_auc_score
+from torch.overrides import TorchFunctionMode
 
 ROOT = Path(__file__).resolve().parents[4]
 if str(ROOT) not in sys.path:
@@ -268,3 +269,52 @@ def test_model_without_view_mask_argument(capsys):
     assert "no view_mask argument" in capsys.readouterr().out
     b = _masked_batch()
     assert m(*b.model_args(), **m._covariates(b)).shape == (4, 1)
+
+
+# MARK: GPU
+class _NoRepeatedWrites(TorchFunctionMode):
+    """x[index] = values with repeated indices keeps the last value on CPU but an arbitrary one on GPU:
+    here it is an error, so that the tests on CPU see it too."""
+    def __torch_function__(self, func, types, args=(), kwargs=None):
+        if func is torch.Tensor.__setitem__ and isinstance(args[2], torch.Tensor) and args[2].numel() > 1:
+            index = args[1] if isinstance(args[1], tuple) else (args[1],)
+            if all(isinstance(i, torch.Tensor) and i.dtype != torch.bool for i in index):
+                rows = torch.stack([i.reshape(-1) for i in index], 1)
+                assert len(torch.unique(rows, dim=0)) == len(rows), "repeated indices in an assignment"
+        return func(*args, **(kwargs or {}))
+
+
+def test_the_guard_sees_repeated_writes():
+    with _NoRepeatedWrites(), pytest.raises(AssertionError, match="repeated"):
+        torch.zeros(3)[torch.tensor([0, 0, 1])] = torch.tensor([1., 2., 3.])
+
+
+@pytest.mark.parametrize("cut", [-1.0, -3.0, -5.0, 100.0])
+def test_last_step_is_written_once_per_subject(cut):
+    g = torch.Generator().manual_seed(0)
+    seq = torch.randint(0, 40, (300,), generator=g)                     # steps in any order, some subjects absent
+    times = torch.rand(300, generator=g) * 25 - 20
+    times[::17] = NAN
+    with _NoRepeatedWrites():
+        idx = last_step_before(times, seq, 45, cut)
+    for s in range(45):
+        ok = [(float(times[i]), i) for i in range(300) if seq[i] == s and times[i] < cut]
+        assert int(idx[s]) == (max(ok)[1] if ok else -1)
+
+
+@pytest.mark.parametrize("seq_model", ["gru", "causal_gru"])
+def test_validation_has_no_repeated_writes(seq_model):
+    m = _module(seq_model, horizons=(1, 5)); m.eval(); m.log = lambda *a, **k: None
+    b = _masked_batch()
+    with torch.no_grad(), _NoRepeatedWrites():
+        out = m(*b.model_args(), **m._covariates(b))
+        m._update_at_metrics(b, out[0] if isinstance(out, tuple) else None, b.size)
+        m.model.forward_prefixes(*b.model_args(), **m._covariates(b))
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")
+def test_last_step_is_the_same_on_gpu():
+    g = torch.Generator().manual_seed(0)
+    seq = torch.arange(500).repeat_interleave(10)
+    times = torch.rand(5000, generator=g) * 25 - 20
+    assert torch.equal(last_step_before(times, seq, 500, -1.0), last_step_before(times.cuda(), seq.cuda(), 500, -1.0).cpu())
