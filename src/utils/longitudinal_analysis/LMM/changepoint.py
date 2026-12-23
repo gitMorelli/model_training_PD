@@ -8,28 +8,33 @@ BASELINES = {"linear": "time", "quadratic": "time + I(time**2)"}
 # ----------------------------------------------------------------------------
 # 4. Change-point model: profile likelihood for the onset tau
 # ----------------------------------------------------------------------------
-def changepoint_profile(df, time_term,tau_grid=None, level=0.95):
+def changepoint_profile(df, time_term,tau_grid=None, level=0.95, return_model=False):
     """y = f(t) + delta * 1[class 2] * (t - tau)_+ + random effects.
 
     Assumes the classes are IDENTICAL before tau and diverge linearly after.
     The likelihood-based CI is approximate (change-point models are non-regular);
     for a more trustworthy interval, use cluster_bootstrap_tau below.
+    return_model=True also returns the model fitted at tau_hat.
     """
     groups = sorted(df["group"].unique())
     is_g2 = (df["group"] == groups[1]).astype(float).values
     if tau_grid is None:
         tau_grid = np.linspace(*np.quantile(df["time"], [0.05, 0.9]), 40)
 
-    llf = []
+    llf, best = [], None
     for tau in tau_grid:
         d = df.assign(hinge=is_g2 * np.maximum(df["time"].values - tau, 0))
-        llf.append(fit_mixed(f"y ~ {time_term} + hinge", d).llf)
+        r = fit_mixed(f"y ~ {time_term} + hinge", d)
+        llf.append(r.llf)
+        if best is None or r.llf > best.llf:
+            best = r
     llf = np.array(llf)
 
     tau_hat = tau_grid[np.argmax(llf)]
     inside = 2 * (llf.max() - llf) <= stats.chi2.ppf(level, 1)
     ci = (tau_grid[inside].min(), tau_grid[inside].max())
-    return tau_hat, ci, pd.DataFrame({"tau": tau_grid, "llf": llf})
+    profile = pd.DataFrame({"tau": tau_grid, "llf": llf})
+    return (tau_hat, ci, profile, best) if return_model else (tau_hat, ci, profile)
 
 def cluster_bootstrap_tau(df, time_term,n_boot=200, tau_grid=None, seed=0):
     """Resample whole SUBJECTS with replacement, re-estimate tau each time."""
@@ -72,7 +77,7 @@ def changepoint_profile_class(df, cls, baseline="linear", hinge_power=1, adj="",
  
     Returns dict: tau, ci (approximate profile-likelihood interval), delta (bend at tau_hat),
     d_ll (best hinge fit minus no-bend fit: descriptive, NOT chi2-distributed because tau is
-    searched over), n_subjects, profile DataFrame (tau, llf, delta).
+    searched over), n_subjects, profile DataFrame (tau, llf, delta), model (the fit at tau_hat).
     """
     d = df[df["group"] == cls]
     base = BASELINES.get(baseline, baseline)
@@ -82,6 +87,7 @@ def changepoint_profile_class(df, cls, baseline="linear", hinge_power=1, adj="",
     null = fit_mixed(f"y ~ {base}{adj}", d)
     llf = np.full(len(tau_grid), np.nan)
     delta = np.full(len(tau_grid), np.nan)
+    best = None
     for i, tau in enumerate(tau_grid):
         after = t > tau
         if after.sum() < min_side_obs or (~after).sum() < min_side_obs:
@@ -89,12 +95,14 @@ def changepoint_profile_class(df, cls, baseline="linear", hinge_power=1, adj="",
         h = np.maximum(t - tau, 0) ** hinge_power
         r = fit_mixed(f"y ~ {base}{adj} + hinge", d.assign(hinge=h))
         llf[i], delta[i] = r.llf, r.fe_params["hinge"]
+        if best is None or r.llf > best.llf:
+            best = r
     if not np.isfinite(llf).any():
         raise ValueError(f"class {cls}: no tau in the grid has enough observations on both sides")
     j = int(np.nanargmax(llf))
     inside = 2 * (np.nanmax(llf) - llf) <= stats.chi2.ppf(level, 1)   # NaN -> False
     return dict(cls=cls, tau=tau_grid[j], ci=(tau_grid[inside].min(), tau_grid[inside].max()),
-                delta=delta[j], d_ll=np.nanmax(llf) - null.llf, n_subjects=d["subject"].nunique(),
+                delta=delta[j], d_ll=np.nanmax(llf) - null.llf, n_subjects=d["subject"].nunique(), model=best,
                 profile=pd.DataFrame({"tau": tau_grid, "llf": llf, "delta": delta}))
  
  

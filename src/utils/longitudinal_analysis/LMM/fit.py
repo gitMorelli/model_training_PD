@@ -48,6 +48,7 @@ def fit_mixed(formula, df, reml=False, re_formula="~time"):
     model = sm.MixedLM(y, X, groups=df["subject"], exog_re=Z)
     result = _best_fit(model, reml)
     result.design_info = X.design_info
+    result.formula, result.data = formula, df      # to rebuild design_info in saving.load_model
     return result
 
 
