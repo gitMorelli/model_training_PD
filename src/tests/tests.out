@@ -1,19 +1,19 @@
 src.utils.training_utils.pd_training.callbacks.diagnostics
-cuda wrong steps: 3069 of 3200
+cuda wrong steps: 0 of 3200
 
 ----------------------------------------------
 |                SLURM EPILOG                |
 ----------------------------------------------
-Job ID: 6610176
+Job ID: 6610179
 Cluster: flamingo
 User/Group: a_morelli/gs_hpc_u1018
 Nodelist: gpu01
 Nodes: 1
 Cores per node: 2
-Job started at: 2026-12-23 23:11:22
-Job ended at:   2026-12-23 23:11:37
-Job Wall-clock time: 00:00:15
+Job started at: 2026-12-23 23:15:50
+Job ended at:   2026-12-23 23:16:06
+Job Wall-clock time: 00:00:16
 CPU Utilized: 00:00:10
-CPU Efficiency: 33.33% of 00:00:30 core-walltime
-Memory Utilized: 159.53 MB
-Memory Efficiency: 1.95% of 8.00 GB
+CPU Efficiency: 31.25% of 00:00:32 core-walltime
+Memory Utilized: 1.29 MB
+Memory Efficiency: 0.02% of 8.00 GB

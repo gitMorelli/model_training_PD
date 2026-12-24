@@ -9,6 +9,9 @@ experiment:
   norm_std: imagenet
   batch_size: 2
   seed: 42
+  amp: false  # if true uses automatic mixed precision (AMP) for training, if false uses standard precision
+  amp_dtype: fp32 
+  store_as: fp32
 
   ########### Fixed #########
   problem: PD  # handedness, PD
@@ -48,8 +51,9 @@ experiment:
   filter_modality: digit 
   time_axis: case 
   case_pattern_matching: random_controls #makes no difference in validation
-  match_modality_pattern: true #makes no difference because in validation i use own pattern -> intersection with own
+  match_modality_pattern: true #makes no difference if val_own_chunks is true
   match_num_chunks: true 
+  val_own_chunks: true  # (default: true)
 
   cross_sectional_train: false  # if true the model is trained on single images, not sequences
   cross_sectional_steps_per_subject: 1 # if cross_sectional_train is true, this is the number of samples per subject used at each epoch

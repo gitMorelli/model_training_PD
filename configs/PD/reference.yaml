@@ -41,7 +41,7 @@ experiment:
   bce_aux_weight: 0.3  # (default: ?) / weight for the BCE loss on the auxiliary output (the one that predicts the case-control group)
 
   # Covariates
-  selected_properties: []  #(default: []) / ['etudegp', 'profq2', 'lateralite', 'relative_age', 'case_dt_dateq*']; null or [] means no conditioning on covariates
+  selected_properties: []  #(default: []) / [etudegp, profq2, lateralite, relative_age, age_q*]; null or [] means no conditioning on covariates
   global_fusion: late  # (default: late) / early, late, both
 
   #Input modality
@@ -67,7 +67,7 @@ experiment:
   # Pattern matching
   filter_missing: all  # (default: ?) / all, last_q; if all remove only ids with grid_pattern=0000..00 13 times,
                        # if last_q with the first last_q equal to 0
-  censor_time: all_matched  # (default: ?) / all, all_matched, pre_diagnosis, Xy (e.g. 5y, 10y), +Xy, Xy:+Zy
+  censor_time: all_matched  # (default: ?) / all, all_matched, pre_diagnosis, Xy (e.g. 5y, 10y), +Xy, Xy:+Zy, risk_censoring (for risk models)
   filter_modality: digit # (default: digit) / digit, text, X
   min_available_steps: null  # (default: null) / e.g. 3: remove (train and val) the subjects with fewer steps than this after the censor_time and filter_modality filters; a removed case takes its controls with it
   time_axis: case # (default: ?) / null, case, censoring_dt, age
@@ -104,6 +104,9 @@ experiment:
   step_label_ignore_band: 0 #default 0; leaves out of the loss the case steps just beyond step_label_window
   step_label_pos_weight: null #overrides pos_weight, which otherwise still comes from the subject counts
   # Note: these are only used with models that give per_step predictions. Set all to null if not using these 
+  # averaging approach and window are independent -> can be used together, set step_time_weighting to null to deactivate averaging
+  # and set step_label_window to null to deactivate windowing. 
+  # risk_columns: [risk_dt_dateq*] ; is needed for window approach
 
   # Vision encoder
   model: convnext_tiny  # (default: ?) / Often used: convnext_tiny, resnet18, clip-vit-large-patch14-un

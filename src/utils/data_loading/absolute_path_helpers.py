@@ -89,8 +89,11 @@ def return_pattern_df_path(input_path):
 def get_representation_file_path(model_name):
     source_path = "/home/a_morelli/models/model_training_logs/PD/representation_extraction"
     map_names = {  
-        #convnext_tiny before bug fix 23/12
-        'convnext_tiny_all_windows': 'convnext_tiny/16122026_224220', #computed bf16, stored fp32
+        #convnext_tiny 
+        ##before bug fix 23/12
+        'convnext_tiny_all_windows_pre_23_12': 'convnext_tiny/16122026_224220', #computed bf16, stored fp32
+        ##current
+        'convnext_tiny_all_windows': 'convnext_tiny/24122026_001944', #computed fp32, stored fp32
         'convnext_tiny_all_patches_third': None, #computed bf16, stored fp16
 
         #clip-vit-large-patch14

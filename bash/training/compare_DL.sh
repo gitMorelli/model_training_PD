@@ -38,7 +38,7 @@ cd $HOME_DIR
 # --- Execution ---
 $ENV_PYTHON -m src.scripts.compare_DL_models \
     --num_workers 22 \
-    --comparison_dir /home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26 \
+    --comparison_dir /home/a_morelli/models/model_training_logs/PD/comparisons_DL/24_12_26 \
     --configs_folder /home/a_morelli/vscode_projects/model_training/configs/comparison_DL \
     --parallel_run 1
 

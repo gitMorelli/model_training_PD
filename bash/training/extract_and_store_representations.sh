@@ -37,5 +37,5 @@ HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 cd $HOME_DIR
 # --- Execution ---
 $ENV_PYTHON -m src.scripts.representation_extraction \
-    --config $HOME_DIR/configs/representation_extraction/all_windows/clip-vit.yaml \
+    --config $HOME_DIR/configs/representation_extraction/all_windows/convnext_tiny.yaml \
     --num_workers 18
