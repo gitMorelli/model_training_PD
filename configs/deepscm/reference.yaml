@@ -1,0 +1,73 @@
+# Deep SCM of handwriting: src/scripts/deepscm/train_deepscm.py
+# The data keys have the same names and meaning as in configs/PD/*.yaml
+experiment:
+  seed: 42
+  output_dir: /home/a_morelli/models/model_training_logs/PD/deepscm
+  version: null  # null = new v_<n>; a number continues that run (finished stages are skipped)
+
+  # Input: k views per questionnaire = k channels of one generated image
+  data_modality_name: window_view_minimal  # one window each of X, digit and text; window_3x_2d_1t also works (6 channels)
+  custom_transform: resize_normalize  # must not be null; resizes the whole window, so the writing scale is the same in every form
+  input_size: 128  # must be divisible by 2 ** (len(model.widths) - 1)
+  norm_mu: minus_one_one  # undone before the SCM, which works on ink in [0, 1]
+  norm_std: minus_one_one
+  invert_color: true
+  to_grayscale: true
+  image_pixel_space_augmentations: null  # keep null: an augmented form is not the subject's handwriting
+  random_drop: null
+
+  # Pattern sampler. case_pattern_matching is set by the script: controls' own patterns for the base model,
+  # paired_control for the predictors and the disease pathway, own patterns in validation
+  time_axis: case  # the clock of tau
+  censor_time: 20y:+20y  # the range of tau covered by model.tau_knots
+  filter_modality: digit
+  min_available_steps: null
+  match_modality_pattern: true
+  match_num_chunks: true
+  filter_missing: all
+
+  covariates: [etudegp, profq2, lateralite]  # categorical parents of the image besides age and wave; 9 and NaN = unknown
+  all_info_path: /home/a_morelli/datasets/id_lists/final_table_with_all_info_8_7_26.csv  # warmup only: to leave out women with PD
+
+  batch_size: 16  # subjects; each stage can override it
+  shuffle_buffer: 100
+  prefetch_factor: 4
+  precision: bf16-mixed  # full precision is used where bf16 is not native
+  gradient_clip_val: 1.0
+  log_every: 50
+
+model:  # SCMConfig in src/utils/deepscm/model.py
+  widths: [32, 64, 128, 256]
+  z_channels: 16
+  ctx_dim: 128
+  style_dim: 64
+  disease_dim: 32
+  tau_knots: [-20, -14, -10, -7, -4.5, -2.5, -1, 0.5, 2.5, 5, 10, 20]
+  style_tau_max: -5.0  # writer style is read only from forms more than 5 years before diagnosis
+  beta: 1.0
+
+stages:  # not tuned: starting points
+  warmup:  # base model on the unmatched women first; 0 = skip
+    steps: 0
+    lr: 2.0e-4
+    warmup: 1000
+    kl_warmup_steps: 5000
+    val_every: 2000
+  base:  # ~560 steps per epoch (9000 controls, 16 per batch)
+    steps: 20000
+    lr: 2.0e-4
+    warmup: 500
+    kl_warmup_steps: 4000
+    val_every: 1000
+  predictor:  # ~110 steps per epoch (900 pairs)
+    steps: 4000
+    lr: 2.0e-4
+    warmup: 200
+    val_every: 250
+  disease:
+    steps: 6000
+    lr: 1.0e-4
+    warmup: 200
+    val_every: 500
+    lam_cf: 2.0  # weight of the counterfactual loss
+    tau_edges: [-5.0, 2.0]  # its stage bins; every bin needs at least 2 cases and 2 controls per batch
