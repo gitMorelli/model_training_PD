@@ -8,7 +8,7 @@
 
 # ---- run ----------------------------------------------------------------------------------------------------------
 mode: cv                       # options: cv (search on the training folds, then final fit, tested on val) | holdout (fits holdout_config, no search)
-resume_dir: /home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_21
+resume_dir: null
 seed: 42                       # folds, class balancing, random parts of the preprocessing, debug subsample
 n_jobs: 4                      # parallel fits in the search, threads of the final fit. Keep it <= --cpus-per-task (also --num_workers)
 
@@ -31,7 +31,7 @@ min_available_steps: null      # e.g. 3: remove from all splits the subjects wit
 
 # ---- time windows (years from the diagnosis of the case) ----------------------------------------------------------
 # options: pre_diagnosis (up to diagnosis) | all_matched (everything) | "5y" (up to 5 years before) | "+5y" (up to 5 years after) | "10y:+2y" (from 10 before to 2 after; either side can be empty)
-censor_time: "pre_diagnosis"             # training rows
+censor_time: +5y             # training rows
 validation_censor_time: pre_diagnosis  # held-out folds, val and test
 per_step_censor_time: all_matched      # per_step_predictions.csv
 

@@ -38,7 +38,7 @@ HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 cd $HOME_DIR
 # --- Execution ---
 $ENV_PYTHON -m src.scripts.train_PD_model \
-    --config $HOME_DIR/configs/PD/risk_model/covnext_causal_gru.yaml \
+    --config $HOME_DIR/configs/PD/tests/updated_balanced.yaml \
     --num_workers 14 \
     --parallel_run 4
 echo "PYTORCH_CUDA_ALLOC_CONF=$PYTORCH_CUDA_ALLOC_CONF"

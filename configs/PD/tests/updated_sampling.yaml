@@ -66,7 +66,7 @@ experiment:
   # Pattern matching
   filter_missing: all  # (default: ?) / all, last_q; if all remove only ids with grid_pattern=0000..00 13 times,
                        # if last_q with the first last_q equal to 0
-  censor_time: pre_diagnosis  # (default: ?) / all, all_matched, pre_diagnosis, Xy (e.g. 5y, 10y), +Xy, Xy:+Zy
+  censor_time: all  # (default: ?) / all, all_matched, pre_diagnosis, Xy (e.g. 5y, 10y), +Xy, Xy:+Zy
   filter_modality: digit # (default: digit) / digit, text, X
   min_available_steps: null  # (default: null) / e.g. 3: remove (train and val) the subjects with fewer steps than this after the censor_time and filter_modality filters; a removed case takes its controls with it
   time_axis: case # (default: ?) / null, case, censoring_dt, age
@@ -81,17 +81,6 @@ experiment:
   # Specific for cross-sectional training (single images, not sequences)
   cross_sectional_steps_per_subject: 1 # (default: ?) / if cross_sectional_train is true, this is the number of samples per subject used at each epoch
   subject_agg: mean_logit # (default: ?) / average of the logits and then a 0.5 threshold; other options: mean_prob, max_prob, max_logit, mean_logit, mean_prob_weighted
-
-  # Risk-model specificparameters
-  risk_columns: [censoring_dt_dateq*]  # first column = years from the questionnaire to diagnosis/censoring (loss target, never a model input)
-  manage_cases_selected_as_controls: null #(default: null) / null (consider them cases), convert (set label as 0), remove (drop its from the dataset)
-                                             # the risk model needs convert or remove
-  # interval edges in years before diagnosis; the head gets len(cuts)+1 outputs:
-  # [2, 5, 10, 20] -> [0,2), [2,5), [5,10), [10,20), [20,inf)   PLACEHOLDER: set from the time distribution
-  risk_interval_cuts: [1, 2, 3, 5, 7, 10, 15, 20]
-  risk_horizon: 5  # years (must be a cut): val/ metrics, val_subject/ metrics and predictions use the risk of diagnosis within it
-  risk_eval_horizons: [5, 10]  # each must be a cut: logs val_h5/roc_auc, val_h5/pr_auc, val_h10/... with time-aware labels
-                               # (stopping_metric can be e.g. val_h10/roc_auc)
 
   # Vision encoder
   model: convnext_tiny  # (default: ?) / Often used: convnext_tiny, resnet18, clip-vit-large-patch14-un
@@ -198,8 +187,8 @@ experiment:
   num_epochs: 100
   max_steps: -1  # N or -1
   ## Early stopping and checkpointing
-  patience: 20  # Always in epochs (even with fractional validation steps -> real patience will be 1/val_check_interval * patience)
-  stopping_metric: val/pr_auc_smooth  # (default: ?)/ 
+  patience: 50  # Always in epochs (even with fractional validation steps -> real patience will be 1/val_check_interval * patience)
+  stopping_metric: val_at/pr_auc_mean_smooth  # (default: ?)/ 
   #options: val/pr_auc, val/loss, val/roc_auc, val/f1, val/mcc, val/accuracy; add _smooth (e.g. val/pr_auc_smooth) to select and stop on the mean of the last smoothing_window validation checks
   #options if aggregating on horizons: val_at/pr_auc_mean_smooth, val_at/roc_auc_mean_smooth, 
   #options if risk loss: val_h5/roc_auc_smooth val/pr_auc val_h10/pr_auc, val_subject/pr_auc, ..

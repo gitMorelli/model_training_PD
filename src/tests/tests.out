@@ -1,19 +1,66 @@
-src.utils.training_utils.pd_training.callbacks.diagnostics
-cuda wrong steps: 0 of 3200
+Experiment Parameters:
+resume_dir: None
+mode: cv
+type_of_repr: feature
+problem: PD
+model: shards
+seed: 42
+class_col: diag_park_final1_quest
+grouped: False
+filter_missing: last_q
+balanced_data: False
+balance_validation: False
+balancing_factor: 3
+mask_features: True
+copy_col: copy
+rep_dtype: float32
+selected_modalities: ['X', 'number', 'hand', 'hand_sentences_full']
+drop_cols: ['median']
+censor_time: +5y
+validation_censor_time: pre_diagnosis
+per_step_censor_time: all_matched
+filter_modality: digit_ordered
+time_axis: case
+case_pattern_matching: random_controls
+match_modality_pattern: True
+match_num_chunks: True
+selected_model: xgb
+n_splits: 5
+n_repeats: 1
+select_by: mean_pr_auc
+n_jobs: 6
+person_sep: _
+copies_per_person: 3
+search_space_config: xgb
+feature_selection: {'by_name': {'groups': None, 'families': None, 'include': None, 'exclude': None, 'keep_unmatched': False}, 'data_driven': {'drop_constant': True, 'max_corr': None, 'top_k': 50}}
+holdout_config: {'data': {'row_level': 'subject', 'combine': 'concat'}, 'preprocessing': {'max_nan_frac': 0.95}, 'training': {'train_on': 'copies', 'row_weighting': 'subject'}, 'model_params': {}}
+eval_splits: ['val']
+per_step_mode: cumulative
+importance: False
+importance_group_by: prop
+importance_repeats: 10
+debug: {'enabled': False, 'frac_persons': 0.2, 'n_splits': 2, 'max_configs': 6, 'importance': False}
+list_of_ids_paths: /home/a_morelli/datasets/id_lists/PD_training_set_20_07_26.parquet
+data_folder: /mnt/beegfs02/scratch/a_morelli/model_training/shards/PD/final_png_whitebg_21_07_26
+grid_dict_path: /home/a_morelli/datasets/id_lists/h5/PD_data_h5
+input_file_path: /home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26/final_png_whitebg_21_07_26_pattern_info_features.csv
+source_path: /home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26
+search_space: {'model_params': {'n_estimators': [100, 300], 'learning_rate': [0.05, 0.1], 'max_depth': [2, 3, 5], 'min_child_weight': [1, 5], 'subsample': [0.8], 'colsample_bytree': [0.5], 'scale_pos_weight': [10], 'max_delta_step': [1]}, 'data': {'row_level': ['subject', 'questionnaire', 'modality'], 'combine': ['concat', 'mod'], 'add_context': [True]}, 'preprocessing': [{'impute': ['median', None], 'use_pca': [False], 'max_nan_frac': [0.95], 'fit_preprocessing_on': ['all']}, {'impute': ['median'], 'use_pca': [True], 'n_components': [0.95], 'max_nan_frac': [0.95], 'fit_preprocessing_on': ['all']}], 'training': {'row_weighting': ['subject', 'none'], 'train_on': ['copies']}, 'aggregation': {'method': ['mean'], 'threshold': [0.5]}}
+data_modality: ['all']
 
 ----------------------------------------------
 |                SLURM EPILOG                |
 ----------------------------------------------
-Job ID: 6610179
+Job ID: 6614255
 Cluster: flamingo
 User/Group: a_morelli/gs_hpc_u1018
-Nodelist: gpu01
+Nodelist: n32
 Nodes: 1
 Cores per node: 2
-Job started at: 2026-12-23 23:15:50
-Job ended at:   2026-12-23 23:16:06
-Job Wall-clock time: 00:00:16
-CPU Utilized: 00:00:10
-CPU Efficiency: 31.25% of 00:00:32 core-walltime
-Memory Utilized: 1.29 MB
-Memory Efficiency: 0.02% of 8.00 GB
+Job started at: 2026-12-24 17:08:00
+Job ended at:   2026-12-24 17:08:26
+Job Wall-clock time: 00:00:26
+CPU Utilized: 00:00:04
+CPU Efficiency: 7.69% of 00:00:52 core-walltime
+Memory Utilized: 1.07 MB
+Memory Efficiency: 0.00% of 24.00 GB

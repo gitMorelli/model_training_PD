@@ -1,0 +1,19 @@
+seed: 42
+per_modality: [X_window+digit_window+text_window,]
+  # other options: X_window, digit_window, text_window
+per_censoring: [-10,-5, -3, -1, 0, 5, 10, "inf"]  # pre, all, * (if *, results are repeated on all censoring options)
+# remember to use negative values (before diagnosis) for case_dt and positive values for censoring_dt
+time_axis: censoring_dt  # case_dt, censoring_dt, age
+thresholds:
+  youden: null
+  target_sensitivity: 0.9
+  fixed: 0.1
+# used if the file path is a directory -> per-modality results
+split_to_examine: val
+threshold_to_load_in_test: youden
+
+share_threshold: prevalence
+case_evolution: {"baseline_dt": -15, "bin_years": 5, "specificity": 0.9}
+risk_score_horizon: None
+calibration: {"reference_dt": 0, "train_prior": 0.5}
+

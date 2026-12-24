@@ -1,6 +1,6 @@
 explore:
   1:
-    stopping_metric: val/pr_auc_mean_smooth 
+    stopping_metric: val_at/pr_auc_mean_smooth 
   2:
     selected_properties: [etudegp, profq2, lateralite, relative_age, age_q*]
   3:

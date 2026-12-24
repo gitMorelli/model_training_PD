@@ -962,7 +962,7 @@ def inspect_statistics_PD():
 def open_exp_parameters():
     #path = "/home/a_morelli/models/model_training_logs/pre_trained_models/E3N/convnext_tiny_model_results/checkpoints/v_2/exp_params.pkl"
     path = "/home/a_morelli/models/model_training_logs/PD/convnext_tiny_model_results/checkpoints/v_48/exp_params.pkl"
-    #path = "/home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26/identity_model_results/checkpoints/v_40/exp_params.pkl"
+    path = "/home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_17/exp_params.pkl"
     #path = "/home/a_morelli/models/model_training_logs/PD/representation_extraction/convnext_tiny/10112026_183319/metadata_PD.json"
     #load the exp_params.pkl file and print the keys and values
     with open(path, "rb") as f:
@@ -3051,5 +3051,5 @@ def check_label_match(df1,df2):
 if __name__ == "__main__":
     #predict_from_sequence_patterns_train_epoch0()
     #inspect_risk_dt_df()
-    test_val_at()
-    #open_exp_parameters()
+    #test_val_at()
+    open_exp_parameters()
