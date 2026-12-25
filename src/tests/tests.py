@@ -2899,7 +2899,7 @@ def check_case_quantiles():
 
 # MARK: model comparison
 def check_comparison_status():
-    comparison_dir="/home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26"
+    comparison_dir="/home/a_morelli/models/model_training_logs/PD/comparisons_DL/24_12_26"
     configs_folder = "/home/a_morelli/vscode_projects/model_training/configs/comparison_DL"
     #r = get_run("942ad2009e7a", comparison_dir, configs_folder=configs_folder, verbose=False)   # one row per run
     #r2 = get_run("48332aa7b690", comparison_dir, configs_folder=configs_folder, verbose=False)   # one row per run
@@ -2908,10 +2908,11 @@ def check_comparison_status():
     #print(r2)
 
     #filter only the runs with status!=finished
-    #df = df[df["status"] != "finished"]
+    df = df[df["status"] != "finished"]
 
     #filter only the runs that have bests as a substring in the config column
-    df = df[df["config"].str.contains("bests")]
+    #df = df[df["config"].str.contains("bests")]
+    
     with pd.option_context('display.max_rows', None, 'display.max_columns', None):
         print(df)
 
@@ -3052,4 +3053,5 @@ if __name__ == "__main__":
     #predict_from_sequence_patterns_train_epoch0()
     #inspect_risk_dt_df()
     #test_val_at()
-    open_exp_parameters()
+    check_comparison_status()
+    #open_exp_parameters()

@@ -27,7 +27,7 @@ HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 cd $HOME_DIR
 # --- Execution ---
 $ENV_PYTHON -u -m src.scripts.compare_models_results \
-    --comparison_dir /home/a_morelli/models/model_training_logs/PD/comparisons_DL/17_12_26 \
+    --comparison_dir /home/a_morelli/models/model_training_logs/PD/comparisons_DL/24_12_26 \
     --modality X_window+digit_window+text_window \
     --split val \
     --axis case_dt \
@@ -41,5 +41,5 @@ $ENV_PYTHON -u -m src.scripts.compare_models_results \
     --effect_window intermediate -5 -3 \
     --effect_window late -3 0 \
     --score_window -5 0 \
-    --out_dir /home/a_morelli/vscode_projects/model_training/results/comparisons/17_12_26 \
+    --out_dir /home/a_morelli/vscode_projects/model_training/results/comparisons/24_12_26 \
     --relative

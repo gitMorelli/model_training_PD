@@ -56,17 +56,18 @@ def main(source_path=None, cfg=None):
         HOME_PATH = "/home/a_morelli/models/model_training_logs/PD/"
         def get_input_folder_path(name):
             if name=="FE":
-                input_file = os.path.join(HOME_PATH, "feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_16")
+                input_file = os.path.join(HOME_PATH, "feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_23")
             elif name=="deep":
                 parallel_run=3
-                version=10
+                version=11
                 parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
                 input_file = os.path.join(HOME_PATH, f"convnext_tiny_model_results/checkpoints{parallel_run_ext}/v_{version}")
                 #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_26")
             return input_file
+        model_type="FE" #or "deep"
         params = {
             #input info
-            "input_folder":get_input_folder_path("deep"), 
+            "input_folder":get_input_folder_path(model_type), 
             "per_modality": ['X_window+digit_window+text_window'],#['X_window+digit_window+text_window'], #["all_combinations"]
             #,'X_window','digit_window','text_window'
             "per_censoring" : [-5,-3,-1,0,5,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
@@ -96,7 +97,9 @@ def main(source_path=None, cfg=None):
             "inspect_pattern": True, #if true run a shortcut analysis on the pattern file
             
         }
-
+        if model_type=="FE":
+            params['per_modality'] = ['all_combinations']
+        
     set_randomicity(params['seed'])
     #check if params['input_file'] is a directory or a file
     is_directory = os.path.isdir(params['input_folder'])

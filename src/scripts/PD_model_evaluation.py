@@ -35,7 +35,7 @@ def main(args=None, source_path=None):
         worker = args.num_workers
         model_name = 'convnext_tiny'
         parallel_run=3
-        version='10'
+        version='11'
         experiment = "PD" #"pre_trained_models/E3N" # "PD"
         source_path = f"/home/a_morelli/models/model_training_logs/{experiment}"
     else:

@@ -9,7 +9,7 @@ explore:
     batch_size: 16
     accumulate_grad_batches: 1  # (default: ?) / effective batch = batch_size * accumulate_grad_batches, 1 for no accumulation
   4:
-    lr_scheduling: null
+    lr_scheduling: 'none'
   5:
     warmup_fraction: 0.2  
   6:

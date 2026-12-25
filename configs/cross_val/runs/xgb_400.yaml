@@ -8,7 +8,7 @@
 
 # ---- run ----------------------------------------------------------------------------------------------------------
 mode: cv                       # options: cv (search on the training folds, then final fit, tested on val) | holdout (fits holdout_config, no search)
-resume_dir: null
+resume_dir: /home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_24
 seed: 42                       # folds, class balancing, random parts of the preprocessing, debug subsample
 n_jobs: 4                      # parallel fits in the search, threads of the final fit. Keep it <= --cpus-per-task (also --num_workers)
 
