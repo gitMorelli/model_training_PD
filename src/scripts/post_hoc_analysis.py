@@ -71,7 +71,7 @@ def main(source_path=None, cfg=None):
             "per_modality": ['X_window+digit_window+text_window'],#['X_window+digit_window+text_window'], #["all_combinations"]
             #,'X_window','digit_window','text_window'
             "per_censoring" : [-5,-3,-1,0,5,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
-            "time_axis": "censoring_dt",#"case_dt", # "case_dt", "censoring_dt", "age"
+            "time_axis": "case_dt",#"case_dt", # "case_dt", "censoring_dt", "age"
             "thresholds" : {
                 'youden': None,
                 'target_sensitivity':0.9,

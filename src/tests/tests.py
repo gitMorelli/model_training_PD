@@ -2898,6 +2898,15 @@ def check_case_quantiles():
     print((t < 0).sum(), "case images after diagnosis")    # these would need excluding
 
 # MARK: model comparison
+def reset_progress():
+    import shutil
+    comparison_dir="/home/a_morelli/models/model_training_logs/PD/comparisons_DL/24_12_26"
+    p = os.path.join(comparison_dir, "progress.json")
+    shutil.copy(p, p + ".bak")
+    d = json.load(open(p))
+    for uid in [u for u, e in d.items() if e.get("config") == "convnext_tiny/cross_sectional.yaml"]:
+        print("reset", uid, d.pop(uid).get("run_dir"))
+    json.dump(d, open(p, "w"), indent=2, sort_keys=True)
 def check_comparison_status():
     comparison_dir="/home/a_morelli/models/model_training_logs/PD/comparisons_DL/24_12_26"
     configs_folder = "/home/a_morelli/vscode_projects/model_training/configs/comparison_DL"
@@ -3053,5 +3062,6 @@ if __name__ == "__main__":
     #predict_from_sequence_patterns_train_epoch0()
     #inspect_risk_dt_df()
     #test_val_at()
+    reset_progress()
     check_comparison_status()
     #open_exp_parameters()

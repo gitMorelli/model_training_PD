@@ -1,32 +1,38 @@
+reset 06516caa31a0 identity_model_results/checkpoints/v_9
+reset 0de1088d0c77 identity_model_results/checkpoints/v_4
+reset 10b2fa077b94 identity_model_results/checkpoints/v_5
+reset b32ff9c97158 identity_model_results/checkpoints/v_7
+reset e2db11b8cf88 identity_model_results/checkpoints/v_8
+reset fb81b506c00e identity_model_results/checkpoints/v_6
              uid                              config  config_key       status  \
-3   0de1088d0c77  convnext_tiny/cross_sectional.yaml           0      trained   
-4   10b2fa077b94  convnext_tiny/cross_sectional.yaml           1      trained   
-5   fb81b506c00e  convnext_tiny/cross_sectional.yaml           2      trained   
-6   b32ff9c97158  convnext_tiny/cross_sectional.yaml           3      trained   
-7   e2db11b8cf88  convnext_tiny/cross_sectional.yaml           4      trained   
-8   06516caa31a0  convnext_tiny/cross_sectional.yaml           5      trained   
+3   0de1088d0c77  convnext_tiny/cross_sectional.yaml           0  not started   
+4   10b2fa077b94  convnext_tiny/cross_sectional.yaml           1  not started   
+5   fb81b506c00e  convnext_tiny/cross_sectional.yaml           2  not started   
+6   b32ff9c97158  convnext_tiny/cross_sectional.yaml           3  not started   
+7   e2db11b8cf88  convnext_tiny/cross_sectional.yaml           4  not started   
+8   06516caa31a0  convnext_tiny/cross_sectional.yaml           5  not started   
 34  298091bb3664         convnext_tiny/lr_batch.yaml           4  not started   
 36  2388629a19b1         convnext_tiny/lr_batch.yaml           6  not started   
 
-    version                                 run_dir  n_checkpoints  \
-3         4  identity_model_results/checkpoints/v_4              2   
-4         5  identity_model_results/checkpoints/v_5              2   
-5         6  identity_model_results/checkpoints/v_6              2   
-6         7  identity_model_results/checkpoints/v_7              2   
-7         8  identity_model_results/checkpoints/v_8              2   
-8         9  identity_model_results/checkpoints/v_9              2   
-34     <NA>                                    None              0   
-36     <NA>                                    None              0   
+    version run_dir  n_checkpoints evaluations  n_post_hoc  \
+3      <NA>    None              0                       0   
+4      <NA>    None              0                       0   
+5      <NA>    None              0                       0   
+6      <NA>    None              0                       0   
+7      <NA>    None              0                       0   
+8      <NA>    None              0                       0   
+34     <NA>    None              0                       0   
+36     <NA>    None              0                       0   
 
-   evaluations  n_post_hoc                                    note  \
-3       val: 0           0                                           
-4       val: 0           0                                           
-5       val: 0           0                                           
-6       val: 0           0                                           
-7       val: 0           0                                           
-8       val: 0           0                                           
-34                       0  no version yet (training not finished)   
-36                       0  no version yet (training not finished)   
+                                      note  \
+3   no version yet (training not finished)   
+4   no version yet (training not finished)   
+5   no version yet (training not finished)   
+6   no version yet (training not finished)   
+7   no version yet (training not finished)   
+8   no version yet (training not finished)   
+34  no version yet (training not finished)   
+36  no version yet (training not finished)   
 
                                            last_error  \
 3   (step: train): predict_cross_sectional needs o...   
@@ -46,21 +52,21 @@
 7                      {'censor_time': '3y'}  
 8   {'cross_sectional_steps_per_subject': 3}  
 34                 {'lr_scheduling': 'none'}  
-36                  {'weight_decay': '1e-3'}  
+36                   {'weight_decay': 0.001}  
 
 ----------------------------------------------
 |                SLURM EPILOG                |
 ----------------------------------------------
-Job ID: 6617714
+Job ID: 6617753
 Cluster: flamingo
 User/Group: a_morelli/gs_hpc_u1018
-Nodelist: n06
+Nodelist: n02
 Nodes: 1
 Cores per node: 2
-Job started at: 2026-12-25 12:38:25
-Job ended at:   2026-12-25 12:38:37
-Job Wall-clock time: 00:00:12
+Job started at: 2026-12-25 15:29:31
+Job ended at:   2026-12-25 15:29:46
+Job Wall-clock time: 00:00:15
 CPU Utilized: 00:00:10
-CPU Efficiency: 41.67% of 00:00:24 core-walltime
-Memory Utilized: 1.27 MB
+CPU Efficiency: 33.33% of 00:00:30 core-walltime
+Memory Utilized: 3.09 MB
 Memory Efficiency: 0.01% of 24.00 GB

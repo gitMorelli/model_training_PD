@@ -28,7 +28,7 @@ experiment:
   grouped: false  # not used any more: see matched_training
   matched_training: risk  # null | classifier | risk: each case is compared only with the controls of her own set
   matched_sets_per_batch: 8  # sets in a batch (batch_size is not used)
-  matched_controls_per_case: null  # controls per set in an epoch, rotating over the epochs; null = all
+  matched_controls_per_case: 5  # controls per set in an epoch, rotating over the epochs; null = all
   pre_training: false  # (default: False) / if true the model is pre-trained on the synthetic images
   cross_sectional_train: false  # (default: False) / if true the model is trained on single images, not sequences
   risk_model: true  # set by matched_training: risk
