@@ -31,6 +31,7 @@ masked views become zeros, and `forward_subsets` / `forward_prefixes` work uncha
 from functools import partial
 
 import os
+import random
 
 import numpy as np
 import pandas as pd
@@ -40,7 +41,8 @@ from torch.utils.data import Dataset, DataLoader, Sampler
 from .pd_dataloaders import collate_variable_sequences_PD, modalities_map
 from .matched_sets import MatchedSetBatchSampler
 from .pd_shared_helpers import (questionnaires_to_keep, own_num_chunks, update_num_chunks, SubjectBatch,
-                                get_properties, get_risk_properties)
+                                get_properties, get_risk_properties,
+                                _sample_cross_sectional_steps_per_subject)
 
 
 # --------------------------------------------------------------------------- helpers
@@ -327,6 +329,10 @@ class PatternEpochSampler(Sampler):
     Random draws use a generator seeded from (seed, epoch, split), so they are reproducible and
     identical on every DDP rank. Cycled / paired modes read the sampler's own epoch, which the
     SamplerEpoch callback sets (as for the image pipeline).
+
+    exp_params['cross_sectional_train']: one item per (subject, questionnaire) instead of one per
+    subject, as _split_cross_sectional does in the image pipeline. In training only
+    cross_sectional_steps_per_subject questionnaires per subject are drawn each epoch.
     """
     def __init__(self, dataset, pattern_sampler, split, shuffle=False, seed=0, exp_params=None,
                  verbose=True):
@@ -336,6 +342,7 @@ class PatternEpochSampler(Sampler):
         self.shuffle = shuffle
         self.seed = int(seed or 0)
         self.exp_params = exp_params or {}
+        self.cross_sectional = bool(self.exp_params.get('cross_sectional_train', False))
         self.verbose = verbose
         self._epoch = None                      # set by Lightning through set_epoch
         self._n_iter = 0                        # fallback epoch counter (e.g. under a DDP wrapper)
@@ -402,7 +409,8 @@ class PatternEpochSampler(Sampler):
                 self.sampler.rng, self.sampler._rng_pid = old_rng, old_pid
             masks = np.asarray(masks, dtype=bool)
             n_q = masks.shape[1]
-            n_skipped = n_empty = 0
+            n_skipped = n_empty = n_subjects = 0
+            step_rng = random.Random(f'{self.seed}-{int(epoch)}-{self.split}')
             for i, m, src in zip(self._idx, masks, srcs):
                 if src is None:                                   # paired_control: not this epoch
                     n_skipped += 1
@@ -411,9 +419,15 @@ class PatternEpochSampler(Sampler):
                 if not steps:                                     # no representation at those steps
                     n_empty += 1
                     continue
-                plan.append((i, steps, self._blocked(src, steps)))
+                n_subjects += 1
+                if self.cross_sectional:                          # one-step sequences
+                    steps = _sample_cross_sectional_steps_per_subject(
+                        steps, self.exp_params.get('cross_sectional_steps_per_subject'), stage=self.split, rng=step_rng)
+                    plan.extend((i, (q,), self._blocked(src, (q,))) for q in steps)
+                else:
+                    plan.append((i, steps, self._blocked(src, steps)))
             if self.verbose:
-                print(f'[PatternEpochSampler:{self.split}] epoch {epoch}: {len(plan)} subjects'
+                print(f'[PatternEpochSampler:{self.split}] epoch {epoch}: {n_subjects} subjects, {len(plan)} sequences'
                       f' ({n_skipped} skipped by pairing, {n_empty} with no step left)', flush=True)
         self._cache = (key, plan)
         return plan
@@ -467,6 +481,9 @@ def prepare_rep_dataloaders(table_path, train_df, exp_params, view_groups, batch
 
     if matched is not None and pattern_sampler is None:
         raise ValueError('matched sets need the pattern sampler (time_axis, case_pattern_matching)')
+    if pattern_sampler is None and (exp_params or {}).get('cross_sectional_train', False):
+        raise ValueError('cross_sectional_train with a representation file needs the pattern sampler '
+                         '(time_axis, case_pattern_matching)')
     if pattern_sampler is None:
         # filter using the same logic as the image pipeline, so the model sees the same subjects
         get_meta = meta_getter_from_df(train_df, id_col='unique_id')
