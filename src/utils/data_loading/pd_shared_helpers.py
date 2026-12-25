@@ -340,7 +340,7 @@ def get_risk_properties(sid,train_df,params, q_to_keep):
     return local_properties
 
 # MARK: - cross sectional training helpers
-def _sample_cross_sectional_steps_per_subject(questionnaires, cross_sectional_steps_per_subject, stage='train'):
+def _sample_cross_sectional_steps_per_subject(questionnaires, cross_sectional_steps_per_subject, stage='train', rng=random):
     if cross_sectional_steps_per_subject is None or stage != 'train':
         return questionnaires
     elif len(questionnaires) <= cross_sectional_steps_per_subject:
@@ -348,10 +348,10 @@ def _sample_cross_sectional_steps_per_subject(questionnaires, cross_sectional_st
             return questionnaires
         #print(f"Sampling {cross_sectional_steps_per_subject} steps from {len(questionnaires)} questionnaires. Sampling with replacement.")
         #sample with replacement if there are fewer questionnaires than the desired number of steps
-        return random.choices(questionnaires, k=cross_sectional_steps_per_subject)
+        return rng.choices(questionnaires, k=cross_sectional_steps_per_subject)
     else:
         #sample without replacement if there are enough questionnaires
-        return random.sample(questionnaires, k=cross_sectional_steps_per_subject)
+        return rng.sample(questionnaires, k=cross_sectional_steps_per_subject)
     
 
 # MARK: Modality matching helpers
