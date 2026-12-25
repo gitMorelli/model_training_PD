@@ -17,7 +17,8 @@ import sys, os, contextlib
 from src.utils.data_loading import prepare_exclusion_sets_PD, load_grid_dict, prepare_loaders_PD, return_file_paths, return_dt_path
 from src.utils.data_loading import build_pattern_sampler
 from src.utils.image_processing import  get_mu_std
-from src.utils.training_utils import PDClassificationModule, PDRiskModule, load_legacy_state_dict
+from src.utils.training_utils import (PDClassificationModule, PDMatchedClassificationModule, PDMatchedRiskModule, PDRiskModule,
+                                      load_legacy_state_dict)
 from src.scripts.train_PD_model import model_initialization, load_and_modify_train_df, _selected_properties_get_dims, get_loaders_helper
 from src.utils.tabular_data_utils import preprocess_PD_csv
 from src.utils.evaluation import analyze_results, plot_probability_trajectories
@@ -285,7 +286,9 @@ def process_results_per_group(save_path,group_name,results, results_df_pre_diagn
                 json.dump({"interval_cuts": [float(c) for c in exp_params['risk_interval_cuts']],
                             "horizon": float(exp_params.get('risk_horizon', 10.0)),
                             "eval_horizons": [float(h) for h in (exp_params.get('risk_eval_horizons')
-                                                                    or [exp_params.get('risk_horizon', 10.0)])]},
+                                                                    or [exp_params.get('risk_horizon', 10.0)])],
+                            **({"baseline_hazards": exp_params['matched_baseline_hazards']}
+                                if exp_params.get('matched_baseline_hazards') else {})},
                             f, indent=2)
     
     
@@ -302,6 +305,8 @@ def sync_risk_config(exp_params, lit_model):
               f"within {horizon:g} years; using {horizon:g}. To analyse another horizon set risk_score_horizon "
               f"in post_hoc_analysis.", flush=True)
     exp_params['risk_interval_cuts'] = cuts
+    if hasattr(lit_model, 'baseline_hazards'):     # matched_training: needed to score each step at its own time
+        exp_params['matched_baseline_hazards'] = [float(h) for h in lit_model.baseline_hazards()]
     exp_params['risk_horizon'] = horizon
     exp_params['risk_eval_horizons'] = [float(h) for h in risk_cfg.eval_horizons] or [horizon]
 
@@ -495,7 +500,7 @@ def _report_state_dict_mismatch(lit_model, ckpt_path, ignore_prefixes=()):
 def litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params):
     if exp_params['grouped']:
         raise ValueError("Grouped models are not supported in this function. Please use the appropriate function for grouped models.")
-    if exp_params.get('risk_model', False):
+    if exp_params.get('risk_model', False) or exp_params.get('matched_training'):
         # no legacy fallback: it would rebuild a single-logit classifier around the interval head
         # (risk_cfg, class counts and loss weights are restored from the checkpoint's hyperparameters)
         # recent torch loads checkpoints with weights_only=True: allow the repo's config dataclasses
@@ -504,7 +509,9 @@ def litmodel_initialization_from_checkpoint(model, ckpt_path, exp_params):
                                                   OptimGroup, RiskConfig, SchedulerConfig)
             torch.serialization.add_safe_globals([DataShape, EvalConfig, LossConfig, OptimConfig,
                                                   OptimGroup, RiskConfig, SchedulerConfig])
-        lit_model = PDRiskModule.load_from_checkpoint(ckpt_path, model=model, strict=False)
+        risk_class = {None: PDRiskModule, 'risk': PDMatchedRiskModule,
+                      'classifier': PDMatchedClassificationModule}[exp_params.get('matched_training') or None]
+        lit_model = risk_class.load_from_checkpoint(ckpt_path, model=model, strict=False)
         _report_state_dict_mismatch(lit_model, ckpt_path)
         return lit_model
     model_class = PDClassificationModule

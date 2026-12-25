@@ -38,6 +38,7 @@ import torch
 from torch.utils.data import Dataset, DataLoader, Sampler
 
 from .pd_dataloaders import collate_variable_sequences_PD, modalities_map
+from .matched_sets import MatchedSetBatchSampler
 from .pd_shared_helpers import (questionnaires_to_keep, own_num_chunks, update_num_chunks, SubjectBatch,
                                 get_properties, get_risk_properties)
 
@@ -440,7 +441,7 @@ def prepare_rep_dataloaders(table_path, train_df, exp_params, view_groups, batch
                             labels=None, q_col='q', modality_col='modality', rep_col='rep',
                             exclusion_set=(), num_workers=0, partial_batch=True, debug=False,
                             collate_fn=None, seed=None, pattern_sampler=None, val_exclusion_set=None,
-                            index_col='modality_index', present_col='present'):
+                            index_col='modality_index', present_col='present', matched=None):
     """Returns {split: DataLoader}. `table` is a path (.csv/.parquet/.pkl) or a DataFrame.
     Train is shuffled and samples among extra reps per cell; val/test are deterministic
     and never drop the last partial batch.
@@ -459,9 +460,13 @@ def prepare_rep_dataloaders(table_path, train_df, exp_params, view_groups, batch
                         ("val") patterns too, like the image pipeline.
     exclusion_set     : subjects left out of train (and of every split if val_exclusion_set is None).
     val_exclusion_set : subjects left out of val / test, as in prepare_loaders_PD.
+    matched           : {'sets_per_batch', 'controls_per_case'} -> batches of whole matched sets
+                        (matched_sets.py); batch_size is not used. Needs the pattern sampler.
     """
     repr_df = read_table(table_path)
 
+    if matched is not None and pattern_sampler is None:
+        raise ValueError('matched sets need the pattern sampler (time_axis, case_pattern_matching)')
     if pattern_sampler is None:
         # filter using the same logic as the image pipeline, so the model sees the same subjects
         get_meta = meta_getter_from_df(train_df, id_col='unique_id')
@@ -506,7 +511,12 @@ def prepare_rep_dataloaders(table_path, train_df, exp_params, view_groups, batch
             sample_split = 'train' if (is_train and not force_val) else 'val'
             index_sampler = PatternEpochSampler(ds, pattern_sampler, sample_split, shuffle=is_train,
                                                 seed=sampler_seed, exp_params=exp_params)
-            loaders[split] = DataLoader(ds, sampler=index_sampler, **common)
+            if matched is None or split == 'test':        # the test split is only predicted on
+                loaders[split] = DataLoader(ds, sampler=index_sampler, **common)
+            else:
+                batches = MatchedSetBatchSampler(index_sampler, train=is_train, seed=sampler_seed, **matched)
+                kw = {k: v for k, v in common.items() if k not in ('batch_size', 'drop_last')}
+                loaders[split] = DataLoader(ds, batch_sampler=batches, **kw)
     return loaders
 
 def read_rep_dim(table, rep_col='rep', n_check=100):

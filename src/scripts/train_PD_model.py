@@ -48,6 +48,7 @@ from src.utils.training_utils import get_input_modality
 from src.utils.training_utils.pd_training.logging_utils import training_log
 from src.utils.training_utils import (DataShape, EvalConfig, LossConfig, OptimConfig, RiskConfig, SchedulerConfig,
                          PDClassificationModule, PDRiskModule,
+                         PDMatchedClassificationModule, PDMatchedRiskModule, setup_matched_training,
                          default_callbacks, trainer_kwargs,
                          set_automatic_hyperparameters, get_optimization_groups)
 from src.utils.training_utils.pd_training.callbacks.smoothing import SmoothedMetric, split_smoothed_metric
@@ -86,6 +87,7 @@ def main(cfg = None, source_path=None):
     # Authomatic settings
     exp_params['list_of_ids_paths'], exp_params['data_folder'], exp_params['grid_dict_path'] = return_file_paths(exp_params['problem'], exp_params['grouped'], exp_params['pre_training'])
     exp_params = set_automatic_hyperparameters(exp_params)
+    exp_params = setup_matched_training(exp_params) #checks the options it needs; does nothing when matched_training is null
     SHARD_PATTERN_train = os.path.join(exp_params['data_folder'],"train/worker*_shard-*.tar")
     SHARD_PATTERN_val = os.path.join(exp_params['data_folder'],"val/worker*_shard-*.tar")
 
@@ -255,12 +257,23 @@ def get_loaders_helper(worker,prefetch_factor,exp_params,
     repr_file_path = exp_params.get('representation_file_path',None)
     view_groups = _build_view_groups(exp_params['data_modality']) if exp_params['model_parameters'].get('use_view_groups', False) else None
     if repr_file_path is not None:
+        #matched_training: batches of whole matched sets. Not for the evaluation, which predicts on every subject as usual
+        matched = None
+        if exp_params.get('matched_training') and not running_eval:
+            matched = dict(sets_per_batch=exp_params.get('matched_sets_per_batch', 8),
+                           controls_per_case=exp_params.get('matched_controls_per_case'))
+        #the table keeps the labels of when it was extracted: 'convert' (cases selected as controls -> 0) needs those of train_df
+        labels = None
+        if exp_params.get('manage_cases_selected_as_controls') == 'convert':
+            labels = train_df.set_index(train_df['unique_id'].astype(str))[exp_params['class_col']].to_dict()
         loaders = prepare_rep_dataloaders(repr_file_path, train_df, exp_params,
                                           view_groups, batch_size=exp_params.get('batch_size', 16), num_workers=worker,
                                           exclusion_set=exclusion_set, val_exclusion_set=val_exclusion_set,
-                                          pattern_sampler=pattern_sampler)
+                                          pattern_sampler=pattern_sampler, matched=matched, labels=labels)
         train_loader = loaders['train']
         val_loader = loaders['val']
+        if matched is not None:
+            exp_params['matched_train_sets'] = train_loader.batch_sampler.n_sets
     else:
         train_loader,val_loader,_,_= prepare_loaders_PD(worker,prefetch_factor,exp_params,exclusion_set,val_exclusion_set, 
                                                                         grid_dict, transform, 
@@ -368,6 +381,13 @@ _UNMONITORABLE = {"val/balanced_accuracy": "val/balanced_acc"}
 def resolve_stopping_mode(metric, lit_model=None):
     """'max' or 'min' for a stopping_metric (without the _smooth suffix); raises for a metric
     the module does not log."""
+    # matched_training: val_set/auc|top1|loss, and val_set_<interval>/auc for the risk model
+    if metric.startswith("val_set"):
+        valid = [f"val_set/{name}" for name in getattr(lit_model, "set_metrics", ())]
+        valid += [f"val_set_{name}/auc" for name in getattr(lit_model, "_interval_names", ())]
+        if metric not in valid:
+            raise ValueError(f"'{metric}' is not logged; " + (f"valid: {valid}" if valid else "it needs matched_training"))
+        return "min" if metric.endswith("/loss") else "max"
     # risk model: val_h{H}/roc_auc and val_h{H}/pr_auc, one pair per eval horizon
     if re.fullmatch(r"val_h\d+(\.\d+)?/(roc_auc|pr_auc)", metric):
         return "max"
@@ -589,12 +609,7 @@ def litmodel_initialization(model, counts,write_log, define_optimization_groups,
     }
     
     if exp_params['grouped']:
-        raise NotImplementedError("Grouped training is not implemented in this version of the code.")
-        '''model_class=ModelPDGrouped
-        additional_kwargs['bce_aux_weight'] = exp_params['bce_aux_weight']
-        total_units = compute_unique_groups(exp_params, exclusion_set) #the total number of unique groups after filtering
-        if verbose:
-            print(f"Total unique groups in training set after filtering: {total_units}")'''
+        raise ValueError("grouped: true was replaced by matched_training: classifier (or risk)")
     else:
         write_log(f"Counts of samples per class, used in balancing: {counts}")
         total_units = sum(counts)  # total number of samples in all classes 
@@ -605,7 +620,11 @@ def litmodel_initialization(model, counts,write_log, define_optimization_groups,
             total_units *= exp_params['cross_sectional_steps_per_subject']
             write_log(f"Total units after cross-sectional steps per subject: {total_units}")
         
-        shape = DataShape(total_units=total_units, batch_size=exp_params['batch_size'], world_size=1,
+        batch_size = exp_params['batch_size']
+        if exp_params.get('matched_training'): #the loader batches matched sets, not subjects
+            total_units, batch_size = exp_params['matched_train_sets'], exp_params.get('matched_sets_per_batch', 8)
+            write_log(f"Matched training ({exp_params['matched_training']}): {total_units} sets per epoch, {batch_size} per batch")
+        shape = DataShape(total_units=total_units, batch_size=batch_size, world_size=1,
                   accumulate_grad_batches=exp_params['accumulate_grad_batches'], num_epochs=exp_params['num_epochs'])
         eval_cfg = EvalConfig(val_check_interval=exp_params['val_check_interval'], align_train_metrics_to_val=exp_params['align_train_metrics_to_val'],
                               min_window_steps=exp_params['min_window_steps'],
@@ -637,11 +656,12 @@ def litmodel_initialization(model, counts,write_log, define_optimization_groups,
         optim_cfg = OptimConfig(lr_backbone=exp_params['lr_backbone'], lr_head=exp_params['lr_classifier_head'],
                                 lora_lr_decay=exp_params['lr_decay'], weight_decay=exp_params['weight_decay'],lora_tuning=exp_params['lora_tuning'])
         risk_cfg = build_risk_config(exp_params)
+        matched = bool(exp_params.get('matched_training'))
         if risk_cfg is not None:
-            lit_model = PDRiskModule(model, counts, shape, risk_cfg=risk_cfg, optim_cfg=optim_cfg,
+            lit_model = (PDMatchedRiskModule if matched else PDRiskModule)(model, counts, shape, risk_cfg=risk_cfg, optim_cfg=optim_cfg,
                                      loss_cfg=loss_cfg, sched_cfg=sched, eval_cfg=eval_cfg)
         else:
-            lit_model = PDClassificationModule(
+            lit_model = (PDMatchedClassificationModule if matched else PDClassificationModule)(
                 model, counts, shape, num_classes=exp_params['num_classes'],
                 optim_cfg=optim_cfg, loss_cfg=loss_cfg, sched_cfg=sched, eval_cfg=eval_cfg,
             )

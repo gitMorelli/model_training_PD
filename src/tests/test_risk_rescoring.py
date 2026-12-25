@@ -10,8 +10,8 @@ import pandas as pd
 import pytest
 import torch
 
-from src.utils.evaluation.risk_rescoring import (horizon_tag, load_cuts, n_intervals_for,
-                                                  rescore_risk_horizon)
+from src.utils.evaluation.risk_rescoring import (horizon_tag, load_baseline, load_cuts, n_intervals_for,
+                                                  rescore_risk_horizon, rescore_time_matched)
 from src.utils.training_utils.pd_training.losses.risk import risk_logit
 
 CUTS = [1, 2, 3, 5, 7, 10, 15, 20]
@@ -101,3 +101,44 @@ def test_evaluation_records_the_checkpoint_horizon(capsys):
     untouched = {"risk_horizon": 3}
     sync_risk_config(untouched, SimpleNamespace())          # classification model: nothing changes
     assert untouched == {"risk_horizon": 3}
+
+
+# MARK: time_matched (matched_training: risk)
+def _matched_steps():
+    df = pd.DataFrame([dict(unique_id=f"{j}_{s}", q=q, true_label=int(j == 0), case_dt=-(12. - 3 * q) if j == 0 else -(12.4 - 3 * q))
+                       for s in (1, 2) for j in range(3) for q in (1, 2, 3, 5)])
+    rng = np.random.default_rng(0)
+    for k in range(4):
+        df[f"hazard_{k}"] = rng.uniform(.01, .3, len(df))
+    return df
+
+
+def test_time_matched_uses_the_interval_of_the_case():
+    cuts, base = [2, 5, 10], [.01, .02, .03, .04]
+    df = _matched_steps()
+    out = rescore_time_matched(df, cuts, base)
+    k = df["q"].map({1: 2, 2: 2, 3: 1, 5: 0}).to_numpy()               # 9, 6, 3 and -3 years before diagnosis
+    logit = lambda p: np.log(p / (1 - p))
+    prior = 1 - np.prod(1 - np.array(base))
+    haz = df[[f"hazard_{i}" for i in range(4)]].to_numpy()[np.arange(len(df)), k]
+    np.testing.assert_allclose(logit(out["probability_1"]), logit(haz) - logit(np.array(base)[k]) + logit(prior), rtol=1e-6)
+    # a person with the baseline hazards scores the prior in every interval
+    flat = df.assign(**{f"hazard_{i}": base[i] for i in range(4)})
+    np.testing.assert_allclose(rescore_time_matched(flat, cuts, base)["probability_1"], prior, rtol=1e-6)
+
+
+def test_time_matched_members_share_the_interval_near_an_edge():
+    df = _matched_steps()
+    df["case_dt"] = np.where(df["true_label"] == 1, -4.9, -5.1)        # either side of the cut at 5
+    df[[f"hazard_{k}" for k in range(4)]] = [.1, .2, .3, .4]
+    p = rescore_time_matched(df, [2, 5, 10], [.1] * 4)["probability_1"]
+    assert p.nunique() == 1
+    no_case = rescore_time_matched(df[df["true_label"] == 0], [2, 5, 10], [.1] * 4)["probability_1"]
+    assert no_case.nunique() == 1 and no_case.iloc[0] > p.iloc[0]      # controls only: their own time
+
+
+def test_time_matched_needs_a_matched_model(tmp_path):
+    (tmp_path / "risk_intervals.json").write_text(json.dumps({"interval_cuts": [2, 5, 10], "horizon": 5}))
+    assert load_baseline(str(tmp_path)) is None and horizon_tag("time_matched") == "_time_matched"
+    with pytest.raises(ValueError, match="matched_training"):
+        rescore_time_matched(_matched_steps(), [2, 5, 10], load_baseline(str(tmp_path)))

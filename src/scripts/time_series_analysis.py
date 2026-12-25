@@ -26,6 +26,8 @@ from src.utils.longitudinal_analysis import run_analysis, compare_models, compar
 from src.utils.evaluation.binned_metrics import binned_metrics, plot_binned_metrics
 from src.utils.others import set_randomicity
 from src.scripts.post_hoc_analysis import load_external_data
+from src.utils.evaluation.risk_rescoring import (TIME_MATCHED, horizon_tag, load_baseline, load_cuts, rescore_risk_horizon,
+                                                 rescore_time_matched)
 
 
 HOME_PATH = "/home/a_morelli/models/model_training_logs/PD/"
@@ -48,6 +50,9 @@ def main(path=None):
     set_randomicity(params['seed'])
 
     local_save_path = os.path.join(os.path.dirname(params['input_file']),"time_series_analysis", params['time_axis'],params['split_to_examine'], EXPERIMENT)
+    risk_score_horizon = params.get('risk_score_horizon', None) #risk models only: a cut, 'inf' or 'time_matched' (see risk_rescoring.py)
+    if risk_score_horizon is not None:
+        local_save_path = os.path.join(local_save_path, f"risk{horizon_tag(risk_score_horizon)}")
     os.makedirs(local_save_path, exist_ok=True)
 
     df = load_file(params) 
@@ -61,6 +66,13 @@ def main(path=None):
         df,properties = preprocess_ML_on_features_file(df, params)
 
     df = load_external_data(df, params, params) #selects split_to_examine, add all time columns (age, case_dt, censoring_dt)
+    if risk_score_horizon is not None:
+        folder = os.path.dirname(params['input_file'])
+        if risk_score_horizon == TIME_MATCHED:
+            df = rescore_time_matched(df, load_cuts(folder), load_baseline(folder))
+        else:
+            df = rescore_risk_horizon(df, risk_score_horizon, cuts=load_cuts(folder))
+        print(f"[INFO] probability_1 recomputed from the hazards: {risk_score_horizon}", flush=True)
     #flips the sign of censoring_dt to be consistent with case_dt (negative = before diagnosis)
     #names of the config should be the same as those used in post_hoc_analysis 
 

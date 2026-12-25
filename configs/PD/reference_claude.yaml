@@ -1,5 +1,5 @@
 # reference.yaml plus the options added by Claude: tensorboard_example_batches, tensorboard_example_subjects,
-# min_available_steps, val_own_chunks. With the values below the behaviour is that of reference.yaml.
+# min_available_steps, val_own_chunks, matched_training and its options. With the values below the behaviour is that of reference.yaml.
 experiment:
   problem: PD  # handedness, PD
   debug: false
@@ -13,9 +13,12 @@ experiment:
   tensorboard_example_subjects: 4  # subjects shown per batch, cases first up to half of them. 4 by default
 
   # training modality
-  grouped: false  # if true I have all elements from the same case-control group in the batch and train to distinguish the case from the controls
+  grouped: false  # not used any more: see matched_training
+  # matched case-control sets: the loss compares each case only with the controls of her own set. From representation files only
+  matched_training: null  # null | classifier (one score; compared at every questionnaire with causal models) | risk (one score per time interval, compared at every questionnaire; needs a causal seq_model and risk_columns). null by default
+  matched_sets_per_batch: 8  # sets in a batch; replaces batch_size. 8 by default
+  matched_controls_per_case: null  # controls used per set in an epoch, rotating over the epochs; null = all of them. null by default
   pre_training: false  # if true the model is pre-trained on a large dataset of images and the classification head is trained on the PD dataset, if false the model is trained from scratch on the PD dataset
-  bce_aux_weight: 0.3  # weight for the BCE loss on the auxiliary output (the one that predicts the case-control group)
   synthetic: null  # ALL_SYNTHETIC_TRANSFORMS or null
   selected_properties: []  # ['etudegp', 'profq2', 'lateralite', 'relative_age', 'case_dt_dateq*']; null or [] means no conditioning on covariates
   global_fusion: late  # early, late

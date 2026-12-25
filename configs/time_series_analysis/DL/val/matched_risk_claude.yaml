@@ -1,0 +1,25 @@
+# Time evolution of a matched risk model (matched_training: risk): from how early do the cases differ from their controls?
+type_of_input_file: DL
+parallel_run: 1
+version: 1             # version of the matched model
+model_name: identity   # models trained on representations are saved in identity_model_results
+modality: X_window+digit_window+text_window
+split_to_examine: val
+
+risk_score_horizon: time_matched  # null (risk within risk_horizon) | a cut, e.g. 10 | inf | time_matched: every questionnaire scored on the interval of its time to diagnosis
+
+experiment: time_resolved_discrimination  # matched C and AUC in time windows. Also: plot_property, statistical_analysis
+seed: 42
+time_axis: case_dt
+min_time: null
+max_time: 0
+
+# statistical_analysis only
+type_of_analysis: single_model
+time_model: spline
+dof_spline: 4
+use_split: true
+adjust: slot_add
+n_form: linear
+run_changepoint: true
+n_jobs: -1

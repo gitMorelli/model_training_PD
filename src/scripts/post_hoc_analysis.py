@@ -25,7 +25,7 @@ from src.utils.longitudinal_analysis import run_analysis, compare_models, compar
 from src.utils.evaluation.binned_metrics import binned_metrics, plot_binned_metrics
 from src.utils.evaluation.calibration import calibrate_test, calibrate_val, calibration_report, shift_prior
 from src.utils.evaluation.case_evolution import case_evolution, plot_case_evolution
-from src.utils.evaluation.risk_rescoring import horizon_tag, load_cuts, rescore_risk_horizon
+from src.utils.evaluation.risk_rescoring import TIME_MATCHED, horizon_tag, load_baseline, load_cuts, rescore_risk_horizon, rescore_time_matched
 from src.utils.evaluation.share_above_threshold import (share_above_threshold, positive_probability, share_table,
                                                         plot_share_above_threshold)
 from src.utils.file_utils import tee_stdout
@@ -83,6 +83,7 @@ def main(source_path=None, cfg=None):
             "case_evolution": {"baseline_dt": -15, "bin_years": 5, "specificity": 0.9},
             #risk models only: null keeps probability_1 = risk within the training horizon; a cut (e.g. 20) or 'inf'
             #recomputes it from the hazard_k columns and writes the results to posthoc_analysis_risk<H>/
+            #'time_matched' (matched_training: risk only): each questionnaire on the interval of its time to diagnosis
             "risk_score_horizon": None,
             #None: use the scores as they are. Otherwise Platt calibration, fit on val per modality and reused on test;
             #results go to posthoc_analysis_calibrated/. reference_dt: rows before it on the time axis
@@ -144,7 +145,7 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
 
     #risk models: optionally score every step at another horizon (from its hazards) instead of the training one
     risk_score_horizon = params.get('risk_score_horizon', None) if exp_params.get('risk_model', False) else None
-    if risk_score_horizon is not None:
+    if risk_score_horizon is not None and risk_score_horizon != TIME_MATCHED:
         df = rescore_risk_horizon(df, risk_score_horizon, cuts=load_cuts(path))
         print(f"[INFO] probability_1 recomputed as the risk of diagnosis within {horizon_tag(risk_score_horizon)} years "
               f"(hazard columns, risk_intervals.json)", flush=True)
@@ -161,6 +162,9 @@ def process_single(path=None, modality=None, exp_params=None, params=None):
 
     #load data from case_dt, censoring_dt, age_dt
     df = load_external_data(df, exp_params, params)
+    if risk_score_horizon == TIME_MATCHED: #needs case_dt: matched_training only
+        df = rescore_time_matched(df, load_cuts(path), load_baseline(path))
+        print("[INFO] probability_1 recomputed on the interval of each questionnaire's time to diagnosis", flush=True)
     #get the statistics of the time_column (case_dt, censoring_dt, age) for the split_to_examine
     time_column = params['time_axis']
     time_stats = df[time_column].describe()
