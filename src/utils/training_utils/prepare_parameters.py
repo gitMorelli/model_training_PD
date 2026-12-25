@@ -276,7 +276,7 @@ def get_optimization_groups(model_name,exp_params):
         decay = exp_params.get('lr_decay', 0.8)
         lrb = exp_params['lr_backbone']
 
-        pretraining_mode, input_size = _process_name(model_name)
+        pretraining_mode, input_size, _ = _process_name(model_name)
         specific_path = mapping_conv_encoder.get((pretraining_mode, input_size), None)
         config_path = os.path.join(SOURCE_PATH, pretraining_mode, os.path.dirname(os.path.dirname(specific_path))) 
         n_channels, bps = _load_preprocessing_params(config_path, ('channels','blocks_per_stage'), 'model.init_args')
@@ -300,7 +300,7 @@ def get_optimization_groups(model_name,exp_params):
         ]
         define_optimization_groups.append(
             {'names': ['classifier'], 'lr': exp_params['lr_classifier_head'], 'lr_name': 'lr_head'})
-        last_stage = ['vision_model.encoder.body.12.', 'vision_model.encoder.body.13.', 'vision_model.encoder.out_norm.', 'vision_model.encoder.head.', 'vision_model.extraction_module.']# lr4
+        last_stage = stage_names[-1]  # last-stage blocks + out_norm, head, extraction_module (indices depend on the number of stages)
     elif model_name == 'identity':
         define_optimization_groups = {'names': ['classifier'], 'lr': exp_params['lr_classifier_head'], 'lr_name': 'lr_head'}
         last_stage = None
