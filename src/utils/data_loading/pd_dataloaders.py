@@ -35,7 +35,6 @@ from src.utils.image_processing import augment_frame
 
 from src.utils.data_loading.grid_loading import grid_lookup
 from src.utils.data_loading.pd_shared_helpers import _make_subject_sequence_builder, _parse_sample_json, _index_images,_collate_subject_level
-from src.utils.data_loading.grouped.datasets import collate_groups_PD, create_sequence_group_flattener_PD_multiview
 
 
 OPTIONAL_FIELD_SPECS = {
@@ -312,7 +311,7 @@ def collate_unsupervised(samples, debug: bool = False, **kwargs) -> dict:
 # MARK: build datasets and dataloaders
 def _get_compose(grouped=False, unsupervised_pretrain=False):
     if grouped:
-        return create_sequence_group_flattener_PD_multiview
+        raise ValueError("grouped: true was replaced by matched_training: classifier (or risk)")
     elif unsupervised_pretrain:
         return create_sequence_flattener_PD_multiview
     else:
@@ -320,7 +319,7 @@ def _get_compose(grouped=False, unsupervised_pretrain=False):
 
 def _get_collate(grouped=False, unsupervised_pretrain=False):
     if grouped:
-        return collate_groups_PD
+        raise ValueError("grouped: true was replaced by matched_training: classifier (or risk)")
     elif unsupervised_pretrain:
         return collate_unsupervised
     else:

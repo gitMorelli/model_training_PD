@@ -9,6 +9,9 @@ reads probability_1) can be run on it without evaluating the model again:
 
     risk within H = 1 - prod over the intervals ending at or before H of (1 - h_j)
 
+"time_matched" (models trained with matched_training: risk) scores every questionnaire on the interval of
+its own distance from the diagnosis of the case, as in training: see rescore_time_matched.
+
 H must be one of the cuts, or "inf" for every interval, including the open last one (the
 closest score to "ever diagnosed"). As with the training horizon, these are rankings, not
 population risks (case-control sampling and pos_weight shift the hazards).
@@ -24,6 +27,7 @@ import numpy as np
 import pandas as pd
 
 INF_NAMES = ("inf", "ever", "all")
+TIME_MATCHED = "time_matched"
 
 
 def hazard_columns(df: pd.DataFrame):
@@ -38,7 +42,9 @@ def is_inf_horizon(horizon) -> bool:
 
 
 def horizon_tag(horizon) -> str:
-    """Folder tag: 'inf' or the number of years ('20', '2.5')."""
+    """Folder tag: 'inf', 'time_matched' or the number of years ('20', '2.5')."""
+    if horizon == TIME_MATCHED:
+        return f"_{TIME_MATCHED}"
     return "inf" if is_inf_horizon(horizon) else f"{float(horizon):g}"
 
 
@@ -84,4 +90,48 @@ def rescore_risk_horizon(df: pd.DataFrame, horizon: Union[float, str],
     pred = (risk > 0.5).astype(float)
     pred[np.isnan(risk)] = np.nan
     out["predicted_label"] = pred
+    return out
+
+
+def load_baseline(folder: str) -> Optional[list]:
+    """Baseline hazard of each interval, saved for the models trained with matched_training: risk."""
+    path = os.path.join(folder, "risk_intervals.json")
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        return json.load(f).get("baseline_hazards")
+
+
+def rescore_time_matched(df: pd.DataFrame, cuts: Sequence[float], baseline: Sequence[float],
+                         time_column: str = "case_dt") -> pd.DataFrame:
+    """Copy of `df` with probability_1 = score on the interval that holds the time from that questionnaire
+    to the diagnosis of the set's case; the baseline of the interval is removed, so that the level does not
+    jump from one interval to the next.
+
+    Every member of a set gets the same interval at a questionnaire (the case's time when she has it, else
+    the median of the controls), so cases and controls are treated alike. It uses the date of diagnosis: it
+    is for comparing cases and controls at a given time before diagnosis, not a prediction for a new person.
+    Questionnaires after diagnosis are scored on the first interval. time_column: negative before diagnosis."""
+    cols = hazard_columns(df)
+    if not cols or not baseline or cuts is None:
+        raise ValueError("risk_score_horizon: time_matched needs a model trained with matched_training: risk "
+                         "(hazard_k columns, and baseline_hazards in risk_intervals.json)")
+    if not len(cols) == len(baseline) == len(cuts) + 1:
+        raise ValueError(f"{len(cols)} hazard columns, {len(baseline)} baseline hazards, {len(cuts)} cuts")
+    logit = lambda p: np.log(p) - np.log1p(-p)
+    sets = df["unique_id"].astype(str).str.split("_").str[1]
+    years = -df[time_column].astype(float)
+    group = [sets, df["q"]]
+    of_case = years.where(df["true_label"] == 1).groupby(group).transform("mean")
+    t = of_case.fillna(years.groupby(group).transform("median"))
+    k = np.searchsorted(np.asarray(cuts, float), t.fillna(0).clip(lower=0).to_numpy(), side="right")
+
+    haz = np.clip(df[cols].to_numpy(dtype=float), 1e-12, 1 - 1e-12)[np.arange(len(df)), k]
+    base = np.asarray(baseline, float)
+    prior = 1.0 - np.prod(1.0 - base)
+    z = logit(haz) - logit(base)[k] + logit(prior)
+    p = np.where(t.notna(), 1.0 / (1.0 + np.exp(-z)), np.nan)
+    out = df.copy()
+    out["probability_1"], out["probability_0"] = p, 1.0 - p
+    out["predicted_label"] = np.where(np.isnan(p), np.nan, (p > 0.5).astype(float))
     return out
