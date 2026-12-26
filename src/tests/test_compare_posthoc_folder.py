@@ -80,3 +80,11 @@ def test_binned_curves_read_from_the_same_folder(tmp_path):
     out, _ = compare(tmp_path, axis="case_dt")
     assert np.isfinite(out["table"]["binned_roc_auc_mean_pre"]).all()
     assert not out["missing"]
+
+
+def test_run_files_lists_calibrated_summaries(tmp_path):
+    from src.scripts.compare_DL_models import _run_files
+    run = add(tmp_path, 1, CAL, 0.8)
+    assert len(_run_files(str(run))["post_hoc"]) == 1
+    add(tmp_path, 1, RAW, 0.7)
+    assert len(_run_files(str(run))["post_hoc"]) == 2

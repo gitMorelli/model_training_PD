@@ -341,7 +341,7 @@ def _run_files(run_dir):
         "checkpoints": sorted(rel(p) for p in glob.glob(os.path.join(run_dir, "*.ckpt"))),
         "evaluations": {},
         "post_hoc": sorted(rel(p) for p in glob.glob(os.path.join(
-            run_dir, "evaluation_on_*", "*", "posthoc_analysis", "*", "summary.pkl"))),
+            run_dir, "evaluation_on_*", "*", "posthoc_analysis*", "*", "summary.pkl"))),
     }
     for ev in sorted(glob.glob(os.path.join(run_dir, "evaluation_on_*"))):
         if os.path.isdir(ev):
