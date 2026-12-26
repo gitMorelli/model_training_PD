@@ -29,7 +29,7 @@ A property is a feature column of the stored vectors (one entry of `rep`). In th
 design matrix it can appear in several columns, one per questionnaire / modality
 block ("X_q3|hf_cell_..."); all columns of a unit (the property, or the property in
 one modality) are kept or dropped together and the unit's score is the mean over its
-columns. Context columns ("ctx|...") are always kept.
+columns. Context columns ("ctx|...") and covariates ("cov|...") are always kept.
 """
 import re
 import warnings
@@ -39,6 +39,7 @@ import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
 
+from .covariates import COVARIATE_PREFIX
 from .rows import CONTEXT_PREFIX
 
 FEATURE_PREFIX = "hf_"
@@ -273,9 +274,9 @@ def check_data_driven(spec: Optional[dict]):
 
 
 def property_of(name: str) -> Optional[str]:
-    """Property of a design-matrix column; None for context columns."""
+    """Property of a design-matrix column; None for context columns and covariates."""
     name = str(name)
-    if name.startswith(CONTEXT_PREFIX):
+    if name.startswith((CONTEXT_PREFIX, COVARIATE_PREFIX)):
         return None
     return name.split("|", 1)[1] if "|" in name else name
 

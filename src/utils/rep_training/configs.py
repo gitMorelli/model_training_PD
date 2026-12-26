@@ -29,6 +29,8 @@ from typing import Optional, Tuple
 
 import yaml
 
+from .covariates import COVARIATES
+
 CONFIG_ROOT = Path(__file__).resolve().parents[3] / "configs" / "cross_val"
 
 # Every setting of a run and its default. configs/cross_val/runs/reference_claude.yaml has the same
@@ -45,6 +47,7 @@ RUN_DEFAULTS = {
     "class_col": "diag_park_final1_quest",
     "selected_modalities": ["X", "number", "hand", "hand_sentences_full"],
     "drop_cols": [],
+    "selected_properties": [],
     "rep_dtype": "float32",
     # subjects
     "filter_missing": "last_q",
@@ -113,7 +116,8 @@ RUN_OPTIONS = {
     "importance_group_by": ("prop", "key", "column"),
     "explore_selection.row_level": ("modality", "questionnaire", "subject"),
 }
-_LISTS = {"selected_modalities": None, "drop_cols": None, "eval_splits": ("val", "test")}
+_LISTS = {"selected_modalities": None, "drop_cols": None, "selected_properties": COVARIATES,
+          "eval_splits": ("val", "test")}
 _WINDOWS = ("censor_time", "validation_censor_time", "per_step_censor_time")
 _YEARS = r"\+?\d+(\.\d+)?y"
 _WINDOW = re.compile(rf"pre_diagnosis|all|all_matched|{_YEARS}|({_YEARS})?:({_YEARS})?")

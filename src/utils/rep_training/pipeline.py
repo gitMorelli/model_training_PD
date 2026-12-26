@@ -21,16 +21,19 @@ Preprocessing options (the ``preprocessing`` section of a config):
                    steps above on the original rows only (see search.py)
     n_components : int (capped at n_train - 1 and n_features) or float in (0, 1)
                    for "explained variance" mode
+With covariates (names starting with "cov|"), PCA is fitted on the other columns only.
 """
 from typing import Callable, Optional
 
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.compose import ColumnTransformer
 from sklearn.decomposition import PCA
 from sklearn.impute import KNNImputer, SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
+from .covariates import n_covariate_columns
 from .selection import PropertySelector, data_driven_active
 
 IMPUTERS = (None, "mean", "median", "most_frequent", "zero", "constant", "knn")
@@ -132,22 +135,9 @@ def preprocessing_is_valid(prep: dict) -> Optional[str]:
     return None
 
 
-def build_pipeline(model_name: str, model_params: Optional[dict], prep: dict, seed: int = 42,
-                   model_factory: Optional[Callable] = None,
-                   model_n_jobs: Optional[int] = None,
-                   feature_names=None, feature_selection: Optional[dict] = None) -> Pipeline:
-    """feature_selection: the data-driven settings (selection.py); with any of them
-    active, a PropertySelector on `feature_names` is the first step."""
-    reason = preprocessing_is_valid(prep)
-    if reason:
-        raise ValueError(reason)
-
+def _preprocessing_steps(prep: dict, seed: int) -> list:
+    """NaN-column filter, imputer, scaler, PCA."""
     steps = []
-    if data_driven_active(feature_selection):
-        if feature_names is None:
-            raise ValueError("data-driven feature selection needs the column names")
-        steps.append(("select", PropertySelector(names=feature_names, random_state=seed,
-                                                 **feature_selection)))
     steps.append(("nan_filter", NanColumnFilter(prep.get("max_nan_frac"))))
 
     imp = prep.get("impute")
@@ -168,6 +158,35 @@ def build_pipeline(model_name: str, model_params: Optional[dict], prep: dict, se
 
     if prep.get("use_pca"):
         steps.append(("pca", CappedPCA(prep.get("n_components", 50), random_state=seed)))
+    return steps
+
+
+def build_pipeline(model_name: str, model_params: Optional[dict], prep: dict, seed: int = 42,
+                   model_factory: Optional[Callable] = None,
+                   model_n_jobs: Optional[int] = None,
+                   feature_names=None, feature_selection: Optional[dict] = None) -> Pipeline:
+    """feature_selection: the data-driven settings (selection.py); with any of them
+    active, a PropertySelector on `feature_names` is the first step. The names also tell
+    which columns are covariates (see covariates.py)."""
+    reason = preprocessing_is_valid(prep)
+    if reason:
+        raise ValueError(reason)
+
+    steps = []
+    if data_driven_active(feature_selection):
+        if feature_names is None:
+            raise ValueError("data-driven feature selection needs the column names")
+        steps.append(("select", PropertySelector(names=feature_names, random_state=seed,
+                                                 **feature_selection)))
+    n_cov = n_covariate_columns(feature_names)
+    if n_cov and prep.get("use_pca"):
+        # the covariates are the last columns, also after the selection. They skip the PCA: a few columns among
+        # thousands would disappear from its components
+        steps.append(("prep", ColumnTransformer([
+            ("features", Pipeline(_preprocessing_steps(prep, seed)), slice(0, -n_cov)),
+            ("covariates", Pipeline(_preprocessing_steps({**prep, "use_pca": False}, seed)), slice(-n_cov, None))])))
+    else:
+        steps += _preprocessing_steps(prep, seed)
 
     steps.append((MODEL_STEP, make_model(model_name, model_params, model_factory, model_n_jobs)))
     return Pipeline(steps)
