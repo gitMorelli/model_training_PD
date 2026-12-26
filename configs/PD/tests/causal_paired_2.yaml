@@ -67,7 +67,7 @@ experiment:
   # Pattern matching
   filter_missing: all  # (default: ?) / all, last_q; if all remove only ids with grid_pattern=0000..00 13 times,
                        # if last_q with the first last_q equal to 0
-  censor_time: pre_diagnosis  # (default: ?) / all, all_matched, pre_diagnosis, Xy (e.g. 5y, 10y), +Xy, Xy:+Zy
+  censor_time: +5y  # (default: ?) / all, all_matched, pre_diagnosis, Xy (e.g. 5y, 10y), +Xy, Xy:+Zy
   filter_modality: digit # (default: digit) / digit, text, X
   min_available_steps: null  # (default: null) / e.g. 3: remove (train and val) the subjects with fewer steps than this after the censor_time and filter_modality filters; a removed case takes its controls with it
   time_axis: case # (default: ?) / null, case, control
@@ -177,8 +177,8 @@ experiment:
   # Learning rate scheduling
   ## Initial lr
   lr_decay: 1.0  # (default: 1.0) / (also used for lora_lr_decay) -> decay factor for the learning rate of the backbone layers, if use_opt_groups is true
-  lr_backbone: 1.0e-4 
-  lr_classifier_head: 1.0e-3
+  lr_backbone: 1.0e-5 
+  lr_classifier_head: 1.0e-4
   scale_lr_with_batch_size: false  # (default: false) / if true scales the learning rate with the batch size, if false uses lr_backbone and lr_classifier_head as given
   ## Learning rate scheduling
   lr_scheduling: two_stage  # (default: ?) / options: cosine, two_stage (uses cosine in each stage), step, null

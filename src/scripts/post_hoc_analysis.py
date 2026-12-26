@@ -56,7 +56,7 @@ def main(source_path=None, cfg=None):
         HOME_PATH = "/home/a_morelli/models/model_training_logs/PD/"
         def get_input_folder_path(name):
             if name=="FE":
-                input_file = os.path.join(HOME_PATH, "feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_23")
+                input_file = os.path.join(HOME_PATH, "feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_24")
             elif name=="deep":
                 parallel_run=3
                 version=10
@@ -64,7 +64,7 @@ def main(source_path=None, cfg=None):
                 input_file = os.path.join(HOME_PATH, f"convnext_tiny_model_results/checkpoints{parallel_run_ext}/v_{version}")
                 #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_26")
             return input_file
-        model_type="deep" #FE or "deep"
+        model_type="FE" #FE or "deep"
         params = {
             #input info
             "input_folder":get_input_folder_path(model_type), 

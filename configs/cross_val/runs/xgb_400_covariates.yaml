@@ -1,0 +1,111 @@
+# Settings of src/scripts/t_on_representations_cv.py: all of them, with their default values.
+#
+#   python -u -m src.scripts.t_on_representations_cv --config <name>      # configs/cross_val/runs/<name>.yaml, or a path
+#
+# Copy this file for a new run and change what you need. A setting that is left out takes the default below, also
+# inside a block: to switch something off write null, do not delete the line. Unknown names and values stop the script.
+# "options" lists the accepted values.
+
+# ---- run ----------------------------------------------------------------------------------------------------------
+mode: cv                       # options: cv (search on the training folds, then final fit, tested on val) | holdout (fits holdout_config, no search)
+resume_dir: /home/a_morelli/models/model_training_logs/PD/feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_24
+seed: 42                       # folds, class balancing, random parts of the preprocessing, debug subsample
+n_jobs: 4                      # parallel fits in the search, threads of the final fit. Keep it <= --cpus-per-task (also --num_workers)
+
+# ---- input data ---------------------------------------------------------------------------------------------------
+problem: PD                    # selects the list of subjects. The feature / representation files exist only for PD
+type_of_repr: feature          # options: feature (handwriting features) | representation (vectors of a DL encoder)
+model: shards                  # feature: shards (current file) | dataloader (old file). representation: a name of get_representation_file_path, e.g. convnext_tiny_all_windows
+class_col: diag_park_final1_quest  # column with the label
+selected_modalities: [X, number, hand, hand_sentences_full]  # options: X | number (digits in order) | number_random | hand (text) | hand_sentences_full. Only for the features of shards
+selected_properties: [etudegp, profq2, lateralite, relative_age, age_q*]
+drop_cols: []                  # feature columns to drop by their ending, e.g. [median] drops every *_median
+rep_dtype: float32             # options: float32 | float64 (twice the memory)
+
+# ---- subjects -----------------------------------------------------------------------------------------------------
+filter_missing: last_q         # options: last_q (the subject and her case need at least one questionnaire up to last_avail_q) | all (at any time)
+grouped: false                 # true: remove the controls who are cases too (they got PD later)
+balanced_data: false           # true: keep only balancing_factor controls per case in train
+balance_validation: false      # true: the same in val
+balancing_factor: 3            # controls kept per case, used only if one of the two above is true
+min_available_steps: null      # e.g. 3: remove from all splits the subjects with fewer questionnaires than this in the training window (censor_time); a removed case takes her controls with her
+
+# ---- time windows (years from the diagnosis of the case) ----------------------------------------------------------
+# options: pre_diagnosis (up to diagnosis) | all_matched (everything) | "5y" (up to 5 years before) | "+5y" (up to 5 years after) | "10y:+2y" (from 10 before to 2 after; either side can be empty)
+censor_time: +5y             # training rows
+validation_censor_time: pre_diagnosis  # held-out folds, val and test
+per_step_censor_time: all_matched      # per_step_predictions.csv
+
+# ---- pattern sampler: which questionnaires a training row has -----------------------------------------------------
+mask_features: true            # false: only the time windows are applied, without the sampler (no copies, no matching, no filter modality)
+time_axis: case                # options: case (date of the subject's own questionnaire) | control (date of the same questionnaire of the case) | null (no sampler, no copies)
+filter_modality: digit_ordered # a questionnaire counts only if it has this modality. options: digit (number_random) | digit_ordered (number) | text (hand) | X | sent (hand_sentences_full)
+case_pattern_matching: random_controls  # training rows of a case. options: random_controls (one copy per control, with the questionnaires of that control) | paired_control (same as random_controls here) | own (her own questionnaires) | null (no sampler)
+copies_per_person: 3           # number of copies per case: the first N controls. null = all the controls, 0 = no copies
+copy_col: copy                 # name of the column with the copy number (0 = original)
+match_modality_pattern: true  # true: in the training rows, hide the modalities that the subject whose questionnaires are used does not share with the case, so that missing modalities do not tell the classes apart
+legacy_pattern_sampling: false # true: val uses only the questionnaires shared with the case, as in old runs
+
+# ---- search (mode: cv) --------------------------------------------------------------------------------------------
+selected_model: xgb            # options: xgb | logreg | rf | dt (grid in model_params/) | lgbm | gbm | mlp | svm (write a grid first; gbm, mlp and svm also need impute)
+search_space_config: xgb_concat  # configs/cross_val/search_spaces/<name>.yaml or a path (also --search_space). It must be for selected_model
+n_splits: 5                    # folds, grouped by person
+n_repeats: 1                   # > 1: repeat the k-fold with other splits, for a steadier ranking (n times slower)
+select_by: mean_pr_auc         # options: mean_pr_auc (mean of the folds) | pooled_pr_auc (all the held-out predictions together)
+person_sep: "_"                # XXX_YY -> person XXX: the same woman is never in two folds
+
+# ---- feature selection (same settings for every configuration; null = off) ----------------------------------------
+feature_selection:
+  by_name:                     # applied once when loading, does not look at the data. null = keep all
+    groups: null               # options: [generic, pd]
+    families: null             # options: [allograph, contour, gradient, layout, region, slant, texture, topology]
+    include: null              # feature names, e.g. [pd_pdad, zones] (registry of src/utils/handwriting_features). It replaces groups and families
+    exclude: null              # feature names to remove, e.g. [trends]
+    keep_unmatched: false      # true: keep the columns that no registered feature produces (e.g. hf_status)
+    prefix: hf_                # start of the names of the feature columns
+    per_modality: null         # more rules for one modality, e.g. {number: {groups: [pd]}}
+  data_driven:                 # fitted on the training rows of every fold. null = off
+    drop_constant: true        # drop the properties without variation
+    max_corr: 0.95             # between 0 and 1: of two properties more correlated than this keep one. null = off
+    top_k: 400                 # keep the k properties that best separate the classes; a number between 0 and 1 is a fraction. null = all
+    unit: modality_property    # options: property (kept or dropped in all the modalities) | modality_property (each modality separately; becomes property with row_level modality or combine mean)
+    corr_values: 100000        # values sampled to estimate the correlations; more = slower and more precise
+
+# ---- single configuration (mode: holdout) -------------------------------------------------------------------------
+# The settings of search_spaces/reference_claude.yaml (explained there), with one value each instead of a list
+holdout_config:
+  data: {row_level: subject, combine: concat, add_context: false}
+  preprocessing:
+    max_nan_frac: 0.95
+    impute: null
+    fill_value: null
+    knn_neighbors: 5
+    add_indicator: false
+    scale: true
+    use_pca: false
+    n_components: 50
+    fit_preprocessing_on: all
+  training: {train_on: copies, row_weighting: subject}
+  aggregation: {method: mean, threshold: 0.5}
+  model_params: {}             # e.g. {max_depth: 3}. What is left out comes from BEST_MODEL_GRIDS (src/utils/training_utils/prepare_parameters.py), which has xgb, logreg, rf and dt
+
+# ---- predictions and importance of the final model ----------------------------------------------------------------
+eval_splits: [val]             # options: val, test. Splits with saved predictions (evaluation_on_<split>/)
+per_step_mode: cumulative      # options: cumulative (step q uses the questionnaires up to q) | step (only q)
+importance: false              # true: permutation importance on val, measured as loss of PR-AUC (slow)
+importance_group_by: prop      # shuffled together. options: prop (a feature in all its columns) | key (a modality and questionnaire) | column
+importance_repeats: 10         # shuffles per group
+
+# ---- count what the feature-selection options keep, without training ----------------------------------------------
+explore_selection:
+  enabled: false               # true: only this, no training (also --explore_selection [folder])
+  config_dir: configs/feature_selection  # one YAML file per option to compare
+  row_level: modality          # rows used by the options that do not set their own. options: modality | questionnaire | subject
+
+# ---- quick test on part of the data -------------------------------------------------------------------------------
+debug:
+  enabled: false               # true: run everything on a sample (also --debug). Results go to debug_cv_<model>/
+  frac_persons: 0.2            # share of the persons kept in every split
+  n_splits: 2                  # replaces n_splits
+  max_configs: 6               # configurations tried
+  importance: false            # false: no importance in the test, even if it is on above

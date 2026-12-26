@@ -199,7 +199,7 @@ experiment:
   num_epochs: 400
   max_steps: -1  # N or -1
   ## Early stopping and checkpointing
-  patience: 50  # Always in epochs (even with fractional validation steps -> real patience will be 1/val_check_interval * patience)
+  patience: 400  # Always in epochs (even with fractional validation steps -> real patience will be 1/val_check_interval * patience)
   stopping_metric: val_at/pr_auc_mean_smooth  # (default: ?)/ 
   #options: val/pr_auc, val/loss, val/roc_auc, val/f1, val/mcc, val/accuracy; add _smooth (e.g. val/pr_auc_smooth) to select and stop on the mean of the last smoothing_window validation checks
   #options if aggregating on horizons: val_at/pr_auc_mean_smooth, val_at/roc_auc_mean_smooth, 

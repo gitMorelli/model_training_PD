@@ -19,5 +19,5 @@ export KMP_DUPLICATE_LIB_OK=TRUE
 HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 cd $HOME_DIR
 $ENV_PYTHON -u -m src.scripts.t_on_representations_cv \
-    --config $HOME_DIR/configs/cross_val/runs/xgb_updated.yaml \
+    --config $HOME_DIR/configs/cross_val/runs/xgb_updated_covariates.yaml \
     --num_workers 6
