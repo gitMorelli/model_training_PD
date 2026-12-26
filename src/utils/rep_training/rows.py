@@ -29,6 +29,9 @@ time (see aggregation.py), so every subject is still scored.
 single model has to treat a digit block from q3 and a text block from q11 as
 exchangeable samples.
 
+``RowLayout.covariates`` appends the covariates (see covariates.py) as the last
+columns, at every row level.
+
 Augmented copies: an optional ``copy`` column (0 = original missing pattern,
 1..k = the same subject with other steps missing) gives one subject-level row per
 (subject, copy). Copies keep the subject_id, so they share their subject's fold.
@@ -46,6 +49,8 @@ import warnings
 
 import numpy as np
 import pandas as pd
+
+from .covariates import Covariates
 
 ROW_LEVELS = ("subject", "questionnaire", "modality")
 VALID_COMBINE = {
@@ -82,6 +87,7 @@ class RowLayout:
     qs: list
     D: int
     prop_names: np.ndarray
+    covariates: Optional[Covariates] = None    # selected_properties, see covariates.py
 
     @classmethod
     def from_df(cls, df: pd.DataFrame, prop_names: Optional[Sequence] = None) -> "RowLayout":
@@ -461,6 +467,13 @@ def build_rows(df: pd.DataFrame, layout: RowLayout, row_level: str = "subject",
         names = np.concatenate(ctx_names)
     elif add_context and verbose:
         print("[rows] add_context has no effect at the subject level")
+
+    if layout.covariates is not None:
+        present = ~np.isnan(T).all(axis=(2, 3)) if layout.covariates.steps else None
+        q_pos = None if row_level == "subject" else pd.Index(qs).get_indexer(q_col)
+        C, nm = layout.covariates.matrix(uids, qs, present, combine, row_s, q_pos)
+        X = np.concatenate([X, C.astype(X.dtype)], axis=1)
+        names = np.concatenate([names, nm])
 
     subj = subj.copy()
     subj["n_rows"] = np.bincount(s_of_inst[row_s], minlength=len(subj))

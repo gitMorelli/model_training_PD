@@ -37,6 +37,7 @@ from src.utils.rep_training import (RowLayout, copy_summary, cross_validate_sear
                                     fit_and_evaluate, subject_permutation_importance,
                                     subsample_persons)
 from src.utils.rep_training.configs import load_run_config, load_search_space, save_run_config, save_used_configs
+from src.utils.rep_training.covariates import load_covariates
 from src.utils.rep_training.data import (load_long_df, next_version_dir, prepare_window_df, save_pickle,
                                          write_sampler_log)
 from src.utils.rep_training.explore import (explore_feature_selection, load_selection_options,
@@ -104,6 +105,7 @@ def main():
         raise ValueError("the training and final validation windows must both contain data")
     df = pd.concat([train_df, validation_df[validation_df["split"] == "val"]], ignore_index=True)
     layout = RowLayout.from_df(raw_df, prop_names)
+    layout.covariates = load_covariates(params, verbose=VERBOSE)     # selected_properties: extra columns in every design matrix
     print(f"----- > data ready in {time.time() - start:.1f}s", flush=True)
 
     resume_dir = params.get("resume_dir")

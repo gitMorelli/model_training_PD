@@ -11,6 +11,7 @@ group_by
              columns form a single "context" group
     "key"    one group per block (the part before "|"), e.g. digit_original_q3
     "column" every column alone
+With "prop" and "key" every covariate is one group, e.g. "cov|age_q*".
 """
 from typing import Optional
 
@@ -20,6 +21,7 @@ from joblib import Parallel, delayed
 from sklearn.metrics import average_precision_score, roc_auc_score
 
 from .aggregation import aggregate_to_subject
+from .covariates import COVARIATE_PREFIX, covariate_of
 from .pipeline import predict_positive_proba
 from .rows import CONTEXT_PREFIX, RowSet
 
@@ -32,6 +34,8 @@ def column_groups(names, group_by: str = "prop") -> dict:
         n = str(n)
         if n.startswith(CONTEXT_PREFIX):
             g = "context"
+        elif n.startswith(COVARIATE_PREFIX) and group_by in ("prop", "key"):
+            g = covariate_of(n)
         elif group_by == "prop":
             g = n.split("|", 1)[1] if "|" in n else n
         elif group_by == "key":

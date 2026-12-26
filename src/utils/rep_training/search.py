@@ -496,6 +496,8 @@ def cross_validate_search(
         if fold_eval is not None:
             meta["fold_eval_fingerprint"] = data_fingerprint(fold_eval, id_col, copy_col, class_col)
             meta["layout"] = {"qs": list(layout.qs), "modalities": list(layout.modalities)}
+        if layout.covariates is not None:
+            meta["covariates"] = layout.covariates.fingerprint()
         resumed = ckpt.check_or_write_meta(meta)
         ckpt.check_or_write_folds(folds)
         if resumed:

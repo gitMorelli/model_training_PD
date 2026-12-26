@@ -157,6 +157,21 @@ run, applies every option of `configs/feature_selection/` (one YAML file each)
 to the training split (copy 0), and writes `summary.txt`, `summary.csv` and
 `details/<option>.csv` to `<features folder>/feature_selection/v_N/`. No training.
 
+## Covariates
+
+`selected_properties` in the run file adds the covariates of the DL models (`covariates.py`):
+`etudegp`, `profq2`, `lateralite` (one-hot), `relative_age`, and per questionnaire `age_q*`,
+`case_dt_dateq*`. They are the last columns of the design matrix (`cov|...`), at every row level:
+
+* subject level: one column per value; the per-questionnaire ones have a column per
+  questionnaire with `concat`, their mean over the questionnaires of the row with `mod` / `mean`;
+* questionnaire / modality level: the per-questionnaire ones have the value at the row's questionnaire;
+* a per-questionnaire value is missing where the row has no data (pattern copies, time windows).
+
+Feature selection keeps them all and PCA is fitted without them. The NaN-column filter, the
+imputer and the scaler treat them like the features. In the permutation importance (`prop`, `key`)
+each covariate is one group. A resume with other covariates is refused.
+
 ## Run and search-space configs
 
 `configs/cross_val/runs/<name>.yaml` has the settings of the script (`--config <name>`);

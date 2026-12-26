@@ -19,6 +19,7 @@ model: shards                  # feature: shards (current file) | dataloader (ol
 class_col: diag_park_final1_quest  # column with the label
 selected_modalities: [X, number, hand, hand_sentences_full]  # options: X | number (digits in order) | number_random | hand (text) | hand_sentences_full. Only for the features of shards
 drop_cols: []                  # feature columns to drop by their ending, e.g. [median] drops every *_median
+selected_properties: []        # covariates added to the features, as in the DL models. options: etudegp | profq2 | lateralite | relative_age | age_q* | case_dt_dateq* (years from the diagnosis of the case: not known for a new person). Never dropped by the feature selection. [] = none
 rep_dtype: float32             # options: float32 | float64 (twice the memory)
 
 # ---- subjects -----------------------------------------------------------------------------------------------------
