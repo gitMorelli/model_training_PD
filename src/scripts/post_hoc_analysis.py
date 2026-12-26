@@ -58,20 +58,20 @@ def main(source_path=None, cfg=None):
             if name=="FE":
                 input_file = os.path.join(HOME_PATH, "feature_extraction/from_shards/09-12-26/trained_models/cv_xgb/v_23")
             elif name=="deep":
-                parallel_run=3
-                version=11
+                parallel_run=4
+                version=6
                 parallel_run_ext = f"_{parallel_run}" if parallel_run>1 else ""
                 input_file = os.path.join(HOME_PATH, f"convnext_tiny_model_results/checkpoints{parallel_run_ext}/v_{version}")
                 #input_file = os.path.join(HOME_PATH, "convnext_tiny_model_results/checkpoints/v_26")
             return input_file
-        model_type="FE" #or "deep"
+        model_type="deep" #FE or "deep"
         params = {
             #input info
             "input_folder":get_input_folder_path(model_type), 
             "per_modality": ['X_window+digit_window+text_window'],#['X_window+digit_window+text_window'], #["all_combinations"]
             #,'X_window','digit_window','text_window'
             "per_censoring" : [-5,-3,-1,0,5,'inf'],#pre, all, * (if * it will repeat results on all censoring options) 
-            "time_axis": "case_dt",#"case_dt", # "case_dt", "censoring_dt", "age"
+            "time_axis": "censoring_dt",#"case_dt", # "case_dt", "censoring_dt", "age"
             "thresholds" : {
                 'youden': None,
                 'target_sensitivity':0.9,

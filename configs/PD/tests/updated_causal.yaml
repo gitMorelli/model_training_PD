@@ -70,7 +70,7 @@ experiment:
   censor_time: all  # (default: ?) / all, all_matched, pre_diagnosis, Xy (e.g. 5y, 10y), +Xy, Xy:+Zy
   filter_modality: digit # (default: digit) / digit, text, X
   min_available_steps: null  # (default: null) / e.g. 3: remove (train and val) the subjects with fewer steps than this after the censor_time and filter_modality filters; a removed case takes its controls with it
-  time_axis: case # (default: ?) / null, case, censoring_dt, age
+  time_axis: control # (default: ?) / null, case, control
   case_pattern_matching: random_controls # (default: ?) / random_controls, paired_control
   match_modality_pattern: true # (default: ?) / if true, the model will match the modality pattern of the training data
   match_num_chunks: true # (default: ?) / if true, the model will match the number of chunks of the training data

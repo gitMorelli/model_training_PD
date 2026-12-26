@@ -1,19 +1,22 @@
-# Matched risk model on saved representations (matched_training: risk). Based on comparison_DL/convnext_tiny/causal.yaml
+# This gives the general structure for the config and all the keys you can use with their default values 
+# and a description
 experiment:
   # Seed
   seed: 42
 
   # Problem definition
   problem: PD  # handedness, PD (default: PD)
-  from_representation_file: convnext_tiny_all_windows 
+  from_representation_file: null # (default: null) / path/to/representation_file.pkl ; 
+  # often used: convnext_tiny_all_patches_third, convnext_tiny_all_windows, clip_vit_all_windows, 
+  #convencoder_128_all_windows, convencoder_128_8x8_all_windows, convencoder_32_all_patches
 
   # Debugging
   debug: false #true, false (default: False)
   debugging_callbacks: true # (defaut: ?)
   fast_dev_run: false  # (default: False) / can be false, null or true; false and null have the same behavior
   pass_example_input_array: false # (default: False) / if true the example_input_array is passed to the model for building the graph
-  prior_monitor: false
-  save_sequence_patterns: false
+  prior_monitor: true # (default: false) / if true the prior monitor is used to monitor the prior distribution of the model
+  save_sequence_patterns: true #(default: true) / if true the sequence patterns used during training are saved for inspection of shortcut learning
   force_deterministic_sampling: false # (default: false) / if true the sampling of the data is deterministic, if false it is random
 
   # Logging
@@ -22,32 +25,32 @@ experiment:
   # val and align are set automatically: to null if pre_training is not active and PD; to 0.3 and true if problem == handedness
   min_window_steps: 50 # (default: ?) / ?
   val_at_horizons: [1, 3, 5] # (default: null) / log the pr_auc for the specified horizons, null for not logging these
-  tensorboard_example_batches: 0  # batches shown in tensorboard (images and variables) for train and val; 0 for none. 2 by default
+  tensorboard_example_batches: 2  # batches shown in tensorboard (images and variables) for train and val; 0 for none. 2 by default
+  tensorboard_example_subjects: 4  # subjects shown per batch, cases first up to half of them. 4 by default
 
   # Training modality
-  grouped: false  # not used any more: see matched_training
-  matched_training: risk  # null | classifier | risk: each case is compared only with the controls of her own set
-  matched_sets_per_batch: 8  # sets in a batch (batch_size is not used)
-  matched_controls_per_case: 5  # controls per set in an epoch, rotating over the epochs; null = all
+  grouped: false  # (default: False) / if true I have all elements from the same case-control group in the batch and train to distinguish the case from the controls
   pre_training: false  # (default: False) / if true the model is pre-trained on the synthetic images
   cross_sectional_train: false  # (default: False) / if true the model is trained on single images, not sequences
-  risk_model: true  # set by matched_training: risk
+  risk_model: false  # (default: false) / if true the model is trained to predict the risk of developing
 
   # Synthetic pre-training specific
   synthetic: null  # (default: null) / ALL_SYNTHETIC_TRANSFORMS or null (defines the transforms used in synthetic pre-training)
 
+  # Group analysis specific
+  bce_aux_weight: 0.3  # (default: ?) / weight for the BCE loss on the auxiliary output (the one that predicts the case-control group)
 
   # Covariates
-  selected_properties: []  # the matching variables (etudegp, profq2, relative_age) cancel out inside a set
+  selected_properties: [] #['etudegp', 'profq2', 'lateralite', 'relative_age', 'case_dt_dateq*']  #(default: []) / ['etudegp', 'profq2', 'lateralite', 'relative_age', 'case_dt_dateq*']; null or [] means no conditioning on covariates
   global_fusion: both  # (default: late) / early, late, both
 
   #Input modality
-  data_modality_name: window_3x_2d_1t  
+  data_modality_name: window_3x_2d_1t  # (default: ?) / often used: window_3x_2d_1t,all_windows,patch_view_window_like, all_patches_third
   use_grid: true # (default: True) / loads the num from the grid pattern files 
 
   # Loss options
   label_smoothing: 0.0  # (default: 0.0) / 0.0 = no smoothing // 0.1, 0.2, 0.3, 0.4, 0.5; if set to x != 0 -> num_classes=2 and crossentropy is used
-  use_balanced_weights: false # (default: ?) / if true uses balanced weights for the loss function, else uses standard weights
+  use_balanced_weights: true # (default: ?) / if true uses balanced weights for the loss function, else uses standard weights
   loss_name: standard  # (default: standard) / standard or silent
   num_classes: 1  # (default: 1) / 1 for BCE loss, 2 for crossentropy
   ## silent loss specific
@@ -64,11 +67,11 @@ experiment:
   # Pattern matching
   filter_missing: all  # (default: ?) / all, last_q; if all remove only ids with grid_pattern=0000..00 13 times,
                        # if last_q with the first last_q equal to 0
-  censor_time: pre_diagnosis  # (default: ?) / all, all_matched, pre_diagnosis, Xy (e.g. 5y, 10y), +Xy, Xy:+Zy, risk_censoring (for risk models)
+  censor_time: all  # (default: ?) / all, all_matched, pre_diagnosis, Xy (e.g. 5y, 10y), +Xy, Xy:+Zy
   filter_modality: digit # (default: digit) / digit, text, X
   min_available_steps: null  # (default: null) / e.g. 3: remove (train and val) the subjects with fewer steps than this after the censor_time and filter_modality filters; a removed case takes its controls with it
-  time_axis: case # (default: ?) / null, case, censoring_dt, age
-  case_pattern_matching: random_controls # (default: ?) / random_controls, paired_control
+  time_axis: case # (default: ?) / null, case, control
+  case_pattern_matching: paired_control # (default: ?) / random_controls, paired_control
   match_modality_pattern: true # (default: ?) / if true, the model will match the modality pattern of the training data
   match_num_chunks: true # (default: ?) / if true, the model will match the number of chunks of the training data
   val_own_chunks: true  # (default: true) / true: in validation every subject keeps its own usable chunks, the matching with the case is for training only; 
@@ -82,23 +85,20 @@ experiment:
   
   # Causal model specific parameters
   ## averaging approach
-  step_time_weighting: null   # null = off (the default)
-  step_weight_max_years: null       # null = use the whole sequence; eg 15
-  step_weight_last_gap: null     # years the last questionnaire stays the current one; eg 2
+  step_time_weighting: interval   # null = off (the default)
+  step_weight_max_years: null      # null = use the whole sequence
+  step_weight_last_gap: 2         # years the last questionnaire stays the current one
   ## window approach
   step_label_window: null #if observations is more than step_label_window distance from diagnosis -> put to 0
-  risk_columns: [risk_dt_dateq*]
-  manage_cases_selected_as_controls: convert  # the controls who got PD later stay controls
-  risk_interval_cuts: [2, 5, 10, 15]  # years before diagnosis: one score per interval, the last is 15y+
-  risk_horizon: 5  # one of the cuts: probability_1 is the risk within it
-  risk_eval_horizons: [5, 10]
-  step_label_ignore_band: 0 #default 0; leaves out of the loss the case steps just beyond step_label_window
+  step_label_ignore_band: null #default 0; leaves out of the loss the case steps just beyond step_label_window
   step_label_pos_weight: null #overrides pos_weight, which otherwise still comes from the subject counts
   # Note: these are only used with models that give per_step predictions. Set all to null if not using these 
 
   # Vision encoder
-  model: convnext_tiny  
-  custom_pre_trained_weights_name: null  
+  model: convnext_tiny  # (default: ?) / Often used: convnext_tiny, resnet18, clip-vit-large-patch14-un
+  # ConvEncoder_dae_128_8x8, ConvEncoder_dae_128, ConvEncoder_dae_32
+  custom_pre_trained_weights_name: null  # (default: null) / custom pre-trained weight files to load
+  #options: null, pre_trained_E3N_convnext_tiny_window_1, pre_trained_E3N_resnet18, pre_trained_E3N_resnet50, pre_trained_E3N_custom_window
   pretrained: true  # (default: true) / e.g. for resnet if true loads the imagenet weights for the backbone, if false loads the backbone with random weights
 
   # Joint model definition
@@ -117,8 +117,8 @@ experiment:
       #intra_kwargs: {dropout: 0.4}
       inter: attention # (default: ?) / pooling method for inter-modality aggregation; mean, max, lse, attention, pma, transformer, concat
       #inter_kwargs: {dropout: 0.4}
-      modality_dropout: 0 # (default: ?) / dropout applied to the modality tokens before the inter-modality attention layer, 0.0 for no dropout
-      view_dropout: 0 # (default: ?) / dropout applied to the view tokens before the intra-modality attention layer, 0.0 for no dropout
+      modality_dropout: 0.0 # (default: ?) / dropout applied to the modality tokens before the inter-modality attention layer, 0.0 for no dropout
+      view_dropout: 0.0 # (default: ?) / dropout applied to the view tokens before the intra-modality attention layer, 0.0 for no dropout
       dropout_level: subject # (default: ?) / ?
       view_pos: true  # (default: true) / if true uses a positional embedding (modality + order in modality)
       modality_emb: true  # (default: true) / if true uses a learned embedding per modality (added to views in flat mode, to the modality tokens in hierarchical mode)
@@ -177,16 +177,16 @@ experiment:
   # Learning rate scheduling
   ## Initial lr
   lr_decay: 1.0  # (default: 1.0) / (also used for lora_lr_decay) -> decay factor for the learning rate of the backbone layers, if use_opt_groups is true
-  lr_backbone: 1.0e-5
-  lr_classifier_head: 1.0e-4
+  lr_backbone: 5.0e-5 
+  lr_classifier_head: 5.0e-4
   scale_lr_with_batch_size: false  # (default: false) / if true scales the learning rate with the batch size, if false uses lr_backbone and lr_classifier_head as given
   ## Learning rate scheduling
   lr_scheduling: cosine  # (default: ?) / options: cosine, two_stage (uses cosine in each stage), step, null
   warmup_fraction: 0.05  # ~5% of total steps as warmup (linear)
   ### Cosine specific
-  eta_min_cosine: 1.0e-6  # the timm-style convention (base/100)
+  eta_min_cosine: 1.0e-7  # the timm-style convention (base/100)
   ### Two step scheduling specific
-  stage1_fraction: 0.1  # (default: ?) / fraction of the total training time for the first stage
+  stage1_fraction: 0.2  # (default: ?) / fraction of the total training time for the first stage
   stage1_lr_names: [lr_head] # (default: ?) / list of learning rate names to be used in the first stage
 
   # Other hyperparameters
@@ -194,15 +194,18 @@ experiment:
   weight_decay: 0.01  # 1e-5 - 1e-8 (swin fine-tuning), 1e-2 (resnet fine-tuning), 0.05 (resnet from scratch)
   ## Batches
   batch_size: 16
-  accumulate_grad_batches: 1
+  accumulate_grad_batches: 4  # (default: ?) / effective batch = batch_size * accumulate_grad_batches, 1 for no accumulation
   ## Epochs
-  num_epochs: 100
+  num_epochs: 400
   max_steps: -1  # N or -1
   ## Early stopping and checkpointing
-  patience: 20  # Always in epochs (even with fractional validation steps -> real patience will be 1/val_check_interval * patience)
-  stopping_metric: val_set/auc_smooth  # P(case scores above a control of her set), all the questionnaires. Also val_set_5-10y/auc_smooth, ...
-  smoothing_window: 5
-  save_top_k: 3
+  patience: 50  # Always in epochs (even with fractional validation steps -> real patience will be 1/val_check_interval * patience)
+  stopping_metric: val_at/pr_auc_mean_smooth  # (default: ?)/ 
+  #options: val/pr_auc, val/loss, val/roc_auc, val/f1, val/mcc, val/accuracy; add _smooth (e.g. val/pr_auc_smooth) to select and stop on the mean of the last smoothing_window validation checks
+  #options if aggregating on horizons: val_at/pr_auc_mean_smooth, val_at/roc_auc_mean_smooth, 
+  #options if risk loss: val_h5/roc_auc_smooth val/pr_auc val_h10/pr_auc, val_subject/pr_auc, ..
+  smoothing_window: 3  # validation checks averaged by a *_smooth stopping_metric (~1 epoch with val_check_interval 0.3)
+  save_top_k: 3  # best checkpoints kept (by stopping_metric); exp_params['best_checkpoint'] records the best one
   ## Training precision
   precision: bf16-mixed  # 16-mixed, bf16-mixed, null; AMP: autocast + GradScaler handled for you
                          # bf16 needs Ampere or newer (A100, H100, RTX 30xx/40xx)

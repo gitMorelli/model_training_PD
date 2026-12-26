@@ -2788,6 +2788,101 @@ def prepare_age_datasets():
     return df_w_times
 
 
+# MARK: test censoring_dt, case_dt
+def test_censoring_case_dt():
+    from src.utils.data_loading import return_dt_path, return_age_path, return_censoring_dt_path
+    source_folder = "/home/a_morelli/datasets/id_lists/"
+    path_training_set = os.path.join(source_folder, "PD_training_set_20_07_26.parquet")
+    path_dt = return_dt_path(path_training_set)
+    case_dt_df = pd.read_parquet(path_dt)
+    path_censoring_dt = return_censoring_dt_path(path_training_set)
+    censoring_dt_df = pd.read_parquet(path_censoring_dt)
+
+    #_show_columns(case_dt_df)
+    #_show_columns(censoring_dt_df)
+    label_column = 'diag_park_final1_quest'
+    case_control_column = 'case_control'
+
+    #select the unique_ids where case_control==1 and diag_park_final1_quest==1in both dataframes, check they are the same and print the number of unique_ids
+    case_dt_cases = case_dt_df[(case_dt_df[case_control_column] == 1) & (case_dt_df[label_column] == 1)]['unique_id'].unique()
+    censoring_dt_cases = censoring_dt_df[(censoring_dt_df[case_control_column] == 1) & (censoring_dt_df[label_column] == 1)]['unique_id'].unique()
+    assert set(case_dt_cases) == set(censoring_dt_cases), "Case unique_ids do not match between case_dt and censoring_dt dataframes"
+    print(f"Number of unique_ids with case_control==1 and diag_park_final1_quest==1: {len(case_dt_cases)}") 
+    PD_cases_ids  = set(case_dt_cases)
+
+    #do the same for case_control==0 and diag_park_final1_quest==1
+    case_dt_controls = case_dt_df[(case_dt_df[case_control_column] == 0) & (case_dt_df[label_column] == 1)]['unique_id'].unique()
+    censoring_dt_controls = censoring_dt_df[(censoring_dt_df[case_control_column] == 0) & (censoring_dt_df[label_column] == 1)]['unique_id'].unique()
+    assert set(case_dt_controls) == set(censoring_dt_controls), "Cases selected as control unique_ids do not match between case_dt and censoring_dt dataframes"
+    print(f"Number of unique_ids with case_control==0 and diag_park_final1_quest==1: {len(case_dt_controls)}") 
+    PD_cases_as_controls_ids  = set(case_dt_controls) 
+
+    #repeat the same for case_control==0 and diag_park_final1_quest==0
+    case_dt_negatives = case_dt_df[(case_dt_df[case_control_column] == 0) & (case_dt_df[label_column] == 0)]['unique_id'].unique()
+    censoring_dt_negatives = censoring_dt_df[(censoring_dt_df[case_control_column] == 0) & (censoring_dt_df[label_column] == 0)]['unique_id'].unique()
+    assert set(case_dt_negatives) == set(censoring_dt_negatives), "Negative unique_ids do not match between case_dt and censoring_dt dataframes"
+    print(f"Number of unique_ids with case_control==0 and diag_park_final1_quest==0: {len(case_dt_negatives)}") 
+    PD_negatives_ids  = set(case_dt_negatives) 
+
+    case_dt_columns = [f'case_dt_dateq{i}' for i in range(1, 14)]
+    censoring_dt_columns = [f'censoring_dt_dateq{i}' for i in range(1, 14)]
+
+    def melt(df, case_dt_columns, prefix='case_dt_dateq'):
+
+        long_df = df.melt(
+            id_vars='unique_id',
+            value_vars=case_dt_columns,
+            var_name='q',
+            value_name='time',
+        )
+
+        long_df['q'] = long_df['q'].str.removeprefix(prefix).astype(int)
+        long_df = long_df.sort_values(['unique_id', 'q'], ignore_index=True)
+
+        return long_df
+
+    case_dt_melted= melt(case_dt_df, case_dt_columns, prefix='case_dt_dateq')
+    censoring_dt_melted = melt(censoring_dt_df, censoring_dt_columns, prefix='censoring_dt_dateq')
+    censoring_dt_melted['time'] = -censoring_dt_melted['time']
+
+    #get the count of unique rows
+    num_unique_case_dt = case_dt_melted.drop_duplicates(subset=['unique_id', 'q']).shape[0]
+    num_unique_censoring_dt = censoring_dt_melted.drop_duplicates(subset=['unique_id', 'q']).shape[0]
+    print(f"Number of unique rows in case_dt_melted: {num_unique_case_dt}")
+    print(f"Number of unique rows in censoring_dt_melted: {num_unique_censoring_dt}")
+    difference_dt = case_dt_melted.merge(censoring_dt_melted, on=['unique_id', 'q'], suffixes=('_case_dt', '_censoring_dt'))
+    difference_dt['time_difference'] = difference_dt['time_case_dt'] - difference_dt['time_censoring_dt']
+    #get number of unique rows after
+    num_unique_difference_dt = difference_dt.drop_duplicates(subset=['unique_id', 'q']).shape[0]
+    print(f"Number of unique rows in difference_dt: {num_unique_difference_dt}")
+
+
+    def check_time_difference(difference_dt_source, case_dt_melted_source, censoring_dt_melted_source, unique_ids, q='5'):
+        difference_dt = difference_dt_source[difference_dt_source['unique_id'].isin(unique_ids)]
+        case_dt_melted = case_dt_melted_source[case_dt_melted_source['unique_id'].isin(unique_ids)]
+        censoring_dt_melted = censoring_dt_melted_source[censoring_dt_melted_source['unique_id'].isin(unique_ids)]
+
+        #describe the time_difference column
+        print("Time difference statistics:")
+        print(difference_dt['time_difference'].describe())
+
+        print("Time_case_dt statistics at q={}:".format(q))
+        print(case_dt_melted[case_dt_melted['q'] == int(q)]['time'].describe())
+        print("Time_censoring_dt statistics at q={}:".format(q))
+        print(censoring_dt_melted[censoring_dt_melted['q'] == int(q)]['time'].describe())
+        print("Time_difference statistics at q={}:".format(q))
+        #print(difference_dt[difference_dt['q'] == int(q)]['time difference'].describe())
+        print("-"*100)
+
+    print("checking time differences for PD cases:")
+    check_time_difference(difference_dt, case_dt_melted, censoring_dt_melted, PD_cases_ids, q='5')
+
+    print("checking time differences for PD cases as controls:")
+    check_time_difference(difference_dt, case_dt_melted, censoring_dt_melted,PD_cases_as_controls_ids, q='5')
+
+    print("checking time differences for PD negatives:")
+    check_time_difference(difference_dt, case_dt_melted, censoring_dt_melted, PD_negatives_ids, q='5')
+
 # MARK: estimate average number of frames per subject
 def estimate_average_frames_per_subject(batch_size=32, num_batches=10):
     exp_params = {}
@@ -3062,6 +3157,7 @@ if __name__ == "__main__":
     #predict_from_sequence_patterns_train_epoch0()
     #inspect_risk_dt_df()
     #test_val_at()
-    reset_progress()
-    check_comparison_status()
+    #reset_progress()
+    #check_comparison_status()
     #open_exp_parameters()
+    test_censoring_case_dt()

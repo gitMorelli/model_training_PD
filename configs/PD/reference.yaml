@@ -29,10 +29,19 @@ experiment:
   tensorboard_example_subjects: 4  # subjects shown per batch, cases first up to half of them. 4 by default
 
   # Training modality
-  grouped: false  # (default: False) / if true I have all elements from the same case-control group in the batch and train to distinguish the case from the controls
+  matched_training: null  # (default: null) | classifier | risk ; risk or classifier load th shards grouped by matched set, classifier use the grouped classificaiton approach, risk the grouped risk model
+  grouped: false  # (default: False) / actually true does nothing, old key
   pre_training: false  # (default: False) / if true the model is pre-trained on the synthetic images
   cross_sectional_train: false  # (default: False) / if true the model is trained on single images, not sequences
   risk_model: false  # (default: false) / if true the model is trained to predict the risk of developing
+  # Notes: risk_model is set to true authomatically if matched_training is risk, 
+  # classifier allows for non-causal
+  # balanced weights setting is ignored by the matched models
+  # extra controls are taken in rotation -> 5 then the remaining 5 and then the firs 5 again ..
+
+  # Matched training
+  matched_sets_per_batch: 8  # sets in a batch (replaces batch_size)
+  matched_controls_per_case: 5  # controls per set in an epoch, they rotate over the epochs; null = all
 
   # Synthetic pre-training specific
   synthetic: null  # (default: null) / ALL_SYNTHETIC_TRANSFORMS or null (defines the transforms used in synthetic pre-training)
@@ -70,7 +79,7 @@ experiment:
   censor_time: all_matched  # (default: ?) / all, all_matched, pre_diagnosis, Xy (e.g. 5y, 10y), +Xy, Xy:+Zy, risk_censoring (for risk models)
   filter_modality: digit # (default: digit) / digit, text, X
   min_available_steps: null  # (default: null) / e.g. 3: remove (train and val) the subjects with fewer steps than this after the censor_time and filter_modality filters; a removed case takes its controls with it
-  time_axis: case # (default: ?) / null, case, censoring_dt, age
+  time_axis: case # (default: ?) / null, case (case_dt computed assuming case and control develop PD at the same age), control (case_dt computed from the index time of the case)
   case_pattern_matching: random_controls # (default: ?) / random_controls, paired_control
   match_modality_pattern: true # (default: ?) / if true, the model will match the modality pattern of the training data
   match_num_chunks: true # (default: ?) / if true, the model will match the number of chunks of the training data

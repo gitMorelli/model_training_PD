@@ -10,7 +10,8 @@
 #SBATCH --partition=gpgpuq,visuq
 #SBATCH --gres=gpu:1
 #--exclude=gpu01
-#SBATCH --exclude=gpu01,gpu02,gpu04
+#SBATCH --exclude=gpu01
+#,gpu02,gpu04
 
 # --- Environment Setup ---
 #source ~/anaconda3/etc/profile.d/conda.sh
@@ -38,7 +39,7 @@ HOME_DIR="/home/a_morelli/vscode_projects/model_training"
 cd $HOME_DIR
 # --- Execution ---
 $ENV_PYTHON -m src.scripts.train_PD_model \
-    --config $HOME_DIR/configs/PD/tests/updated_sampling.yaml \
+    --config $HOME_DIR/configs/PD/tests/encoder_patches.yaml \
     --num_workers 14 \
     --parallel_run 3
 echo "PYTORCH_CUDA_ALLOC_CONF=$PYTORCH_CUDA_ALLOC_CONF"

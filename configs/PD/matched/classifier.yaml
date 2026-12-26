@@ -1,0 +1,168 @@
+# Matched case-control sets, classifier, on saved representations.
+# One score per questionnaire: the case must score higher than the controls of her own set.
+experiment:
+  seed: 42
+
+  # Problem definition
+  problem: PD
+  from_representation_file: convnext_tiny_all_windows  # matched_training works on representations only
+
+  # Debugging and logging
+  debug: false
+  debugging_callbacks: true
+  fast_dev_run: false
+  pass_example_input_array: false
+  prior_monitor: false  # not used with matched_training
+  save_sequence_patterns: false
+  force_deterministic_sampling: false
+  val_check_interval: null
+  align_train_metrics_to_val: true
+  min_window_steps: 50
+  val_at_horizons: [1, 3, 5]
+  tensorboard_example_batches: 0
+
+  # Matched training
+  grouped: false  # old option, leave it false
+  matched_training: classifier  # null | classifier | risk
+  matched_sets_per_batch: 8  # sets in a batch (replaces batch_size)
+  matched_controls_per_case: 5  # controls per set in an epoch, they rotate over the epochs; null = all
+  manage_cases_selected_as_controls: convert  # convert or remove: every set must have one case
+  risk_model: false  # must be false with matched_training: classifier
+  risk_columns: null
+
+  # Other training modes (off)
+  pre_training: false
+  cross_sectional_train: false
+  synthetic: null
+
+  # Covariates
+  selected_properties: []  # etudegp, profq2 and relative_age are matched: they cancel out inside a set
+  global_fusion: both
+
+  # Input modality
+  data_modality_name: window_3x_2d_1t
+  use_grid: true
+
+  # Loss options (the matched loss replaces the standard one; class weights are not used)
+  label_smoothing: 0.0
+  use_balanced_weights: false
+  loss_name: standard
+  num_classes: 1
+  loss_kwargs:
+    pi: 0.03
+    learnable_pi: false
+
+  # Data balancing
+  balancing_factor: 10  # controls kept for each case
+  balance_validation: false
+  balanced_data: false  # must be false
+
+  # Pattern matching
+  filter_missing: all
+  censor_time: pre_diagnosis  # or a window in years: 5y, +3y, 10y:+2y
+  filter_modality: digit
+  min_available_steps: null
+  time_axis: case
+  case_pattern_matching: random_controls  # required: with "own" the case has the longest history of her set
+  match_modality_pattern: true
+  match_num_chunks: true
+  val_own_chunks: true
+
+  # Cross-sectional only
+  cross_sectional_steps_per_subject: 1
+  subject_agg: mean_logit
+
+  # Causal models: step weighting and window label (must be null with matched_training)
+  step_time_weighting: null
+  step_weight_max_years: null
+  step_weight_last_gap: null
+  step_label_window: null
+  step_label_ignore_band: 0
+  step_label_pos_weight: null
+
+  # Vision encoder
+  model: convnext_tiny
+  custom_pre_trained_weights_name: null
+  pretrained: true
+
+  # Joint model
+  load_full_model: false
+  model_structure: ModularModel
+  model_parameters:
+    # Pooling
+    use_view_groups: true
+    modalities: null
+    view_agg: hierarchical
+    view_kwargs:
+      intra: attention
+      inter: attention
+      modality_dropout: 0
+      view_dropout: 0
+      dropout_level: subject
+      view_pos: true
+      modality_emb: true
+      modality_norm: true
+    # Sequence model
+    seq_model: causal_gru  # causal_*: compared at every questionnaire; gru, transformer, ...: one comparison per set
+    d_model: 128
+    dropout: 0.4
+    n_layers: 1
+    ff_mult: 2
+    bidirectional: true  # no effect on causal_gru
+    hidden: null
+    n_heads: 4
+    n_blocks: 2
+    kernel: 5
+    count_norm: 2
+    use_spread: false
+    use_count_feature: false
+    use_attention_pool: false
+
+  # Transforms and input pre-processing
+  custom_transform: null
+  input_size: 32
+  norm_mu: imagenet
+  norm_std: imagenet
+  apply_augmentation: null
+  invert_color: true
+  to_grayscale: true
+  image_pixel_space_augmentations: null
+  random_drop: null
+
+  # Fine tuning
+  lora_tuning: false
+  use_opt_groups: true
+  layers_to_unfreeze: [classifier]
+
+  # Learning rate
+  lr_decay: 1.0
+  lr_backbone: 1.0e-5
+  lr_classifier_head: 1.0e-4
+  scale_lr_with_batch_size: false
+  lr_scheduling: cosine
+  warmup_fraction: 0.05
+  eta_min_cosine: 1.0e-6
+  stage1_fraction: 0.1
+  stage1_lr_names: [lr_head]
+
+  # Optimizer and batches
+  weight_decay: 0.01
+  batch_size: 16  # not used in training: see matched_sets_per_batch
+  accumulate_grad_batches: 1
+  num_epochs: 100
+  max_steps: -1
+
+  # Early stopping and checkpoints
+  patience: 20
+  stopping_metric: val_set/auc_smooth  # P(the case scores above a control of her set); also val_set/loss_smooth
+  smoothing_window: 5
+  save_top_k: 3
+
+  # Precision, hardware, others
+  precision: bf16-mixed
+  gradient_clip_val: 1.0
+  prefetch_factor: 4
+  merge_shards: false
+  num_tiles: 3
+  majority_class_id: 0
+  threshold_num: 1
