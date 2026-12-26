@@ -120,7 +120,7 @@ def find_runs(comparison_dir, max_label_keys=None, configs_folder="configs/compa
     rows = []
     for run_dir in glob.glob(os.path.join(comparison_dir, "*_model_results", "checkpoints*", "v_*")):
         if posthoc_only:
-            if not glob.glob(os.path.join(run_dir, "evaluation_on_*", "*", "posthoc_analysis")):
+            if not glob.glob(os.path.join(run_dir, "evaluation_on_*", "*", "posthoc_analysis*")):
                 continue
         elif not os.path.isfile(os.path.join(run_dir, "exp_params.pkl")):
             continue

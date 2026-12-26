@@ -12,6 +12,9 @@ all negative cutoffs. Set --score_times -5 -3 or --score_window -5 0 to choose
 the grid. Repeat --effect_window NAME START END for additional C0 comparisons.
 Intervals include both endpoints. Only fully contained saved bins contribute to
 the binned mean and separation analysis.
+
+Each run is read from posthoc_analysis_calibrated if it has it, otherwise from
+posthoc_analysis. Use --posthoc_folder to read only one of them.
 """
 import argparse
 
@@ -34,6 +37,9 @@ def get_args():
     p.add_argument("--axis", type=str, default="case_dt", help="case_dt, censoring_dt, age")
     p.add_argument("--threshold", type=str, default="youden",
                    help="youden, target_sensitivity, fixed, ...")
+    p.add_argument("--posthoc_folder", type=str, default="auto",
+                   help="auto (calibrated if available, otherwise uncalibrated), or the folder to read for "
+                        "all runs: posthoc_analysis, posthoc_analysis_calibrated, ...")
     p.add_argument("--metric", type=str, default="roc_auc", choices=sorted(NULL_VALUES),
                    help="binned metric to overlay and test for separation")
     p.add_argument("--upperbound", type=str, default="0",
@@ -77,7 +83,8 @@ def main():
                    band=a.band, t_max=a.t_max, out_dir=a.out_dir, configs_folder=a.configs_folder,
                    t_min=a.t_min, score_times=a.score_times, score_window=a.score_window,
                    effect_windows=a.windows, reference=a.reference,
-                   relative=a.relative, exclude_groups=a.exclude_groups)
+                   relative=a.relative, exclude_groups=a.exclude_groups,
+                   posthoc_folder=a.posthoc_folder)
 
 
 if __name__ == "__main__":

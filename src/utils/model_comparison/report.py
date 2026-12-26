@@ -7,7 +7,8 @@ import matplotlib.pyplot as plt
 
 from src.utils.evaluation.binned_metrics import plot_binned_metrics_overlay
 from .discovery import find_runs
-from .loading import load_summary, load_binned, censoring_sort_key, censoring_label
+from .loading import (load_summary, load_binned, censoring_sort_key, censoring_label,
+                      find_posthoc_folder)
 from .separation import separation_times, NULL_VALUES
 
 # summary.pkl metrics, in the order they appear in the table
@@ -19,7 +20,8 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
                    axis="case_dt", threshold="youden", metric="roc_auc", upperbound=0,
                    band="pointwise", t_max=0.0, out_dir=None, runs=None, verbose=True,
                    configs_folder="configs/comparison_DL", t_min=-np.inf, score_times=None,
-                   score_window=None, effect_windows=None, reference=None, relative=False, exclude_groups=()):
+                   score_window=None, effect_windows=None, reference=None, relative=False, exclude_groups=(),
+                   posthoc_folder="auto"):
     """Compare every run of `comparison_dir`.
 
     summary   : the summary.pkl metrics of each run, for every censoring horizon, at
@@ -30,6 +32,10 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
     separation: per run, when that curve separates from its null value in
                 [t_min, t_max] (see separation.py), with pointwise and
                 simultaneous bands. The overlay marks the `band` onset of each run.
+
+    posthoc_folder: "auto" reads posthoc_analysis_calibrated for each run that has it and
+    posthoc_analysis otherwise (with a warning if the runs end up mixed). Give a folder
+    name to read only that one; the default out_dir then gets a subfolder of that name.
 
     Writes to out_dir (default <comparison_dir>/model_comparison/<split>/<modality>/
     axis_<axis>/threshold_<threshold>):
@@ -60,7 +66,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
         raise ValueError(f"binned metric must be one of {sorted(NULL_VALUES)}, got {metric!r}")
     runs = find_runs(comparison_dir, configs_folder=configs_folder, posthoc_only=True) if runs is None else runs
     if runs.empty:
-        raise FileNotFoundError(f"no runs (…/*_model_results/checkpoints*/v_*/evaluation_on_*/*/posthoc_analysis) "
+        raise FileNotFoundError(f"no runs (…/*_model_results/checkpoints*/v_*/evaluation_on_*/*/posthoc_analysis*) "
                                 f"in {comparison_dir}")
     excluded = {exclude_groups} if isinstance(exclude_groups, str) else set(exclude_groups or ())
     if excluded:
@@ -79,17 +85,26 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
             out_dir = os.path.join(out_dir, "excluding_" + "_".join(_folder(g) for g in sorted(excluded)))
         if relative:
             out_dir = os.path.join(out_dir, "relative")
+        if posthoc_folder != "auto":
+            out_dir = os.path.join(out_dir, posthoc_folder)
     os.makedirs(out_dir, exist_ok=True)
     ub = censoring_label(upperbound)
 
     long_rows, table_rows, curves, missing = [], [], [], []
     binned = {}
+    sources = {}   # post-hoc folder -> runs read from it
     for _, r in runs.iterrows():
-        summ = load_summary(r["run_dir"], split, modality, axis)
-        res = load_binned(r["run_dir"], split, modality, axis, threshold, upperbound)
+        folder = posthoc_folder
+        if folder == "auto":
+            folder = find_posthoc_folder(r["run_dir"], split, modality, axis)
+        summ = res = None
+        if folder is not None:
+            summ = load_summary(r["run_dir"], split, modality, axis, folder)
+            res = load_binned(r["run_dir"], split, modality, axis, threshold, upperbound, folder)
         if summ is None and res is None:
             missing.append((r["run"], "no post-hoc results"))
             continue
+        sources.setdefault(folder, []).append(r["run"])
         identity = {"run": r["run"], "label": r["label"],
                     "config_group": r.get("config_group"),
                     "config": r.get("config"), "config_key": r.get("config_key")}
@@ -138,6 +153,11 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
         rest = [c for c in table.columns if c not in info_cols + cfg_cols + summ_cols]
         table = table[info_cols + cfg_cols + summ_cols + rest]
 
+    source_text = "post-hoc folder: " + (", ".join(f"{f} ({len(s)} runs)" for f, s in sorted(sources.items())) or "none")
+    if len(sources) > 1:
+        source_text += ("\n[WARNING] calibrated and uncalibrated runs are mixed: thresholds are on different scales"
+                        + "".join(f"\n  {f}: {', '.join(s)}" for f, s in sorted(sources.items())))
+
     base = f"{metric}_ub{ub}"
     table.to_csv(os.path.join(out_dir, f"comparison_{base}.csv"), index=False)
     long.to_csv(os.path.join(out_dir, "summary_long.csv"), index=False)
@@ -145,7 +165,8 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
         f.write(f"comparison_dir: {comparison_dir}\nmodality: {modality}  split: {split}  "
                 f"axis: {axis}  threshold: {threshold}\nbinned metric: {metric}  "
                 f"(binned_metrics_upperbound={ub}.npz), separation from "
-                f"{NULL_VALUES[metric][0]:g} in bins contained in [{t_min:g}, {t_max:g}]\n\n")
+                f"{NULL_VALUES[metric][0]:g} in bins contained in [{t_min:g}, {t_max:g}]\n"
+                f"{source_text}\n\n")
         f.write(_readable(table, metric))
         if missing:
             f.write("\n\nmissing:\n" + "\n".join(f"  {r}: {why}" for r, why in missing))
@@ -159,6 +180,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
         print(_readable(table, metric))
         for r, why in missing:
             print(f"[WARNING] {r}: {why}")
+        print(f"[INFO] {source_text}")
         print(f"[INFO] results in {out_dir}")
     result = dict(table=table, long=long, figure=fig_path, out_dir=out_dir, missing=missing)
     if axis == "case_dt":

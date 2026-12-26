@@ -5,6 +5,6 @@
                          axis="case_dt", threshold="youden", metric="roc_auc")
 """
 from .discovery import find_runs
-from .loading import load_summary, load_binned, binned_metrics_path, posthoc_dir
+from .loading import load_summary, load_binned, binned_metrics_path, posthoc_dir, find_posthoc_folder
 from .separation import separation_times, NULL_VALUES
 from .report import compare_models
