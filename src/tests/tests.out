@@ -1,0 +1,122 @@
+Number of unique_ids with case_control==1 and diag_park_final1_quest==1: 1103
+Number of unique_ids with case_control==0 and diag_park_final1_quest==1: 96
+Number of unique_ids with case_control==0 and diag_park_final1_quest==0: 10844
+Number of unique rows in case_dt_melted: 156559
+Number of unique rows in censoring_dt_melted: 156559
+Number of unique rows in difference_dt: 156559
+checking time differences for PD cases:
+Time difference statistics:
+count    1.016500e+04
+mean    -3.171409e-16
+std      4.623984e-15
+min     -1.421085e-14
+25%     -3.552714e-15
+50%      0.000000e+00
+75%      3.552714e-15
+max      1.421085e-14
+Name: time_difference, dtype: float64
+Time_case_dt statistics at q=5:
+count    984.000000
+mean     -12.281103
+std        6.487723
+min      -22.190281
+25%      -17.485284
+50%      -13.210130
+75%       -7.208761
+max        5.429158
+Name: time, dtype: float64
+Time_censoring_dt statistics at q=5:
+count    984.000000
+mean     -12.281103
+std        6.487723
+min      -22.190281
+25%      -17.485284
+50%      -13.210130
+75%       -7.208761
+max        5.429158
+Name: time, dtype: float64
+Time_difference statistics at q=5:
+----------------------------------------------------------------------------------------------------
+checking time differences for PD cases as controls:
+Time difference statistics:
+count    1.049000e+03
+mean    -7.857950e+00
+std      5.665496e+00
+min     -2.199863e+01
+25%     -1.100068e+01
+50%     -7.000684e+00
+75%     -4.000000e+00
+max      9.769963e-15
+Name: time_difference, dtype: float64
+Time_case_dt statistics at q=5:
+count    94.000000
+mean    -16.059272
+std       5.099370
+min     -21.210130
+25%     -20.093087
+50%     -18.161533
+75%     -13.448323
+max      -3.211499
+Name: time, dtype: float64
+Time_censoring_dt statistics at q=5:
+count    94.000000
+mean     -8.282698
+std       6.225764
+min     -20.210815
+25%     -13.213552
+50%      -7.859001
+75%      -4.197125
+max       5.941136
+Name: time, dtype: float64
+Time_difference statistics at q=5:
+----------------------------------------------------------------------------------------------------
+checking time differences for PD negatives:
+Time difference statistics:
+count    120779.000000
+mean         -0.035515
+std           0.900674
+min          -1.916496
+25%          -0.752909
+50%          -0.082136
+75%           0.670773
+max           1.916496
+Name: time_difference, dtype: float64
+Time_case_dt statistics at q=5:
+count    10557.000000
+mean       -12.331549
+std          6.569388
+min        -23.786448
+25%        -17.875428
+50%        -13.366188
+75%         -7.463381
+max          7.696099
+Name: time, dtype: float64
+Time_censoring_dt statistics at q=5:
+count    10557.000000
+mean       -12.297603
+std          6.523343
+min        -22.217659
+25%        -17.916496
+50%        -13.204654
+75%         -7.206023
+max          5.982204
+Name: time, dtype: float64
+Time_difference statistics at q=5:
+----------------------------------------------------------------------------------------------------
+
+----------------------------------------------
+|                SLURM EPILOG                |
+----------------------------------------------
+Job ID: 6617864
+Cluster: flamingo
+User/Group: a_morelli/gs_hpc_u1018
+Nodelist: n02
+Nodes: 1
+Cores per node: 2
+Job started at: 2026-12-26 16:22:11
+Job ended at:   2026-12-26 16:22:20
+Job Wall-clock time: 00:00:09
+CPU Utilized: 00:00:08
+CPU Efficiency: 44.44% of 00:00:18 core-walltime
+Memory Utilized: 740.00 KB
+Memory Efficiency: 0.00% of 24.00 GB
