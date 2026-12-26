@@ -88,3 +88,18 @@ def test_run_files_lists_calibrated_summaries(tmp_path):
     assert len(_run_files(str(run))["post_hoc"]) == 1
     add(tmp_path, 1, RAW, 0.7)
     assert len(_run_files(str(run))["post_hoc"]) == 2
+
+
+@pytest.mark.parametrize("axis", ["case_dt", "censoring_dt", "age"])
+def test_full_report_for_years_from_diagnosis(tmp_path, capsys, axis):
+    add(tmp_path, 1, CAL, 0.8, axis=axis)
+    add(tmp_path, 2, CAL, 0.9, axis=axis)
+    dest = tmp_path / "out"
+    compare(tmp_path, axis=axis, out_dir=str(dest), score_window=(-5, 0))
+    made = axis != "age"
+    assert (dest / "report.html").is_file() == made
+    assert (dest / "groups").is_dir() == made
+    assert (dest / "leaderboard.csv").is_file() == made
+    assert ("only made for" in capsys.readouterr().out) != made
+    if made:
+        assert f"Time axis: {axis}" in (dest / "report.html").read_text(encoding="utf-8")

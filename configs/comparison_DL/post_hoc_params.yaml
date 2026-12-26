@@ -2,7 +2,7 @@ seed: 42
 per_modality: [X_window+digit_window+text_window,]
   # other options: X_window, digit_window, text_window
 per_censoring: [-10,-5, -3, -1, 0, 5, 10, "inf"]  # pre, all, * (if *, results are repeated on all censoring options)
-# remember to use negative values (before diagnosis) for case_dt and positive values for censoring_dt
+# remember to use negative values (before diagnosis) for both case_dt and censoring_dt, and ages for age
 time_axis: censoring_dt  # case_dt, censoring_dt, age
 thresholds:
   youden: null

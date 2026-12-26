@@ -7,7 +7,7 @@ For every run in <dir>: the summary.pkl metrics (all censoring horizons) at the 
 threshold, the overlay of the binned metric, and when that curve separates from its null
 value before diagnosis. See src/utils/model_comparison.
 
-For case_dt, report.html summarizes saved AP at each cutoff. Ranking defaults to
+For case_dt and censoring_dt, report.html summarizes saved AP at each cutoff. Ranking defaults to
 all negative cutoffs. Set --score_times -5 -3 or --score_window -5 0 to choose
 the grid. Repeat --effect_window NAME START END for additional C0 comparisons.
 Intervals include both endpoints. Only fully contained saved bins contribute to
@@ -34,7 +34,7 @@ def get_args():
     p.add_argument("--modality", type=str, default="X_window+digit_window+text_window",
                    help="evaluation subfolder, e.g. X_window+digit_window")
     p.add_argument("--split", type=str, default="val", choices=["val", "test"])
-    p.add_argument("--axis", type=str, default="case_dt", help="case_dt, censoring_dt, age")
+    p.add_argument("--axis", type=str, default="case_dt", help="case_dt, censoring_dt, age (no report.html for age)")
     p.add_argument("--threshold", type=str, default="youden",
                    help="youden, target_sensitivity, fixed, ...")
     p.add_argument("--posthoc_folder", type=str, default="auto",

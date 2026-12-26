@@ -148,7 +148,7 @@ def _folder(group):
 
 
 def explore(runs, table, curves, out_dir, split, metric, band,
-            score_times, score_window, effect_windows, t_min, t_max, reference=None, relative=False):
+            score_times, score_window, effect_windows, t_min, t_max, reference=None, relative=False, axis="case_dt"):
     if table.empty:
         return {}
     out = Path(out_dir)
@@ -213,7 +213,7 @@ def explore(runs, table, curves, out_dir, split, metric, band,
     for name, times in windows.items():
         if not times:
             print(f"[WARNING] no saved AP cutoffs for {name}. Available: {saved}")
-    note = ("Saved post-hoc AP. Each score requires every selected cutoff. "
+    note = (f"Saved post-hoc AP. Time axis: {axis}. Each score requires every selected cutoff. "
             f"Binned analysis [{t_min:g}, {t_max:g}]. " +
             " · ".join(f"{name}: {', '.join(times) or 'unavailable'}" for name, times in windows.items()))
     print("[AP]", note)

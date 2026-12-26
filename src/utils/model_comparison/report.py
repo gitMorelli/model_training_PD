@@ -11,6 +11,9 @@ from .loading import (load_summary, load_binned, censoring_sort_key, censoring_l
                       find_posthoc_folder)
 from .separation import separation_times, NULL_VALUES
 
+# axes in years from diagnosis (negative before it): the AP report is made for these
+REPORT_AXES = ("case_dt", "censoring_dt")
+
 # summary.pkl metrics, in the order they appear in the table
 SUMMARY_METRICS = ["roc_auc", "pr_auc", "balanced_acc", "sensitivity", "specificity",
                    "precision_positive", "matched_acc", "threshold", "prevalence"]
@@ -43,14 +46,14 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
         comparison_<metric>_ub<upperbound>.txt     the same, readable
         summary_long.csv                           run, censoring, metric, value
         binned_<metric>_ub<upperbound>.png         overlay with separation onsets
-    For case_dt also generate an offline report, per-group panels, AP heatmaps,
+    For case_dt and censoring_dt also generate an offline report, per-group panels, AP heatmaps,
     rankings and changes vs config 0. Pass reference as a run ID or group/file.yaml:key
     to save the AP comparison under references/<run ID>. The global overlay is limited
     to five runs.
     Returns dict(table, long, figure, out_dir, missing) plus available AP results.
     """
-    if reference and axis != "case_dt":
-        raise ValueError("the reference AP report requires --axis case_dt")
+    if reference and axis not in REPORT_AXES:
+        raise ValueError(f"the reference AP report requires --axis {' or '.join(REPORT_AXES)}")
     if not t_min < t_max:
         raise ValueError("t_min must be below t_max")
     if score_times is not None and score_window is not None:
@@ -172,7 +175,7 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
             f.write("\n\nmissing:\n" + "\n".join(f"  {r}: {why}" for r, why in missing))
 
     fig_path = None
-    if curves and (axis != "case_dt" or len(curves) <= 5):
+    if curves and (axis not in REPORT_AXES or len(curves) <= 5):
         fig_path = os.path.join(out_dir, f"binned_{base}.png")
         _overlay(curves, metric, band, threshold, split, modality, fig_path)
 
@@ -183,10 +186,12 @@ def compare_models(comparison_dir, modality="X_window+digit_window+text_window",
         print(f"[INFO] {source_text}")
         print(f"[INFO] results in {out_dir}")
     result = dict(table=table, long=long, figure=fig_path, out_dir=out_dir, missing=missing)
-    if axis == "case_dt":
+    if axis in REPORT_AXES:
         from .exploration import explore
         result.update(explore(runs, table, binned, out_dir, split, metric, band,
-                              score_times, score_window, effect_windows, t_min, t_max, reference, relative))
+                              score_times, score_window, effect_windows, t_min, t_max, reference, relative, axis))
+    else:
+        print(f"[WARNING] report.html and groups/ are only made for {' and '.join(REPORT_AXES)}, not for axis {axis!r}")
     return result
 
 
