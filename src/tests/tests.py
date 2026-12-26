@@ -2684,6 +2684,18 @@ def prepare_censoring_dt_datasets():
         df = df.merge(df_w_times[['ident_projet', f'dateq{i}']], 
                       on='ident_projet', how='left')
         df[f'censoring_dt_dateq{i}'] = (df[f'date_suivi_diag1_quest'] - df[f'dateq{i}']).dt.days / 365.25
+
+    #for the cases selected as controls instead use their own date of diagnosis for computing the censoring_dt_dateq{i} values
+    df = df.merge(
+        df_w_times[['ident_projet', 'date_suivi_diag1_quest']],
+        on='ident_projet', how='left', suffixes=('', '_case')
+    )
+    mask = (df['diag_park_final1_quest'] == 1) & (df['case_control'] == 0)
+    for i in range(1, 14):
+        df.loc[mask, f'censoring_dt_dateq{i}'] = (
+            df.loc[mask, f'date_suivi_diag1_quest_case'] - df.loc[mask, f'dateq{i}']
+        ).dt.days / 365.25
+        #drop the dateq{i} column
         df = df.drop(columns=[f'dateq{i}'])
         
 
@@ -3160,4 +3172,5 @@ if __name__ == "__main__":
     #reset_progress()
     #check_comparison_status()
     #open_exp_parameters()
-    test_censoring_case_dt()
+    #test_censoring_case_dt()
+    prepare_censoring_dt_datasets()
